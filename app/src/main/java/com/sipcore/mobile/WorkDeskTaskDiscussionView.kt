@@ -1,0 +1,1246 @@
+package com.sipcore.mobile
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.foundation.text.ClickableText
+
+@Composable
+fun WorkDeskTaskDiscussionView(
+    task: WorkTaskDto,
+    comments: List<WorkTaskCommentDto>,
+    attachments: List<WorkTaskAttachmentDto>,
+    assignees: List<WorkTaskAssigneeDto>,
+    contacts: List<ContactUi>,
+    extensionNumber: String,
+    loading: Boolean,
+    errorMessage: String,
+    onBack: () -> Unit,
+    onSendComment: (WorkTaskDto, String) -> Unit,
+    onSendReply: (WorkTaskDto, WorkTaskCommentDto, String) -> Unit,
+    onUploadAttachment: (WorkTaskDto) -> Unit,
+    onOpenAttachment: (String) -> Unit,
+    onRefresh: (WorkTaskDto) -> Unit
+) {
+    var message by remember {
+        mutableStateOf(TextFieldValue(""))
+    }
+    var replyingTo by remember { mutableStateOf<WorkTaskCommentDto?>(null) }
+    var selectedComment by remember { mutableStateOf<WorkTaskCommentDto?>(null) }
+    var selectedCommentCanReply by remember { mutableStateOf(false) }
+    var showCommentMenu by remember { mutableStateOf(false) }
+
+    val appContext = LocalContext.current
+
+    fun copyDiscussionText(value: String) {
+        val clipboard =
+            appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+
+        clipboard.setPrimaryClip(
+            ClipData.newPlainText("SIPCore discussion", value)
+        )
+
+        Toast.makeText(appContext, "Copied", Toast.LENGTH_SHORT).show()
+    }
+
+    fun shareDiscussionText(value: String) {
+        val shareIntent =
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, value)
+            }
+
+        appContext.startActivity(
+            Intent.createChooser(shareIntent, "Share discussion item")
+        )
+    }
+
+    fun openDiscussionUrl(url: String) {
+        val finalUrl =
+            if (url.startsWith("http://") || url.startsWith("https://")) {
+                url
+            } else {
+                "https://$url"
+            }
+
+        appContext.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(finalUrl))
+        )
+    }
+
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    val latestTask by rememberUpdatedState(task)
+    val latestRefresh by rememberUpdatedState(onRefresh)
+
+    val locked =
+        task.status.equals("Completed", true) ||
+                task.status.equals("Done", true) ||
+                task.status.equals("Closed", true) ||
+                task.status.equals("PendingApproval", true) ||
+                task.status.equals("Pending Approval", true) ||
+                task.status.equals("AwaitingApproval", true) ||
+                task.status.equals("Awaiting Approval", true)
+
+    val parentComments = comments
+
+    val itemCount =
+        parentComments.size + if (attachments.isNotEmpty()) 1 else 0
+
+    var initialLoad by remember(task.taskId) { mutableStateOf(true) }
+
+    val isAtBottom by remember(listState, itemCount) {
+        derivedStateOf {
+            if (itemCount <= 0) {
+                true
+            } else {
+                val lastVisibleIndex =
+                    listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+
+                lastVisibleIndex >= itemCount - 2
+            }
+        }
+    }
+
+    LaunchedEffect(task.taskId) {
+        while (true) {
+            delay(5000)
+            latestRefresh(latestTask)
+        }
+    }
+
+    LaunchedEffect(parentComments.size, attachments.size, loading) {
+        if (loading || itemCount <= 0) return@LaunchedEffect
+
+        if (initialLoad) {
+            initialLoad = false
+            listState.scrollToItem(itemCount - 1)
+            return@LaunchedEffect
+        }
+
+        if (isAtBottom) {
+            listState.animateScrollToItem(itemCount - 1)
+        }
+    }
+
+    val messageText = message.text
+
+    val mentionQuery =
+        if (messageText.contains("@")) {
+            messageText.substringAfterLast("@")
+        } else {
+            ""
+        }
+
+    val showMentions =
+        messageText.endsWith("@") ||
+                (
+                        messageText.contains("@") &&
+                                mentionQuery.isNotBlank() &&
+                                !mentionQuery.contains(" ")
+                        )
+
+    val mentionAssignees =
+        assignees.filter { assignee ->
+            val contact =
+                workDeskDiscussionFindContact(
+                    assignee.extensionNumber,
+                    contacts
+                )
+
+            val allowed =
+                contact?.canUseWorkDesk ?: true
+
+            val display =
+                workDeskDiscussionDisplayName(
+                    assignee.extensionNumber,
+                    contacts
+                )
+
+            allowed &&
+                    (
+                            display.contains(mentionQuery, ignoreCase = true) ||
+                                    assignee.extensionNumber.contains(
+                                        mentionQuery,
+                                        ignoreCase = true
+                                    )
+                            )
+        }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SIPCoreColors.DarkBlue)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            WorkDeskDiscussionHeader(
+                task = task,
+                onBack = onBack
+            )
+
+            when {
+                loading && parentComments.isEmpty() && attachments.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = SIPCoreColors.Primary
+                        )
+                    }
+                }
+
+                errorMessage.isNotBlank() && parentComments.isEmpty() && attachments.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = errorMessage,
+                            color = Color.White.copy(alpha = 0.75f)
+                        )
+                    }
+                }
+
+                parentComments.isEmpty() && attachments.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "No discussion yet. Start the conversation.",
+                            color = Color.White.copy(alpha = 0.65f)
+                        )
+                    }
+                }
+
+                else -> {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 12.dp,
+                            bottom = 90.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (attachments.isNotEmpty()) {
+                            item(key = "shared_documents") {
+                                WorkDeskDiscussionAttachmentsSection(
+                                    attachments = attachments,
+                                    contacts = contacts,
+                                    onOpenAttachment = onOpenAttachment
+                                )
+                            }
+                        }
+
+                        items(
+                            items = parentComments,
+                            key = { it.commentId }
+                        ) { comment ->
+                            WorkDeskCommentThread(
+                                comment = comment,
+                                replies = comment.replies,
+                                contacts = contacts,
+                                extensionNumber = extensionNumber,
+                                onOpenUrl = { openDiscussionUrl(it) },
+                                onLongPressComment = { selected, canReply ->
+                                    selectedComment = selected
+                                    selectedCommentCanReply = canReply
+                                    showCommentMenu = true
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (showMentions && mentionAssignees.isNotEmpty()) {
+                WorkDeskMentionPicker(
+                    assignees = mentionAssignees,
+                    contacts = contacts,
+                    onSelect = { assignee ->
+                        val beforeAt =
+                            message.text.substringBeforeLast("@")
+
+                        val mention =
+                            workDeskDiscussionDisplayName(
+                                assignee.extensionNumber,
+                                contacts
+                            )
+
+                        val newText = "$beforeAt@$mention "
+                        message = TextFieldValue(
+                            text = newText,
+                            selection = TextRange(newText.length)
+                        )
+                    }
+                )
+            }
+
+            if (locked) {
+                WorkDeskLockedDiscussionBar()
+            } else {
+                WorkDeskCommentInput(
+                    value = message,
+                    replyingTo = replyingTo,
+                    contacts = contacts,
+                    onCancelReply = {
+                        replyingTo = null
+                    },
+                    onValueChange = {
+                        message = it
+                    },
+                    onUploadAttachment = {
+                        onUploadAttachment(task)
+                    },
+                    onSend = {
+                        val clean = message.text.trim()
+
+                        if (clean.isNotBlank()) {
+                            val parent = replyingTo
+
+                            if (parent != null) {
+                                onSendReply(task, parent, clean)
+                            } else {
+                                onSendComment(task, clean)
+                            }
+
+                            message = TextFieldValue("")
+                            replyingTo = null
+
+                            scope.launch {
+                                delay(350)
+                                onRefresh(task)
+
+                                delay(250)
+                                if (itemCount > 0) {
+                                    listState.animateScrollToItem(itemCount - 1)
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+        }
+
+        if (showCommentMenu && selectedComment != null) {
+            WorkDeskDiscussionCommentOptionsDialog(
+                comment = selectedComment!!,
+                canReply = selectedCommentCanReply,
+                onReply = {
+                    if (selectedCommentCanReply) {
+                        replyingTo = selectedComment
+                    }
+                    showCommentMenu = false
+                },
+                onCopy = {
+                    copyDiscussionText(selectedComment!!.body.ifBlank { "No comment text" })
+                    showCommentMenu = false
+                },
+                onShare = {
+                    shareDiscussionText(selectedComment!!.body.ifBlank { "No comment text" })
+                    showCommentMenu = false
+                },
+                onDismiss = {
+                    showCommentMenu = false
+                }
+            )
+        }
+
+        if (itemCount > 0) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(
+                        end = 16.dp,
+                        bottom = if (locked) 92.dp else 118.dp
+                    ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                SmallFloatingActionButton(
+                    onClick = {
+                        scope.launch {
+                            listState.animateScrollToItem(0)
+                        }
+                    },
+                    containerColor = Color.White.copy(alpha = 0.14f),
+                    contentColor = Color.White
+                ) {
+                    Icon(
+                        Icons.Default.AttachFile,
+                        contentDescription = "Go to shared documents"
+                    )
+                }
+
+                SmallFloatingActionButton(
+                    onClick = {
+                        scope.launch {
+                            listState.animateScrollToItem(itemCount - 1)
+                        }
+                    },
+                    containerColor = SIPCoreColors.Primary,
+                    contentColor = Color.White
+                ) {
+                    Icon(
+                        Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Go to latest chat"
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkDeskDiscussionHeader(
+    task: WorkTaskDto,
+    onBack: () -> Unit
+) {
+    Surface(
+        color = Color.White.copy(alpha = 0.06f),
+        tonalElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.10f))
+            ) {
+                Icon(
+                    Icons.Default.ArrowBack,
+                    contentDescription = "Back",
+                    tint = Color.White
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(SIPCoreColors.Primary.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.TaskAlt,
+                    contentDescription = null,
+                    tint = SIPCoreColors.Primary
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Task Discussion",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                Text(
+                    text = task.title.ifBlank { "Untitled Task" },
+                    color = Color.White.copy(alpha = 0.65f),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkDeskDiscussionAttachmentsSection(
+    attachments: List<WorkTaskAttachmentDto>,
+    contacts: List<ContactUi>,
+    onOpenAttachment: (String) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White.copy(alpha = 0.08f)
+        )
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = "Shared Attachments",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleSmall
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            attachments.forEach { attachment ->
+                WorkDeskAttachmentRow(
+                    attachment = attachment,
+                    contacts = contacts,
+                    onOpenAttachment = onOpenAttachment
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkDeskAttachmentRow(
+    attachment: WorkTaskAttachmentDto,
+    contacts: List<ContactUi>,
+    onOpenAttachment: (String) -> Unit
+) {
+    val uploaderCompanyLine =
+        workDeskDiscussionCompanyLine(
+            attachment.uploadedByExtension,
+            contacts
+        )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                if (attachment.fileUrl.isNotBlank()) {
+                    onOpenAttachment(attachment.fileUrl)
+                }
+            }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(SIPCoreColors.Primary.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Default.AttachFile,
+                contentDescription = null,
+                tint = SIPCoreColors.Primary
+            )
+        }
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = attachment.fileName.ifBlank { "Attachment" },
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2
+            )
+
+            Text(
+                text = "Uploaded by ${
+                    workDeskDiscussionDisplayName(
+                        attachment.uploadedByExtension,
+                        contacts
+                    )
+                }",
+                color = Color.White.copy(alpha = 0.55f),
+                style = MaterialTheme.typography.labelSmall
+            )
+
+            if (uploaderCompanyLine.isNotBlank()) {
+                Text(
+                    text = uploaderCompanyLine,
+                    color = Color.White.copy(alpha = 0.42f),
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+
+            Text(
+                text = "Tap to open",
+                color = SIPCoreColors.Primary,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun WorkDeskCommentThread(
+    comment: WorkTaskCommentDto,
+    replies: List<WorkTaskCommentDto>,
+    contacts: List<ContactUi>,
+    extensionNumber: String,
+    onOpenUrl: (String) -> Unit,
+    onLongPressComment: (WorkTaskCommentDto, Boolean) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        WorkDeskCommentBubble(
+            comment = comment,
+            contacts = contacts,
+            isMine = comment.extensionNumber.trim()
+                .equals(extensionNumber.trim(), ignoreCase = true),
+            extensionNumber = extensionNumber,
+            isReply = false,
+            onOpenUrl = onOpenUrl,
+            onLongPress = {
+                onLongPressComment(comment, true)
+            }
+        )
+
+        replies.forEach { reply ->
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(
+                    modifier = Modifier.width(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(2.dp)
+                            .height(18.dp)
+                            .background(
+                                Color.White.copy(alpha = 0.25f)
+                            )
+                    )
+
+                    Text(
+                        text = "↳",
+                        color = SIPCoreColors.Danger,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                }
+
+                WorkDeskCommentBubble(
+                    comment = reply,
+                    contacts = contacts,
+                    isMine = reply.extensionNumber.trim()
+                        .equals(extensionNumber.trim(), ignoreCase = true),
+                    extensionNumber = extensionNumber,
+                    isReply = true,
+                    onOpenUrl = onOpenUrl,
+                    onLongPress = {
+                        onLongPressComment(reply, false)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun WorkDeskCommentBubble(
+    comment: WorkTaskCommentDto,
+    contacts: List<ContactUi>,
+    isMine: Boolean,
+    extensionNumber: String,
+    isReply: Boolean,
+    onOpenUrl: (String) -> Unit,
+    onLongPress: () -> Unit
+) {
+    val senderExtension =
+        comment.extensionNumber.ifBlank {
+            extensionNumber
+        }
+
+    val companyLine =
+        workDeskDiscussionCompanyLine(
+            senderExtension,
+            contacts
+        )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement =
+            if (isMine) Arrangement.End else Arrangement.Start
+    ) {
+        Card(
+            shape = RoundedCornerShape(
+                topStart = 18.dp,
+                topEnd = 18.dp,
+                bottomStart = if (isMine) 18.dp else 4.dp,
+                bottomEnd = if (isMine) 4.dp else 18.dp
+            ),
+            colors = CardDefaults.cardColors(
+                containerColor =
+                    if (isMine)
+                        SIPCoreColors.Primary
+                    else
+                        Color.White.copy(alpha = 0.10f)
+            ),
+            modifier = Modifier
+                .widthIn(max = if (isReply) 260.dp else 300.dp)
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = onLongPress
+                )
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text(
+                    text = workDeskDiscussionDisplayName(
+                        senderExtension,
+                        contacts
+                    ),
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelSmall
+                )
+
+                if (companyLine.isNotBlank()) {
+                    Text(
+                        text = companyLine,
+                        color = Color.White.copy(alpha = 0.52f),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(5.dp))
+
+                WorkDeskLinkifiedDiscussionText(
+                    text = comment.body.ifBlank { "No comment text" },
+                    color = Color.White,
+                    linkColor = if (isMine) Color.White else SIPCoreColors.Primary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    onOpenUrl = onOpenUrl
+                )
+
+                if (comment.createdAt.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(5.dp))
+
+                    Text(
+                        text = comment.createdAt,
+                        color = Color.White.copy(alpha = 0.55f),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+
+                if (!isReply) {
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.Reply,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.65f),
+                            modifier = Modifier.size(14.dp)
+                        )
+
+                        Spacer(modifier = Modifier.width(4.dp))
+
+                        Text(
+                            text = "Long press to reply",
+                            color = Color.White.copy(alpha = 0.60f),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkDeskDiscussionCommentOptionsDialog(
+    comment: WorkTaskCommentDto,
+    canReply: Boolean,
+    onReply: () -> Unit,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("Discussion options")
+        },
+        text = {
+            Column {
+                if (canReply) {
+                    TextButton(onClick = onReply) {
+                        Icon(Icons.Default.Reply, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Reply")
+                    }
+                }
+
+                TextButton(onClick = onCopy) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Copy")
+                }
+
+                TextButton(onClick = onShare) {
+                    Icon(Icons.Default.Share, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Share outside SIPCore")
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
+}
+
+@Composable
+private fun WorkDeskLinkifiedDiscussionText(
+    text: String,
+    color: Color,
+    linkColor: Color,
+    style: TextStyle,
+    onOpenUrl: (String) -> Unit
+) {
+    val urlRegex =
+        Regex("""((https?://)?([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(/[^\s]*)?)""")
+
+    val matches = urlRegex.findAll(text).toList()
+
+    if (matches.isEmpty()) {
+        Text(
+            text = text,
+            color = color,
+            style = style
+        )
+        return
+    }
+
+    val annotatedText =
+        buildAnnotatedString {
+            var lastIndex = 0
+
+            matches.forEach { match ->
+                append(text.substring(lastIndex, match.range.first))
+
+                val url = match.value
+
+                pushStringAnnotation(
+                    tag = "URL",
+                    annotation = url
+                )
+
+                withStyle(
+                    SpanStyle(
+                        color = linkColor,
+                        textDecoration = TextDecoration.Underline,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                ) {
+                    append(url)
+                }
+
+                pop()
+                lastIndex = match.range.last + 1
+            }
+
+            if (lastIndex < text.length) {
+                append(text.substring(lastIndex))
+            }
+        }
+
+    ClickableText(
+        text = annotatedText,
+        style = style.copy(color = color),
+        onClick = { offset ->
+            annotatedText
+                .getStringAnnotations("URL", offset, offset)
+                .firstOrNull()
+                ?.let {
+                    onOpenUrl(it.item)
+                }
+        }
+    )
+}
+
+@Composable
+private fun WorkDeskCommentInput(
+    value: TextFieldValue,
+    replyingTo: WorkTaskCommentDto?,
+    contacts: List<ContactUi>,
+    onCancelReply: () -> Unit,
+    onValueChange: (TextFieldValue) -> Unit,
+    onUploadAttachment: () -> Unit,
+    onSend: () -> Unit
+) {
+    Surface(
+        color = Color.White.copy(alpha = 0.06f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            replyingTo?.let { parent ->
+                val parentCompanyLine =
+                    workDeskDiscussionCompanyLine(
+                        parent.extensionNumber,
+                        contacts
+                    )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Reply,
+                        contentDescription = null,
+                        tint = SIPCoreColors.Primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Replying to ${
+                                workDeskDiscussionDisplayName(
+                                    parent.extensionNumber,
+                                    contacts
+                                )
+                            }",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+
+                        if (parentCompanyLine.isNotBlank()) {
+                            Text(
+                                text = parentCompanyLine,
+                                color = Color.White.copy(alpha = 0.52f),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+
+                        Text(
+                            text = parent.body.take(80),
+                            color = Color.White.copy(alpha = 0.62f),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onCancelReply,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Cancel Reply",
+                            tint = Color.White.copy(alpha = 0.75f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onUploadAttachment,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                ) {
+                    Icon(
+                        Icons.Default.AttachFile,
+                        contentDescription = "Upload Attachment",
+                        tint = SIPCoreColors.Primary
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    placeholder = {
+                        Text(
+                            text =
+                                if (replyingTo == null)
+                                    "Write a comment..."
+                                else
+                                    "Write a reply...",
+                            color = Color.White.copy(alpha = 0.45f)
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = SIPCoreColors.Primary,
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.18f),
+                        cursorColor = SIPCoreColors.Primary
+                    )
+                )
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                FloatingActionButton(
+                    onClick = onSend,
+                    containerColor = SIPCoreColors.Primary,
+                    contentColor = Color.White,
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Send,
+                        contentDescription = "Send Comment"
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkDeskMentionPicker(
+    assignees: List<WorkTaskAssigneeDto>,
+    contacts: List<ContactUi>,
+    onSelect: (WorkTaskAssigneeDto) -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White.copy(alpha = 0.10f)
+        )
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Text(
+                text = "Mention assignee",
+                color = Color.White.copy(alpha = 0.65f),
+                style = MaterialTheme.typography.labelSmall
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            assignees.forEach { assignee ->
+                val companyLine =
+                    workDeskDiscussionCompanyLine(
+                        assignee.extensionNumber,
+                        contacts
+                    )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onSelect(assignee)
+                        }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        if (
+                            workDeskDiscussionFindContact(
+                                assignee.extensionNumber,
+                                contacts
+                            )?.isExternal == true
+                        ) {
+                            Icons.Default.Business
+                        } else {
+                            Icons.Default.Person
+                        },
+                        contentDescription = null,
+                        tint = SIPCoreColors.Primary
+                    )
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Column {
+                        Text(
+                            text = workDeskDiscussionDisplayName(
+                                assignee.extensionNumber,
+                                contacts
+                            ),
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        if (companyLine.isNotBlank()) {
+                            Text(
+                                text = companyLine,
+                                color = Color.White.copy(alpha = 0.48f),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun workDeskDiscussionFindContact(
+    extension: String,
+    contacts: List<ContactUi>
+): ContactUi? {
+    val cleanExtension =
+        extension.trim()
+
+    if (cleanExtension.isBlank()) {
+        return null
+    }
+
+    return contacts.firstOrNull {
+        it.extension.trim()
+            .equals(cleanExtension, ignoreCase = true)
+    }
+}
+
+private fun workDeskDiscussionDisplayName(
+    extension: String,
+    contacts: List<ContactUi>
+): String {
+    val cleanExtension =
+        extension.trim()
+
+    if (cleanExtension.isBlank()) {
+        return "Unknown"
+    }
+
+    val contact =
+        workDeskDiscussionFindContact(
+            cleanExtension,
+            contacts
+        )
+
+    if (contact == null) {
+        return cleanExtension
+    }
+
+    val cleanName =
+        contact.displayName
+            .replace("(${contact.extension})", "")
+            .replace("($cleanExtension)", "")
+            .trim()
+            .ifBlank { cleanExtension }
+
+    return "$cleanName ($cleanExtension)"
+}
+
+private fun workDeskDiscussionCompanyLine(
+    extension: String,
+    contacts: List<ContactUi>
+): String {
+    val contact =
+        workDeskDiscussionFindContact(
+            extension,
+            contacts
+        ) ?: return ""
+
+    return when {
+        contact.isExternal && contact.companyName.isNotBlank() ->
+            "${contact.companyName} • External"
+
+        contact.companyName.isNotBlank() ->
+            contact.companyName
+
+        else -> ""
+    }
+}
+
+@Composable
+private fun WorkDeskLockedDiscussionBar() {
+    Surface(
+        color = Color.White.copy(alpha = 0.06f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color.White.copy(alpha = 0.08f))
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.Lock,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.70f)
+            )
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Text(
+                text = "Discussion is locked because this task is completed or awaiting approval.",
+                color = Color.White.copy(alpha = 0.72f),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}

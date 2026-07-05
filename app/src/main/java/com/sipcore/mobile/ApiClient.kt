@@ -1,0 +1,632 @@
+package com.sipcore.mobile
+
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.Multipart
+import retrofit2.http.POST
+import retrofit2.http.Part
+import retrofit2.http.Query
+import retrofit2.http.Path
+import okhttp3.ConnectionSpec
+import okhttp3.TlsVersion
+import java.util.concurrent.TimeUnit
+import okhttp3.ResponseBody
+import retrofit2.Response
+import retrofit2.http.DELETE
+
+
+object ApiClient {
+
+    private const val BASE_URL = "https://softworks-us.org/"
+
+    private val okHttpClient: OkHttpClient by lazy {
+
+        val modernTls = ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS)
+            .tlsVersions(
+                TlsVersion.TLS_1_3,
+                TlsVersion.TLS_1_2,
+                TlsVersion.TLS_1_1,
+                TlsVersion.TLS_1_0,
+            )
+
+            .build()
+
+        OkHttpClient.Builder()
+            .connectionSpecs(
+                listOf(
+                    modernTls,
+                    ConnectionSpec.CLEARTEXT
+                )
+            )
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+
+    val api: SipCoreApiService by lazy {
+        Retrofit.Builder()
+            .baseUrl(BASE_URL)
+            .client(okHttpClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(SipCoreApiService::class.java)
+    }
+}
+
+interface SipCoreApiService {
+    @POST("api/firebase/register-token")
+    suspend fun registerFirebaseToken(
+        @Body request: FirebaseTokenRequest
+    )
+
+    @Multipart
+    @POST("api/media/upload-voice")
+    suspend fun uploadVoiceNote(
+        @Part file: MultipartBody.Part
+    ): MediaUploadResponse
+
+    @Multipart
+    @POST("api/media/upload-attachment")
+    suspend fun uploadAttachment(
+        @Part file: MultipartBody.Part
+    ): MediaUploadResponse
+
+    @POST("api/chat/save")
+    suspend fun saveChatMessage(
+        @Body request: SaveChatMessageRequest
+    )
+
+    @GET("api/chat/conversation")
+    suspend fun getConversation(
+        @Query("userA") userA: String,
+        @Query("userB") userB: String
+    ): List<RemoteChatMessage>
+
+    @POST("api/chat/delete")
+    suspend fun deleteMessage(
+        @Body request: MessageActionRequest
+    )
+
+    @POST("api/chat/reaction")
+    suspend fun reactToMessage(
+        @Body request: ReactionRequest
+    )
+
+    @POST("api/chat/read")
+    suspend fun markMessageRead(
+        @Body request: MessageStatusActionRequest
+    )
+
+    @POST("api/chat/delivered")
+    suspend fun markMessageDelivered(
+        @Body request: MessageStatusActionRequest
+    )
+
+    @GET("api/extensions")
+    suspend fun getExtensions(
+        @Query("extension") extension: String
+    ): List<ExtensionDto>
+
+    @POST("api/extensions/presence")
+    suspend fun updatePresence(
+        @Body request: PresenceRequest
+    )
+
+    @POST("api/extensions/change-password")
+    suspend fun changePassword(
+        @Body request: ChangePasswordRequest
+    ): ChangePasswordResponse
+
+    @GET("api/companies/{companyId}/worktasks/dashboard/{extension}")
+    suspend fun getWorkDeskDashboard(
+        @Path("companyId") companyId: Int,
+        @Path("extension") extension: String
+    ): WorkDeskDashboardDto
+
+    @GET("api/companies/{companyId}/worktasks/my-tasks/{extension}")
+    suspend fun getMyWorkTasks(
+        @Path("companyId") companyId: Int,
+        @Path("extension") extension: String
+    ): List<WorkTaskDto>
+
+    @GET("api/companies/{companyId}/worktasks/{taskId}")
+    suspend fun getWorkTask(
+        @Path("companyId") companyId: Int,
+        @Path("taskId") taskId: String
+    ): WorkTaskDetailResponse
+
+    @POST("api/companies/{companyId}/worktasks/{taskId}/comment")
+    suspend fun addWorkTaskComment(
+        @Path("companyId") companyId: Int,
+        @Path("taskId") taskId: String,
+        @Body request: AddWorkTaskCommentRequest
+    )
+
+    @POST("api/companies/{companyId}/worktasks/{taskId}/status")
+    suspend fun updateWorkTaskStatus(
+        @Path("companyId") companyId: Int,
+        @Path("taskId") taskId: String,
+        @Body request: UpdateWorkTaskStatusRequest
+    )
+
+    @POST("api/companies/{companyId}/worktasks/{taskId}/approval")
+    suspend fun approveWorkTask(
+        @Path("companyId") companyId: Int,
+        @Path("taskId") taskId: String,
+        @Body request: ApproveTaskRequest
+    )
+
+    @POST("api/companies/{companyId}/worktasks/create")
+    suspend fun createWorkTask(
+        @Path("companyId") companyId: Int,
+        @Body request: CreateWorkTaskRequest
+    ): WorkTaskDto
+
+    @POST("api/companies/{companyId}/worktasks/{taskId}/checklist/{checklistItemId}/complete")
+    suspend fun completeChecklistItem(
+        @Path("companyId") companyId: Int,
+        @Path("taskId") taskId: String,
+        @Path("checklistItemId") checklistItemId: String,
+        @Body request: CompleteChecklistItemRequest
+    )
+
+    @Multipart
+    @POST("api/companies/{companyId}/worktasks/{taskId}/upload")
+    suspend fun uploadWorkTaskAttachment(
+        @Path("companyId") companyId: Int,
+        @Path("taskId") taskId: String,
+        @Part file: MultipartBody.Part,
+        @Part("uploadedByExtension") uploadedByExtension: okhttp3.RequestBody
+    ): WorkTaskAttachmentUploadResponse
+
+    @GET("api/companies/{companyId}/worktasks/templates")
+    suspend fun getWorkTaskTemplates(
+        @Path("companyId") companyId: Int
+    ): List<WorkTaskTemplateDto>
+
+    @GET("api/companies/{companyId}/worktasks/creators")
+    suspend fun getWorkTaskCreators(
+        @Path("companyId") companyId: Int
+    ): List<WorkTaskCreatorDto>
+
+    @GET("api/companies/{companyId}/worktasks/{taskId}/reports/ai-summary/pdf")
+    suspend fun downloadSingleTaskReportPdf(
+        @Path("companyId") companyId: Int,
+        @Path("taskId") taskId: String,
+        @Query("extension") extension: String
+    ): Response<ResponseBody>
+
+    @POST("api/companies/{companyId}/worktasks/{taskId}/update")
+    suspend fun updateWorkTask(
+        @Path("companyId") companyId: Int,
+        @Path("taskId") taskId: String,
+        @Body request: UpdateWorkTaskRequest
+    ): retrofit2.Response<WorkTaskDto>
+
+    // -------------------------------------------------------
+// EMAIL FOUNDATION
+// -------------------------------------------------------
+
+    @GET("api/v1/email/accounts")
+    suspend fun getMailAccounts(
+        @Query("companyId") companyId: Int,
+        @Query("extension") extension: String
+    ): List<MailAccountDto>
+
+    @GET("api/v1/email/accounts/{accountId}/folders")
+    suspend fun getMailFolders(
+        @Path("accountId") accountId: Long,
+        @Query("extension") extension: String
+    ): List<MailFolderDto>
+
+    @GET("api/v1/email/accounts/{accountId}/messages")
+    suspend fun getMailMessages(
+        @Path("accountId") accountId: Long,
+        @Query("extension") extension: String,
+        @Query("folderId") folderId: Long? = null,
+        @Query("search") search: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 30
+    ): MailMessagePageDto
+
+    @GET("api/v1/email/messages/{messageId}")
+    suspend fun getMailMessage(
+        @Path("messageId") messageId: Long,
+        @Query("extension") extension: String
+    ): MailMessageDetailDto
+
+    @POST("api/v1/email/oauth/start")
+    suspend fun startMailOAuth(
+        @Body request: MailOAuthStartRequest
+    ): MailOAuthStartResponse
+
+    @POST("api/v1/email/oauth/callback")
+    suspend fun completeMailOAuth(
+        @Body request: MailOAuthCallbackRequest
+    ): MailAccountDto
+
+    @POST("api/v1/email/connect/imap-smtp")
+    suspend fun connectMailAccount(
+        @Body request: ConnectMailAccountRequest
+    ): MailAccountDto
+
+//    @POST("api/v1/email/send")
+//    suspend fun sendMail(
+//        @Body request: SendMailRequest
+//    )
+
+    @POST("api/v1/email/send")
+    suspend fun sendMail(
+        @Body request: SendMailRequest
+    ): ApiSuccessResponse
+
+    @POST("api/v1/email/accounts/{accountId}/sync")
+    suspend fun syncMailAccount(
+        @Path("accountId") accountId: Long,
+        @Query("extension") extension: String
+    ): ApiSuccessResponse
+
+    @POST("api/v1/email/messages/{messageId}/read")
+    suspend fun markMailRead(
+        @Path("messageId") messageId: Long,
+        @Query("extension") extension: String,
+        @Query("isRead") isRead: Boolean = true
+    ): ApiSuccessResponse
+
+    @POST("api/v1/email/messages/{messageId}/star")
+    suspend fun starMail(
+        @Path("messageId") messageId: Long,
+        @Query("extension") extension: String,
+        @Query("isStarred") isStarred: Boolean = true
+    ): ApiSuccessResponse
+
+    @POST("api/v1/email/create-task")
+    suspend fun convertMailToTask(
+        @Body request: ConvertMailToTaskRequest
+    ): WorkTaskDto
+
+    // -------------------------------------------------------
+// THREADS
+// -------------------------------------------------------
+
+    @GET("api/v1/email/threads/{threadId}")
+    suspend fun getMailThread(
+        @Path("threadId") threadId: String,
+        @Query("extension") extension: String
+    ): List<MailMessageDetailDto>
+
+// -------------------------------------------------------
+// REPLY
+// -------------------------------------------------------
+
+    @POST("api/v1/email/reply")
+    suspend fun replyMail(
+        @Body request: ReplyMailRequest
+    ): ApiSuccessResponse
+
+// -------------------------------------------------------
+// REPLY ALL
+// -------------------------------------------------------
+
+    @POST("api/v1/email/replyall")
+    suspend fun replyAllMail(
+        @Body request: ReplyMailRequest
+    ): ApiSuccessResponse
+
+// -------------------------------------------------------
+// FORWARD
+// -------------------------------------------------------
+
+    @POST("api/v1/email/forward")
+    suspend fun forwardMail(
+        @Body request: ForwardMailRequest
+    ): ApiSuccessResponse
+
+// -------------------------------------------------------
+// SAVE DRAFT
+// -------------------------------------------------------
+
+    @POST("api/v1/email/draft")
+    suspend fun saveMailDraft(
+        @Body request: SaveDraftRequest
+    ): MailMessageDetailDto
+
+// -------------------------------------------------------
+// DELETE
+// -------------------------------------------------------
+
+    @DELETE("api/v1/email/messages/{messageId}")
+    suspend fun deleteMail(
+        @Path("messageId") messageId: Long,
+        @Query("extension") extension: String
+    ): ApiSuccessResponse
+
+// -------------------------------------------------------
+// MOVE
+// -------------------------------------------------------
+
+    @POST("api/v1/email/messages/{messageId}/move")
+    suspend fun moveMail(
+        @Path("messageId") messageId: Long,
+        @Body request: MoveMailRequest
+    ): ApiSuccessResponse
+
+// -------------------------------------------------------
+// COPY
+// -------------------------------------------------------
+
+    @POST("api/v1/email/messages/{messageId}/copy")
+    suspend fun copyMail(
+        @Path("messageId") messageId: Long,
+        @Body request: MoveMailRequest
+    ): ApiSuccessResponse
+
+// -------------------------------------------------------
+// DOWNLOAD ATTACHMENT
+// -------------------------------------------------------
+
+    @GET("api/v1/email/attachments/{attachmentId}")
+    suspend fun downloadMailAttachment(
+        @Path("attachmentId") attachmentId: Long,
+        @Query("extension") extension: String
+    ): Response<ResponseBody>
+
+    @POST("api/v1/email/ai/analyze-thread")
+    suspend fun analyzeEmailThread(
+        @Body request: EmailAiAnalyzeRequest
+    ): EmailAiAnalyzeResponse
+}
+
+data class ApiSuccessResponse(
+    val success: Boolean = false
+)
+data class UpdateWorkTaskRequest(
+    val actorExtension: String,
+    val title: String,
+    val description: String,
+    val priority: String,
+    val dueDate: String?,
+    val requiresApproval: Boolean
+)
+
+data class ChangePasswordRequest(
+    val extension: String,
+    val currentPassword: String,
+    val newPassword: String,
+    val confirmPassword: String
+)
+
+data class ChangePasswordResponse(
+    val success: Boolean,
+    val message: String
+)
+data class PresenceRequest(
+    val extension: String
+)
+
+data class FirebaseTokenRequest(
+    val extension: String,
+    val token: String,
+    val tokenType: String,
+    val platform: String
+)
+
+data class MediaUploadResponse(
+    val success: Boolean,
+    val url: String,
+    val fileName: String,
+    val mimeType: String? = null,
+    val duration: Int? = null
+)
+
+data class SaveChatMessageRequest(
+    val messageId: String,
+    val conversationId: String,
+    val senderExtension: String,
+    val receiverExtension: String,
+    val body: String,
+    val status: String? = "Sent",
+    val isDeleted: Boolean = false,
+    val reaction: String? = null,
+    val replyToId: String? = null,
+    val replyPreview: String? = null
+)
+
+data class RemoteChatMessage(
+    val messageId: String,
+    val conversationId: String,
+    val senderExtension: String,
+    val receiverExtension: String,
+    val body: String,
+    val status: String,
+    val isDeleted: Boolean,
+    val reaction: String?,
+    val replyToId: String?,
+    val replyPreview: String?,
+    val sentAt: String
+)
+
+data class MessageActionRequest(
+    val messageId: String
+)
+
+data class MessageStatusActionRequest(
+    val messageId: String,
+    val actorExtension: String
+)
+
+data class ReactionRequest(
+    val messageId: String,
+    val reaction: String
+)
+
+data class WorkDeskDashboardDto(
+    val total: Int = 0,
+    val pending: Int = 0,
+    val inProgress: Int = 0,
+    val onHold: Int = 0,
+    val completed: Int = 0,
+    val cancelled: Int = 0,
+    val overdue: Int = 0,
+    val pendingApproval: Int = 0
+)
+
+data class WorkTaskDto(
+    val companyId: Int = 0,
+    val taskId: String = "",
+    val title: String = "",
+    val description: String? = "",
+    val createdByExtension: String = "",
+    val priority: String = "Normal",
+    val status: String = "Pending",
+    val dueDate: String? = null,
+    val createdAt: String = "",
+    val updatedAt: String = "",
+    val completedAt: String? = null,
+    val requiresApproval: Boolean = false,
+    val approvalStatus: String = "NotRequired",
+    val teamLeadExtension: String = "",
+    val reportDownloaded: Boolean = false,
+    val reportDownloadedAt: String? = null,
+    val reportDownloadedByExtension: String? = null
+)
+
+data class WorkTaskAssigneeDto(
+    val extensionNumber: String = "",
+    val status: String = "",
+    val canComment: Boolean = true,
+    val canUploadFiles: Boolean = true,
+    val canUpdateStatus: Boolean = true,
+    val canEditTask: Boolean = false,
+    val canAssignUsers: Boolean = false,
+    val canCloseTask: Boolean = false
+)
+
+data class WorkTaskCommentDto(
+    val commentId: String,
+    val taskId: String,
+    val extensionNumber: String,
+    val body: String,
+    val createdAt: String,
+    val parentCommentId: String? = null,
+    val replies: List<WorkTaskCommentDto> = emptyList()
+)
+
+
+data class WorkTaskActivityDto(
+    val actorExtension: String = "",
+    val activityType: String = "",
+    val activityText: String = "",
+    val createdAt: String = ""
+)
+
+data class WorkTaskChecklistItemDto(
+    val checklistItemId: String = "",
+    val title: String = "",
+    val description: String = "",
+    val isCompleted: Boolean = false,
+    val completedByExtension: String = "",
+    val completedAt: String? = null,
+    val sortOrder: Int = 0
+)
+
+data class WorkTaskAttachmentDto(
+    val attachmentId: String = "",
+    val fileName: String = "",
+    val fileType: String = "",
+    val fileUrl: String = "",
+    val fileSize: Long = 0,
+    val uploadedByExtension: String = "",
+    val uploadedAt: String = ""
+)
+
+data class WorkTaskWatcherDto(
+    val extensionNumber: String = "",
+    val addedByExtension: String = "",
+    val addedAt: String = "",
+    val isActive: Boolean = true
+)
+
+data class WorkTaskDetailResponse(
+    val task: WorkTaskDto,
+    val assignees: List<WorkTaskAssigneeDto> = emptyList(),
+    val comments: List<WorkTaskCommentDto> = emptyList(),
+    val activities: List<WorkTaskActivityDto> = emptyList(),
+    val checklist: List<WorkTaskChecklistItemDto> = emptyList(),
+    val attachments: List<WorkTaskAttachmentDto> = emptyList(),
+    val watchers: List<WorkTaskWatcherDto> = emptyList()
+)
+
+data class AddWorkTaskCommentRequest(
+    val extensionNumber: String,
+    val body: String,
+    val parentCommentId: String? = null
+)
+
+data class UpdateWorkTaskStatusRequest(
+    val extensionNumber: String,
+    val status: String
+)
+
+data class ApproveTaskRequest(
+    val actorExtension: String,
+    val approved: Boolean,
+    val note: String = ""
+)
+
+data class CreateWorkTaskRequest(
+    val title: String,
+    val description: String,
+    val createdByExtension: String,
+    val assignedExtensions: List<String>,
+    val teamLeadExtension: String,
+    val watcherExtensions: List<String> = emptyList(),
+    val priority: String = "Normal",
+    val dueDate: String? = null,
+    val requiresApproval: Boolean = false,
+    val checklistItems: List<CreateWorkTaskChecklistItemRequest> = emptyList()
+)
+
+data class CompleteChecklistItemRequest(
+    val actorExtension: String,
+    val isCompleted: Boolean
+)
+
+data class WorkTaskAttachmentUploadResponse(
+    val success: Boolean = false,
+    val attachment: WorkTaskAttachmentDto,
+    val pushed: Int = 0
+)
+
+data class WorkTaskTemplateDto(
+    val companyId: Int = 0,
+    val templateId: String = "",
+    val name: String = "",
+    val description: String = "",
+    val defaultPriority: String = "Normal",
+    val defaultDueInHours: Int = 24
+)
+
+data class CreateWorkTaskChecklistItemRequest(
+    val title: String,
+    val description: String? = null
+)
+
+data class WorkTaskCreatorDto(
+    val id: String = "",
+    val companyId: String = "",
+    val extensionNumber: String = "",
+    val role: String = "",
+    val canCreateTasks: Boolean = false,
+    val canApproveOwnCreatedTasks: Boolean = false,
+    val isActive: Boolean = false,
+    val addedByExtension: String = "",
+    val createdAt: String = ""
+)

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "458734912790",
+    "project_id": "sipcore-9f615",
+    "storage_bucket": "sipcore-9f615.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:458734912790:android:990d795bfb7908bcdcfc37",
+        "android_client_info": {
+          "package_name": "com.sipcore.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBLq00a7zNHdQKEVl2mf7iauhG74cTUkQg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

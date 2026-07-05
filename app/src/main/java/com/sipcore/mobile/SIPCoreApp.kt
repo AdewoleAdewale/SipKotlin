@@ -1,0 +1,6215 @@
+package com.sipcore.mobile
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.CardDefaults
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.DrawerValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.LinearProgressIndicator
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.text.ClickableText
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Share
+
+
+private fun formatDuration(seconds: Int): String {
+    val mins = seconds / 60
+    val secs = seconds % 60
+    return "%02d:%02d".format(mins, secs)
+}
+@Composable
+fun SIPCoreApp(
+    state: SipUiState,
+    messages: List<ChatMessage>,
+    onLogin: (String, String, String) -> Unit,
+    onCall: (String) -> Unit,
+    onAnswer: () -> Unit,
+    onReject: () -> Unit,
+    onHangup: () -> Unit,
+    onOpenMessages: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onBackToDialPad: () -> Unit,
+    onSendMessage: (String, String) -> Unit,
+    conversations: List<ConversationUi>,
+    selectedMessages: List<ChatMessage>,
+    onOpenConversation: (String) -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onLogout: () -> Unit,
+    callLogs: List<CallLogUi>,
+    onMute: (Boolean) -> Unit,
+    onHold: (Boolean) -> Unit,
+    onSpeaker: (Boolean) -> Unit,
+    onNewMessage: () -> Unit,
+    contacts: List<ContactUi>,
+    onOpenContacts: () -> Unit,
+    onCallContact: (String) -> Unit,
+    onMessageContact: (String) -> Unit,
+    onAddConference: (String) -> Unit,
+    onTyping: (String) -> Unit,
+    onSendVoiceNote: (String, String) -> Unit,
+    onSendAttachment: (String, String) -> Unit,
+    groups: List<GroupUi>,
+    mailMessages: List<MailMessageDto> = emptyList(),
+    mailLoading: Boolean = false,
+    mailError: String = "",
+    onOpenEmail: () -> Unit = {},
+    onRefreshEmail: () -> Unit = {},
+    onConvertMailToTask: (MailMessageDto) -> Unit = {},
+    onConnectEmailAccount: () -> Unit = {},
+    onStartMailOAuth: (String) -> Unit = {},
+    onConnectManualMail: (ConnectMailAccountRequest) -> Unit = {},
+    selectedGroupMembers: List<GroupMemberUi>,
+    selectedGroupName: String,
+    onOpenGroups: () -> Unit,
+    onOpenGroup: (Long, String) -> Unit,
+    onCreateGroup: (String) -> Unit,
+    onAddMemberToGroup: (String) -> Unit,
+    onRemoveMemberFromGroup: (String) -> Unit,
+    onCallGroup: () -> Unit,
+    onOpenGroupChat: () -> Unit,
+    onSendGroupMessage: (String) -> Unit,
+    onCreateContact: (String, String) -> Unit,
+    onOpenHome: () -> Unit,
+    onRemoveConferenceParticipant: (String) -> Unit,
+    onReactToMessage: (String, String) -> Unit,
+    onDeleteMessageRemote: (String) -> Unit,
+    onClearHistory: () -> Unit,
+    onChangePassword: (String, String, String) -> Unit,
+    onSendDtmf: (String) -> Unit,
+    onOpenWorkDesk: () -> Unit,
+    onOpenWorkDeskTasks: () -> Unit,
+    onOpenWorkDeskCreateTask: () -> Unit,
+    onOpenWorkDeskApprovals: () -> Unit,
+    onOpenWorkDeskTaskDetail: (String, String) -> Unit,
+    workTasks: List<WorkTaskDto>,
+    workDeskLoading: Boolean,
+    workDeskError: String,
+    onCreateWorkDeskTask: (
+        title: String,
+        description: String,
+        priority: String,
+        dueDate: String,
+        requiresApproval: Boolean,
+        assignedExtensions: List<String>,
+        teamLeadExtension: String,
+        watcherExtensions: List<String>,
+        checklistItems: List<CreateWorkTaskChecklistItemRequest>
+    ) -> Unit,
+    onStartWorkDeskTask: (WorkTaskDto) -> Unit,
+    onHoldWorkDeskTask: (WorkTaskDto) -> Unit,
+    onCompleteWorkDeskTask: (WorkTaskDto) -> Unit,
+    onApproveWorkDeskTask: (WorkTaskDto) -> Unit,
+    onRejectWorkDeskTask: (WorkTaskDto) -> Unit,
+    onSendWorkDeskComment: (WorkTaskDto, String) -> Unit,
+    onUploadWorkDeskAttachment: (WorkTaskDto) -> Unit,
+    selectedWorkTaskDetail: WorkTaskDetailResponse?,
+    onLoadWorkDeskTaskDetail: (WorkTaskDto) -> Unit,
+    workDeskDashboard: WorkDeskDashboardDto?,
+    workTaskTemplates: List<WorkTaskTemplateDto>,
+    workTaskCreators: List<WorkTaskCreatorDto>,
+    onToggleWorkDeskChecklistItem: (
+        WorkTaskDto,
+        WorkTaskChecklistItemDto,
+        Boolean
+    ) -> Unit,
+    onSendWorkDeskReply: (
+        WorkTaskDto,
+        WorkTaskCommentDto,
+        String
+    ) -> Unit,
+    onOpenWorkDeskAttachment: (String) -> Unit,
+    workDeskTaskDetailsById: Map<String, WorkTaskDetailResponse>,
+    onDownloadTaskReport: (WorkTaskDto) -> Unit,
+    isDownloadingTaskReport: Boolean = false,
+    isLoggingIn: Boolean = false,
+    selectedEditWorkTask: WorkTaskDto?,
+    isEditingWorkTask: Boolean,
+    editWorkTaskError: String,
+    onEditWorkDeskTask: (WorkTaskDto) -> Unit,
+    onUpdateWorkDeskTask: (
+        task: WorkTaskDto,
+        title: String,
+        description: String,
+        priority: String,
+        dueDate: String?,
+        requiresApproval: Boolean,
+        assignedExtensions: List<String>,
+        teamLeadExtension: String,
+        watcherExtensions: List<String>,
+        checklistItems: List<CreateWorkTaskChecklistItemRequest>
+    ) -> Unit,
+    onRefreshWorkDeskTaskDetail: (WorkTaskDto) -> Unit,
+    onOpenMailMessage: (MailMessageDto) -> Unit,
+    onBackToEmail: () -> Unit,
+    mailFolders: List<MailFolderDto> = emptyList(),
+    selectedMailFolderId: Long? = null,
+    onSelectMailFolder: (MailFolderDto) -> Unit = {},
+    selectedMailMessage: MailMessageDetailDto?,
+    activeMailAccount: MailAccountDto? = null,
+    onComposeMail: () -> Unit,
+    onReplyMail: (MailMessageDetailDto) -> Unit,
+    onReplyAllMail: (MailMessageDetailDto) -> Unit,
+    onForwardMail: (MailMessageDetailDto) -> Unit,
+    emailComposeMode: String,
+    emailComposeSource: MailMessageDetailDto?,
+    onSendMail: (EmailComposeRequest) -> Unit,
+    selectedEmailAttachments: List<EmailComposeAttachment>,
+    onPickEmailAttachments: () -> Unit,
+    onRemoveEmailAttachment: (EmailComposeAttachment) -> Unit,
+    onOpenMailThread: (String) -> Unit,
+    onSaveMailDraft: (EmailComposeRequest) -> Unit,
+    selectedMailThreadId: String,
+    mailThreadMessages: List<MailMessageDetailDto>,
+    onDeleteMail: (MailMessageDetailDto) -> Unit,
+    onMoveMail: (MailMessageDetailDto, MailFolderDto) -> Unit,
+    onCopyMail: (MailMessageDetailDto, MailFolderDto) -> Unit,
+    onOpenMailAttachment: (MailAttachmentDto) -> Unit,
+    onToggleMailRead: (MailMessageDto) -> Unit,
+    onDeleteMailFromInbox: (MailMessageDto) -> Unit,
+    onConvertMailThreadToTask: (List<MailMessageDetailDto>) -> Unit,
+    selectedMailAttachment: MailAttachmentDto?,
+    attachmentDownloadProgress: Int,
+    attachmentLocalUri: String?,
+    attachmentPreviewError: String,
+    onDownloadMailAttachment: (MailAttachmentDto) -> Unit,
+    onOpenMailAttachmentWith: (MailAttachmentDto) -> Unit,
+    onShareMailAttachment: (MailAttachmentDto) -> Unit,
+    onAcceptCalendarInvite: (MailAttachmentDto) -> Unit,
+    onTentativeCalendarInvite: (MailAttachmentDto) -> Unit,
+    onDeclineCalendarInvite: (MailAttachmentDto) -> Unit,
+    emailAiLoading: Boolean,
+    emailAiSummary: String,
+    emailAiActionItems: List<String>,
+    emailAiSuggestedReply: String,
+    emailAiMeetingDetected: Boolean,
+    emailAiMeetingTitle: String,
+    emailAiMeetingTime: String,
+    onAnalyzeEmailThread: () -> Unit,
+    onCreateTasksFromAiActions: (List<String>) -> Unit,
+) {
+    if (state.currentScreen == Screen.Login) {
+
+        LoginScreen(
+            state = state,
+            isLoggingIn = isLoggingIn,
+            onLogin = onLogin
+        )
+
+    } else {
+
+        SIPCoreDrawer(
+            state = state,
+            onOpenHome = onOpenHome,
+            onOpenWorkDesk = onOpenWorkDesk,
+            onOpenEmail = onOpenEmail,
+            onOpenProfile = onOpenProfile,
+            onOpenSettings = onOpenSettings,
+            onOpenGroups = onOpenGroups,
+            onLogout = onLogout
+        ) { onOpenDrawer ->
+
+            when (state.currentScreen) {
+
+                Screen.Home ->
+                    HomeScreen(
+                        state = state,
+                        onOpenDialer = onBackToDialPad,
+                        onOpenContacts = onOpenContacts,
+                        onOpenMessages = onOpenMessages,
+                        onOpenHistory = onOpenHistory,
+                        onOpenGroups = onOpenGroups,
+                        onOpenProfile = onOpenProfile,
+                        onOpenSettings = {},
+                        onLogout = onLogout,
+                        onOpenWorkDesk = onOpenWorkDesk,
+                        onOpenDrawer = onOpenDrawer
+                    )
+
+                Screen.DialPad ->
+                    DialPadScreen(
+                        state = state,
+                        onCall = onCall,
+                        onOpenMessages = onOpenMessages,
+                        onOpenHistory = onOpenHistory,
+                        onOpenProfile = onOpenProfile,
+                        onOpenContacts = onOpenContacts,
+                        onLogout = onLogout,
+                        onOpenDrawer = onOpenDrawer
+                    )
+
+                Screen.Conversations ->
+                    ConversationsScreen(
+                        conversations = conversations,
+                        contacts = contacts,
+                        onOpenConversation = onOpenConversation,
+                        onNewMessage = onNewMessage,
+                        onBack = onBackToDialPad,
+                        onOpenDialer = onBackToDialPad,
+                        onOpenContacts = onOpenContacts,
+                        onOpenHistory = onOpenHistory,
+                        onOpenProfile = onOpenProfile,
+                        onOpenDrawer = onOpenDrawer
+                    )
+
+                Screen.CallHistory ->
+                    CallHistoryScreen(
+                        callLogs = callLogs,
+                        contacts = contacts,
+                        onBack = onBackToDialPad,
+                        onOpenDialer = onBackToDialPad,
+                        onOpenContacts = onOpenContacts,
+                        onOpenMessages = onOpenMessages,
+                        onCall = onCall,
+                        onOpenProfile = onOpenProfile,
+                        onOpenDrawer = onOpenDrawer,
+                        onClearHistory = onClearHistory,
+                    )
+
+                Screen.Contacts ->
+                    ContactsScreen(
+                        contacts = contacts,
+                        onBack = onBackToDialPad,
+                        onOpenMessages = onOpenMessages,
+                        onOpenHistory = onOpenHistory,
+                        onOpenProfile = onOpenProfile,
+                        onOpenGroups = onOpenGroups,
+                        onCallContact = onCallContact,
+                        onMessageContact = onMessageContact,
+                        onCreateContact = onCreateContact,
+                        onOpenDrawer = onOpenDrawer
+                    )
+
+                Screen.Groups ->
+                    GroupsScreen(
+                        groups = groups,
+                        onOpenGroup = onOpenGroup,
+                        onCreateGroup = onCreateGroup,
+                        onBack = onBackToDialPad,
+                        onOpenContacts = onOpenContacts,
+                        onOpenMessages = onOpenMessages,
+                        onOpenHistory = onOpenHistory,
+                        onOpenDrawer = onOpenDrawer
+                    )
+
+                Screen.GroupChat ->
+                    GroupChatScreen(
+                        groupName = selectedGroupName,
+                        members = selectedGroupMembers,
+                        onSendGroupMessage = onSendGroupMessage,
+                        onBack = {
+                            onOpenGroups()
+                        },
+                        onOpenContacts = onOpenContacts,
+                        onOpenMessages = onOpenMessages,
+                        onOpenHistory = onOpenHistory,
+                        onOpenDrawer = onOpenDrawer
+                    )
+
+                Screen.GroupDetails ->
+                    GroupDetailsScreen(
+                        groupName = selectedGroupName,
+                        members = selectedGroupMembers,
+                        contacts = contacts,
+                        onBack = onOpenGroups,
+                        onAddMember = onAddMemberToGroup,
+                        onRemoveMember = onRemoveMemberFromGroup,
+                        onCallGroup = onCallGroup,
+                        onOpenGroupChat = onOpenGroupChat,
+                        onOpenDrawer = onOpenDrawer
+                    )
+
+                Screen.IncomingCall ->
+                    IncomingCallScreen(
+                        state = state,
+                        onAnswer = onAnswer,
+                        onReject = onReject
+                    )
+
+                Screen.ActiveCall ->
+                    ActiveCallScreen(
+                        state = state,
+                        contacts = contacts,
+                        onHangup = onHangup,
+                        onMute = onMute,
+                        onHold = onHold,
+                        onSpeaker = onSpeaker,
+                        onAddConference = onAddConference,
+                        onRemoveConferenceParticipant = onRemoveConferenceParticipant,
+                        onSendDtmf = onSendDtmf,
+                    )
+
+                Screen.Chat ->
+                    ChatScreen(
+                        state = state,
+                        contacts = contacts,
+                        messages = selectedMessages,
+                        onSendMessage = onSendMessage,
+                        onBack = {
+                            AudioPlayerHelper.stop()
+                            onOpenMessages()
+                        },
+                        onCall = {
+                            if (state.selectedConversation.isNotBlank()) {
+                                onCall(state.selectedConversation)
+                            }
+                        },
+                        onTyping = onTyping,
+                        onSendVoiceNote = onSendVoiceNote,
+                        onSendAttachment = onSendAttachment,
+                        onReactToMessage = onReactToMessage,
+                        onDeleteMessageRemote = onDeleteMessageRemote,
+                        onLoadConversation = onOpenConversation,
+                        onPlayVoiceNote = { url ->
+                            AudioPlayerHelper.play(url)
+                        },
+                        onStopVoiceNote = {
+                            AudioPlayerHelper.stop()
+                        },
+                    )
+
+                Screen.Email ->
+                    EmailScreen(
+                        state = state,
+                        messages = mailMessages,
+                        activeMailAccount = activeMailAccount,
+                        loading = mailLoading,
+                        errorMessage = mailError,
+                        onBack = onOpenHome,
+                        onOpenDrawer = onOpenDrawer,
+                        onRefresh = onRefreshEmail,
+                        onConvertToTask = onConvertMailToTask,
+                        onConnectEmail = onConnectEmailAccount,
+                        onStartOAuth = onStartMailOAuth,
+                        onConnectManual = onConnectManualMail,
+                        onOpenMessage = onOpenMailMessage,
+                        folders = mailFolders,
+                        selectedFolderId = selectedMailFolderId,
+                        onSelectFolder = onSelectMailFolder,
+                        onComposeMail = onComposeMail,
+                        onToggleRead = onToggleMailRead,
+                        onDeleteMail = onDeleteMailFromInbox,
+                    )
+
+                Screen.EmailDetail -> {
+                    val detailSenderContact =
+                        selectedMailMessage?.fromEmail?.let { senderEmail ->
+                            contacts.firstOrNull { contact ->
+                                contact.email?.equals(senderEmail, ignoreCase = true) == true
+                            }
+                        }
+
+                    EmailDetailScreen(
+                        mail = selectedMailMessage,
+                        senderContact = detailSenderContact,
+                        onBack = onBackToEmail,
+                        onOpenDrawer = onOpenDrawer,
+                        onConvertToTask = {
+                            selectedMailMessage?.let { detail ->
+                                mailMessages
+                                    .firstOrNull { it.id == detail.id }
+                                    ?.let(onConvertMailToTask)
+                            }
+                        },
+                        onReply = {
+                            selectedMailMessage?.let(onReplyMail)
+                        },
+                        onReplyAll = {
+                            selectedMailMessage?.let(onReplyAllMail)
+                        },
+                        onForward = {
+                            selectedMailMessage?.let(onForwardMail)
+                        },
+                        onOpenThread = { threadId ->
+                            onOpenMailThread(threadId)
+                        },
+                        onOpenAttachment = onOpenMailAttachment,
+                        onCallSender = onCall,
+                        onChatSender = onOpenConversation,
+                        onViewSenderProfile = { contact ->
+                            // Optional: later open a profile screen for this contact
+                        },
+                        onViewSenderCompany = { companyId ->
+                            // Optional: later open a company profile screen
+                        },
+                        onAcceptCalendarInvite = onAcceptCalendarInvite,
+                        onTentativeCalendarInvite = onTentativeCalendarInvite,
+                        onDeclineCalendarInvite = onDeclineCalendarInvite,
+                    )
+                }
+
+                Screen.EmailCompose -> {
+                    EmailComposeScreen(
+                        activeMailAccount = activeMailAccount,
+                        mode = emailComposeMode,
+                        sourceMail = emailComposeSource,
+                        onBack = onBackToEmail,
+                        onSend = onSendMail,
+
+                        selectedAttachments = selectedEmailAttachments,
+
+                        onPickAttachments = {
+                            onPickEmailAttachments()
+                        },
+
+                        onRemoveAttachment = { attachment ->
+                            onRemoveEmailAttachment(attachment)
+                        },
+                        onSaveDraft = onSaveMailDraft,
+                        extensionNumber = state.extension
+                    )
+                }
+
+                Screen.EmailThread -> {
+                    EmailThreadScreen(
+                        threadId = selectedMailThreadId,
+                        messages = mailThreadMessages,
+                        loading = mailLoading,
+                        errorMessage = mailError,
+                        onBack = onBackToEmail,
+                        onOpenDrawer = onOpenDrawer,
+                        onReply = onReplyMail,
+                        onReplyAll = onReplyAllMail,
+                        onForward = onForwardMail,
+                        onConvertToTask = { detail ->
+                            mailMessages
+                                .firstOrNull { it.id == detail.id }
+                                ?.let(onConvertMailToTask)
+                        },
+                        folders = mailFolders,
+                        onDelete = onDeleteMail,
+                        onMove = onMoveMail,
+                        onCopy = onCopyMail,
+                        onOpenAttachment = onOpenMailAttachment,
+                        onConvertThreadToTask = {
+                            onConvertMailThreadToTask(mailThreadMessages)
+                        },
+                        contacts = contacts,
+                        onCallSender = onCall,
+                        onChatSender = onOpenConversation,
+                        onViewSenderProfile = { contact ->
+                            // later: open profile
+                        },
+                        onViewSenderCompany = { companyId ->
+                            // later: open company
+                        },
+                        emailAiLoading = emailAiLoading,
+                        emailAiSummary = emailAiSummary,
+                        emailAiActionItems = emailAiActionItems,
+                        emailAiSuggestedReply = emailAiSuggestedReply,
+                        emailAiMeetingDetected = emailAiMeetingDetected,
+                        emailAiMeetingTitle = emailAiMeetingTitle,
+                        emailAiMeetingTime = emailAiMeetingTime,
+                        onAnalyzeEmailThread = onAnalyzeEmailThread,
+                    )
+                }
+
+                Screen.EmailSearch -> Unit
+
+                Screen.EmailAttachmentPreview -> {
+                    EmailAttachmentPreviewScreen(
+                        attachment = selectedMailAttachment,
+                        progress = attachmentDownloadProgress,
+                        localUri = attachmentLocalUri,
+                        errorMessage = attachmentPreviewError,
+                        onBack = onBackToEmail,
+                        onOpenDrawer = onOpenDrawer,
+                        onDownload = onDownloadMailAttachment,
+                        onOpenWith = onOpenMailAttachmentWith,
+                        onShare = onShareMailAttachment
+                    )
+                }
+
+                Screen.Profile ->
+                    ProfileScreen(
+                        state = state,
+                        onBack = onBackToDialPad,
+                        onLogout = onLogout,
+                        onOpenDrawer = onOpenDrawer,
+                        creators = workTaskCreators,
+                    )
+
+                Screen.Settings -> {
+                    SettingsScreen(
+                        extension = state.extension,
+                        outboundNumber = state.outboundNumber,
+                        hasOutboundNumber = state.outboundNumber.isNotBlank(),
+                        voicemailEnabled = state.voicemailEnabled,
+                        callRecordingEnabled = state.callRecordingEnabled,
+                        isPremiumUser = state.isPremiumUser,
+                        onBack = onBackToDialPad,
+                        onChangePassword = onChangePassword,
+                        onOpenDrawer = onOpenDrawer
+                    )
+                }
+
+                Screen.WorkDesk,
+                Screen.WorkDeskTask,
+                Screen.WorkDeskCreateTask,
+                Screen.WorkDeskApprovals,
+                Screen.WorkDeskEditTask -> {
+
+                    WorkDeskHomeView(
+                        state = state,
+                        tasks = workTasks,
+                        loading = workDeskLoading,
+                        errorMessage = workDeskError,
+
+                        onBack = {
+                            onOpenHome()
+                        },
+                        onCreateTask = onCreateWorkDeskTask,
+                        onStartTask = onStartWorkDeskTask,
+                        onHoldTask = onHoldWorkDeskTask,
+                        onCompleteTask = onCompleteWorkDeskTask,
+
+                        onUploadAttachment = onUploadWorkDeskAttachment,
+
+                        onSendComment = onSendWorkDeskComment,
+                        contacts = contacts,
+                        templates = workTaskTemplates,
+                        creators = workTaskCreators,
+
+                        onApproveTask = onApproveWorkDeskTask,
+                        onRejectTask = onRejectWorkDeskTask,
+                        dashboard = workDeskDashboard,
+
+                        selectedTaskDetail = selectedWorkTaskDetail,
+                        onLoadTaskDetail = onLoadWorkDeskTaskDetail,
+
+                        onCallExtension = { extension ->
+                            onCall(extension)
+                        },
+
+                        onMessageExtension = { extension ->
+                            onOpenConversation(extension)
+                        },
+                        onToggleChecklistItem = onToggleWorkDeskChecklistItem,
+
+                        onSendWorkDeskReply = onSendWorkDeskReply,
+                        onOpenWorkDeskAttachment = onOpenWorkDeskAttachment,
+                        taskDetailsById = workDeskTaskDetailsById,
+                        onDownloadTaskReport = onDownloadTaskReport,
+                        isDownloadingTaskReport = isDownloadingTaskReport,
+                        selectedEditTask = selectedEditWorkTask,
+                        isEditingTask = isEditingWorkTask,
+                        editTaskError = editWorkTaskError,
+                        onEditTask = onEditWorkDeskTask,
+                        onUpdateTask = onUpdateWorkDeskTask,
+                        onRefreshTaskDetail = onRefreshWorkDeskTaskDetail,
+                    )
+                }
+
+                Screen.Login -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+fun SIPCoreDrawer(
+    state: SipUiState,
+    onOpenHome: () -> Unit,
+    onOpenWorkDesk: () -> Unit,
+    onOpenEmail: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenGroups: () -> Unit,
+    onLogout: () -> Unit,
+    content: @Composable (onOpenDrawer: () -> Unit) -> Unit
+) {
+    val drawerState = rememberDrawerState(
+        initialValue = DrawerValue.Closed
+    )
+
+    val scope = rememberCoroutineScope()
+
+    fun closeThen(action: () -> Unit) {
+        scope.launch {
+            drawerState.close()
+            action()
+        }
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet {
+
+                Spacer(Modifier.height(28.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(70.dp)
+                            .clip(CircleShape)
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.sipcore_logo),
+                            contentDescription = "SIPCore Logo",
+                            modifier = Modifier.size(54.dp)
+                        )
+                    }
+
+                    Spacer(Modifier.width(14.dp))
+
+                    Column {
+                        Text(
+                            text = "SIPCore",
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SIPCoreColors.Background
+                        )
+
+                        Text(
+                            text = "Business Softphone",
+                            color = SIPCoreColors.TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(20.dp))
+
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFFF4F7FC)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Text(
+                            text = "Extension",
+                            color = SIPCoreColors.TextSecondary,
+                            fontSize = 12.sp
+                        )
+
+                        Text(
+                            text = state.extension.ifBlank { "-" },
+                            color = SIPCoreColors.DarkBlue,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Spacer(Modifier.height(10.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (state.registered)
+                                            SIPCoreColors.Success
+                                        else
+                                            SIPCoreColors.Danger
+                                    )
+                            )
+
+                            Spacer(Modifier.width(8.dp))
+
+                            Text(
+                                text =
+                                    if (state.registered)
+                                        "Registered"
+                                    else
+                                        "Not Registered",
+                                color =
+                                    if (state.registered)
+                                        SIPCoreColors.Success
+                                    else
+                                        SIPCoreColors.Danger,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+
+                        if (
+                            state.status.isNotBlank() &&
+                            state.status != "Registered" &&
+                            state.status != "Not Registered"
+                        ) {
+                            Spacer(Modifier.height(6.dp))
+
+                            Text(
+                                text = state.status,
+                                color = SIPCoreColors.TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(18.dp))
+
+                NavigationDrawerItem(
+                    label = { Text("Home") },
+                    icon = { Icon(Icons.Default.Home, null) },
+                    selected = state.currentScreen == Screen.Home,
+                    onClick = {
+                        closeThen {
+                            onOpenHome()
+                        }
+                    }
+                )
+
+                NavigationDrawerItem(
+                    label = { Text("Groups") },
+                    icon = { Icon(Icons.Default.Groups, null) },
+                    selected = state.currentScreen == Screen.Groups,
+                    onClick = {
+                        closeThen {
+                            onOpenGroups()
+                        }
+                    }
+                )
+
+                NavigationDrawerItem(
+                    label = { Text("Email") },
+                    icon = { Icon(Icons.Default.Email, null) },
+                    selected = state.currentScreen == Screen.Email,
+                    onClick = {
+                        closeThen {
+                            onOpenEmail()
+                        }
+                    }
+                )
+
+                NavigationDrawerItem(
+                    label = { Text("WorkDesk") },
+                    icon = { Icon(Icons.Default.Assignment, null) },
+                    selected = state.currentScreen == Screen.WorkDesk || state.currentScreen == Screen.WorkDeskTask || state.currentScreen == Screen.WorkDeskCreateTask || state.currentScreen == Screen.WorkDeskApprovals || state.currentScreen == Screen.WorkDeskEditTask,
+                    onClick = {
+                        closeThen {
+                            onOpenWorkDesk()
+                        }
+                    }
+                )
+
+                NavigationDrawerItem(
+                    label = { Text("Profile") },
+                    icon = { Icon(Icons.Default.Person, null) },
+                    selected = false,
+                    onClick = {
+                        closeThen {
+                            onOpenProfile()
+                        }
+                    }
+                )
+
+                NavigationDrawerItem(
+                    label = { Text("Settings") },
+                    icon = { Icon(Icons.Default.Settings, null) },
+                    selected = false,
+                    onClick = {
+                        closeThen {
+                            onOpenSettings()
+                        }
+                    }
+                )
+
+                Spacer(Modifier.weight(1f))
+
+                Divider()
+
+                NavigationDrawerItem(
+                    label = { Text("Logout") },
+                    icon = { Icon(Icons.Default.Logout, null) },
+                    selected = false,
+                    onClick = {
+                        closeThen {
+                            onLogout()
+                        }
+                    }
+                )
+
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    ) {
+        content {
+            scope.launch {
+                drawerState.open()
+            }
+        }
+    }
+}
+
+@Composable
+fun LoginScreen(
+    state: SipUiState,
+    isLoggingIn: Boolean = false,
+    onLogin: (String, String, String) -> Unit
+) {
+    val domain = "4.206.202.181"
+
+    var extension by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = SIPCoreColors.TextPrimary,
+        unfocusedTextColor = SIPCoreColors.TextPrimary,
+        focusedPlaceholderColor = SIPCoreColors.TextSecondary,
+        unfocusedPlaceholderColor = SIPCoreColors.TextSecondary,
+        focusedBorderColor = SIPCoreColors.Primary,
+        unfocusedBorderColor = SIPCoreColors.Border,
+        cursorColor = SIPCoreColors.Primary
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SIPCoreColors.Background)
+            .padding(28.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(120.dp)
+                .clip(RoundedCornerShape(34.dp))
+                .background(SIPCoreColors.Primary.copy(alpha = 0.10f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.sipcore_logo),
+                contentDescription = "SIPCore Logo",
+                modifier = Modifier.size(82.dp)
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        Text(
+            text = "Enterprise Secure Communications",
+            color = SIPCoreColors.TextSecondary,
+            fontSize = 15.sp
+        )
+
+        Spacer(Modifier.height(38.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(6.dp)
+        ) {
+            Column(modifier = Modifier.padding(24.dp)) {
+                Text(
+                    text = "Sign in",
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SIPCoreColors.DarkBlue
+                )
+
+                Spacer(Modifier.height(20.dp))
+
+                OutlinedTextField(
+                    value = extension,
+                    onValueChange = { extension = it },
+                    label = { Text("Extension") },
+                    placeholder = { Text("e.g. 1001") },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Default.Person,
+                            contentDescription = null,
+                            tint = SIPCoreColors.Primary
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = fieldColors
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = SIPCoreColors.Primary
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
+                    visualTransformation = PasswordVisualTransformation(),
+                    colors = fieldColors
+                )
+
+                Spacer(Modifier.height(26.dp))
+
+                Button(
+                    enabled = !isLoggingIn,
+                    onClick = {
+                        if (!isLoggingIn) {
+                            onLogin(extension.trim(), password.trim(), domain)
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(58.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SIPCoreColors.Primary
+                    )
+                ) {
+                    Text(
+                        text = if (isLoggingIn) "Registering..." else "Login",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                }
+
+                Spacer(Modifier.height(18.dp))
+
+                Text(
+                    text = state.status,
+                    color = SIPCoreColors.TextPrimary,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                    fontSize = 14.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(36.dp))
+
+        Text(
+            text = "Powered by Softworks LLC",
+            color = SIPCoreColors.TextSecondary.copy(alpha = 0.9f),
+            fontSize = 13.sp
+        )
+    }
+}
+
+@Composable
+fun HomeScreen(
+    state: SipUiState,
+    onOpenDialer: () -> Unit,
+    onOpenContacts: () -> Unit,
+    onOpenMessages: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenGroups: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onLogout: () -> Unit,
+    onOpenWorkDesk: () -> Unit,
+    onOpenDrawer: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        SIPCoreColors.Background,
+                        Color(0xFFF4FDFF)
+                    )
+                )
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        SipCoreHeader(onOpenDrawer = onOpenDrawer)
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                top = 20.dp,
+                bottom = 24.dp
+            )
+        ) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .size(130.dp)
+                        .shadow(10.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(Color.White),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.sipcore_logo),
+                        contentDescription = "SIPCore Logo",
+                        modifier = Modifier.size(90.dp)
+                    )
+                }
+
+                Spacer(Modifier.height(18.dp))
+
+                Text(
+                    text = "Enterprise Secure Communications",
+                    color = SIPCoreColors.DarkBlue,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    text = "Secure calling, messaging and collaboration for modern enterprises.",
+                    color = SIPCoreColors.TextSecondary,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
+
+                Spacer(Modifier.height(24.dp))
+            }
+
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onOpenWorkDesk()
+                        },
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = SIPCoreColors.Primary
+                    ),
+                    elevation = CardDefaults.cardElevation(6.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp)
+                    ) {
+                        Text(
+                            text = "WorkDesk",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 22.sp
+                        )
+
+                        Spacer(Modifier.height(8.dp))
+
+                        Text(
+                            text = "Tasks, approvals, checklists and team collaboration",
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 14.sp
+                        )
+
+                        Spacer(Modifier.height(14.dp))
+
+                        Text(
+                            text = "Open Workspace →",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(20.dp))
+            }
+
+            item {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color.White
+                    ),
+                    elevation = CardDefaults.cardElevation(4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Version 1.0.0",
+                            color = SIPCoreColors.Primary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+
+                        Spacer(Modifier.height(12.dp))
+
+                        Divider()
+
+                        Spacer(Modifier.height(10.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Language,
+                                contentDescription = null,
+                                tint = SIPCoreColors.Primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+
+                            Spacer(Modifier.width(8.dp))
+
+                            Text(
+                                text = "https://sipcore.org",
+                                color = SIPCoreColors.Primary,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        SIPCoreBottomNav(
+            selected = Screen.Home,
+            onOpenDialer = onOpenDialer,
+            onOpenContacts = onOpenContacts,
+            onOpenMessages = onOpenMessages,
+            onOpenHistory = onOpenHistory
+        )
+    }
+}
+
+@Composable
+fun DialPadScreen(
+    state: SipUiState,
+    onCall: (String) -> Unit,
+    onOpenMessages: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenContacts: () -> Unit,
+    onLogout: () -> Unit,
+    onOpenDrawer: () -> Unit = {}
+) {
+    var number by remember { mutableStateOf("") }
+    var showVideoComingSoon by remember { mutableStateOf(false) }
+
+    val keypad = listOf(
+        listOf("1", "2", "3"),
+        listOf("4", "5", "6"),
+        listOf("7", "8", "9"),
+        listOf("*", "0", "#")
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SIPCoreColors.Background)
+    ) {
+        SipCoreHeader(onOpenDrawer = onOpenDrawer)
+
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            text = number,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            textAlign = TextAlign.Center,
+            fontSize = 36.sp,
+            fontWeight = FontWeight.Bold,
+            color = SIPCoreColors.Primary,
+            maxLines = 1
+        )
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 28.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            keypad.forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    row.forEach { digit ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .size(76.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .combinedClickable(
+                                    onClick = {
+                                        number += digit
+                                    },
+                                    onLongClick = {
+                                        number += when (digit) {
+                                            "0" -> "+"
+                                            "*" -> ","
+                                            "#" -> ";"
+                                            else -> digit
+                                        }
+                                    }
+                                )
+                        ) {
+                            Text(
+                                text = digit,
+                                fontSize = 29.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SIPCoreColors.TextPrimary
+                            )
+
+                            val letters = when (digit) {
+                                "2" -> "ABC"
+                                "3" -> "DEF"
+                                "4" -> "GHI"
+                                "5" -> "JKL"
+                                "6" -> "MNO"
+                                "7" -> "PQRS"
+                                "8" -> "TUV"
+                                "9" -> "WXYZ"
+                                "0" -> "+"
+                                "*" -> ","
+                                "#" -> ";"
+                                else -> ""
+                            }
+
+                            if (letters.isNotBlank()) {
+                                Text(
+                                    text = letters,
+                                    fontSize = 11.sp,
+                                    color = SIPCoreColors.TextSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 30.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                IconButton(
+                    onClick = {
+                        showVideoComingSoon = true
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Videocam,
+                        contentDescription = "Video calling coming soon",
+                        tint = SIPCoreColors.TextSecondary,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+
+                Text(
+                    text = "Soon",
+                    fontSize = 10.sp,
+                    color = SIPCoreColors.Primary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(78.dp)
+                    .clip(CircleShape)
+                    .background(SIPCoreColors.Primary)
+                    .clickable {
+                        if (number.isNotBlank()) {
+                            onCall(number)
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Call,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(36.dp)
+                )
+            }
+
+            IconButton(
+                onClick = {
+                    if (number.isNotBlank()) {
+                        number = number.dropLast(1)
+                    }
+                }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Backspace,
+                    contentDescription = null,
+                    tint = SIPCoreColors.TextSecondary,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+        }
+
+        SIPCoreBottomNav(
+            selected = Screen.DialPad,
+            onOpenDialer = {},
+            onOpenContacts = onOpenContacts,
+            onOpenMessages = onOpenMessages,
+            onOpenHistory = onOpenHistory
+        )
+    }
+
+    if (showVideoComingSoon) {
+        AlertDialog(
+            onDismissRequest = {
+                showVideoComingSoon = false
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Videocam,
+                    contentDescription = null,
+                    tint = SIPCoreColors.Primary
+                )
+            },
+            title = {
+                Text("Video Calling")
+            },
+            text = {
+                Text(
+                    text = "Video calling is currently under development and will be available in a future SIPCore release."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showVideoComingSoon = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SIPCoreColors.Primary,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("OK")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+fun BottomNavItem(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean = false,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(
+                    if (selected)
+                        SIPCoreColors.Primary
+                    else
+                        Color.Transparent
+                )
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint =
+                    if (selected)
+                        Color.White
+                    else
+                        SIPCoreColors.TextSecondary,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+
+        Spacer(Modifier.height(4.dp))
+
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight =
+                if (selected)
+                    FontWeight.Bold
+                else
+                    FontWeight.Medium,
+            color =
+                if (selected)
+                    SIPCoreColors.Primary
+                else
+                    SIPCoreColors.TextSecondary
+        )
+    }
+}
+
+@Composable
+fun SIPCoreBottomNav(
+    selected: Screen,
+    onOpenDialer: () -> Unit,
+    onOpenContacts: () -> Unit,
+    onOpenMessages: () -> Unit,
+    onOpenHistory: () -> Unit
+) {
+    Divider()
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.White)
+            .navigationBarsPadding()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        BottomNavItem(
+            icon = Icons.Default.Dialpad,
+            label = "Dialer",
+            selected = selected == Screen.DialPad
+        ) {
+            onOpenDialer()
+        }
+
+        BottomNavItem(
+            icon = Icons.Default.People,
+            label = "Contacts",
+            selected = selected == Screen.Contacts
+        ) {
+            onOpenContacts()
+        }
+
+        BottomNavItem(
+            icon = Icons.Default.Chat,
+            label = "Messages",
+            selected = selected == Screen.Conversations || selected == Screen.Chat
+        ) {
+            onOpenMessages()
+        }
+
+        BottomNavItem(
+            icon = Icons.Default.History,
+            label = "History",
+            selected = selected == Screen.CallHistory
+        ) {
+            onOpenHistory()
+        }
+    }
+}
+
+@Composable
+fun IncomingCallScreen(
+    state: SipUiState,
+    onAnswer: () -> Unit,
+    onReject: () -> Unit
+) {
+    val callerName =
+        state.caller
+            .substringBefore("(")
+            .trim()
+            .ifBlank {
+                "Unknown Caller"
+            }
+
+    val callerExtension =
+        state.caller
+            .substringAfter("(")
+            .substringBefore(")")
+            .trim()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SIPCoreColors.DarkBlue)
+            .navigationBarsPadding()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.height(70.dp))
+
+        Text(
+            text = "Incoming Call",
+            color = Color.White.copy(alpha = 0.75f),
+            fontSize = 22.sp
+        )
+
+        Spacer(Modifier.height(40.dp))
+
+        Box(
+            modifier = Modifier
+                .size(150.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(R.drawable.sipcore_logo),
+                contentDescription = "SIPCore Logo",
+                modifier = Modifier.size(92.dp)
+            )
+        }
+
+        Spacer(Modifier.height(34.dp))
+
+        Text(
+            text = callerName,
+            color = Color.White,
+            fontSize = 34.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+        )
+
+        if (callerExtension.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+
+            Text(
+                text = "($callerExtension)",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 22.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            text = "SIPCore Audio Call",
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 18.sp
+        )
+
+        Spacer(Modifier.weight(1f))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(92.dp)
+                        .clip(CircleShape)
+                        .background(SIPCoreColors.Danger)
+                        .clickable {
+                            onReject()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.CallEnd,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(42.dp)
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    text = "Decline",
+                    color = Color.White,
+                    fontSize = 16.sp
+                )
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(92.dp)
+                        .clip(CircleShape)
+                        .background(SIPCoreColors.Success)
+                        .clickable {
+                            onAnswer()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Call,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(42.dp)
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    text = "Answer",
+                    color = Color.White,
+                    fontSize = 16.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(60.dp))
+    }
+}
+
+@Composable
+fun ActiveCallScreen(
+    state: SipUiState,
+    contacts: List<ContactUi>,
+    onHangup: () -> Unit,
+    onMute: (Boolean) -> Unit,
+    onHold: (Boolean) -> Unit,
+    onSpeaker: (Boolean) -> Unit,
+    onSendDtmf: (String) -> Unit,
+    onAddConference: (String) -> Unit,
+    onRemoveConferenceParticipant: (String) -> Unit
+) {
+    var muted by remember { mutableStateOf(false) }
+    var held by remember { mutableStateOf(false) }
+    var speaker by remember { mutableStateOf(false) }
+    var showDialpad by remember { mutableStateOf(false) }
+
+    var showContactPicker by remember { mutableStateOf(false) }
+    var searchContact by remember { mutableStateOf("") }
+
+    val filteredContacts = contacts.filter {
+        it.extension.contains(searchContact, true) ||
+                it.displayName.contains(searchContact, true)
+    }
+
+    val activeName =
+        state.activeNumber.substringBefore("(").trim()
+
+    val activeExtension =
+        state.activeNumber
+            .substringAfter("(")
+            .substringBefore(")")
+            .trim()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SIPCoreColors.DarkBlue)
+            .navigationBarsPadding()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+
+        Spacer(Modifier.height(28.dp))
+
+        Text(
+            text = state.status,
+            color = Color.White.copy(alpha = 0.82f),
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Medium
+        )
+
+        Spacer(Modifier.height(26.dp))
+
+        Box(
+            modifier = Modifier
+                .size(122.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.10f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(R.drawable.sipcore_logo),
+                contentDescription = null,
+                modifier = Modifier.size(76.dp)
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        Text(
+            text = activeName.ifBlank { "Unknown Caller" },
+            color = Color.White,
+            fontSize = 32.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+        )
+
+        if (activeExtension.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+
+            Text(
+                text = "($activeExtension)",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 22.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        Text(
+            text = formatDuration(state.callDurationSeconds),
+            color = Color.White.copy(alpha = 0.82f),
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Medium
+        )
+
+        if (state.conferenceParticipants.isNotEmpty()) {
+            Spacer(Modifier.height(20.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color.White.copy(alpha = 0.10f)
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp)
+                ) {
+                    Text(
+                        text = "Conference Participants",
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    state.conferenceParticipants.forEach { participant ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(SIPCoreColors.Success)
+                            )
+
+                            Spacer(Modifier.width(10.dp))
+
+                            Text(
+                                text = participant,
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            IconButton(
+                                onClick = {
+                                    onRemoveConferenceParticipant(participant)
+                                },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.CallEnd,
+                                    contentDescription = "Remove participant",
+                                    tint = SIPCoreColors.Danger,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(26.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            CallControlButton(
+                icon = Icons.Default.MicOff,
+                label = if (muted) "Unmute" else "Mute",
+                active = muted
+            ) {
+                val newMuted = !muted
+                muted = newMuted
+                onMute(newMuted)
+            }
+
+            CallControlButton(
+                icon = Icons.Default.VolumeUp,
+                label = if (speaker) "Speaker Off" else "Speaker",
+                active = speaker
+            ) {
+                val newSpeaker = !speaker
+                speaker = newSpeaker
+                onSpeaker(newSpeaker)
+            }
+
+            CallControlButton(
+                icon = Icons.Default.Pause,
+                label = if (held) "Resume" else "Hold",
+                active = held
+            ) {
+                val newHeld = !held
+                held = newHeld
+                onHold(newHeld)
+            }
+
+            CallControlButton(
+                icon = Icons.Default.Dialpad,
+                label = "Keypad",
+                active = showDialpad
+            ) {
+                showDialpad = !showDialpad
+            }
+        }
+
+        if (showDialpad) {
+            Spacer(Modifier.height(20.dp))
+
+            DtmfDialpad(
+                onDigitPressed = { digit ->
+                    onSendDtmf(digit)
+                }
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        Button(
+            onClick = {
+                showContactPicker = true
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = SIPCoreColors.Primary
+            )
+        ) {
+            Icon(
+                Icons.Default.PersonAdd,
+                contentDescription = null,
+                tint = Color.White
+            )
+
+            Spacer(Modifier.width(8.dp))
+
+            Text(
+                text = "Add participant from contacts",
+                color = Color.White
+            )
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        Box(
+            modifier = Modifier
+                .size(84.dp)
+                .clip(CircleShape)
+                .background(SIPCoreColors.Danger)
+                .clickable {
+                    onHangup()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Default.CallEnd,
+                contentDescription = "End call",
+                tint = Color.White,
+                modifier = Modifier.size(42.dp)
+            )
+        }
+
+        Spacer(Modifier.height(22.dp))
+    }
+
+    if (showContactPicker) {
+        AlertDialog(
+            onDismissRequest = {
+                showContactPicker = false
+            },
+            title = {
+                Text("Add Conference Participant")
+            },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = searchContact,
+                        onValueChange = {
+                            searchContact = it
+                        },
+                        placeholder = {
+                            Text("Search contacts")
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        textStyle = TextStyle(
+                            color = SIPCoreColors.TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = SIPCoreColors.TextPrimary,
+                            unfocusedTextColor = SIPCoreColors.TextPrimary,
+                            focusedPlaceholderColor = SIPCoreColors.TextSecondary,
+                            unfocusedPlaceholderColor = SIPCoreColors.TextSecondary,
+                            focusedBorderColor = SIPCoreColors.Primary,
+                            unfocusedBorderColor = SIPCoreColors.Border,
+                            cursorColor = SIPCoreColors.Primary
+                        )
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 360.dp)
+                    ) {
+                        if (filteredContacts.isEmpty()) {
+                            item {
+                                Text(
+                                    text = "No contacts found.",
+                                    color = SIPCoreColors.TextSecondary,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        }
+
+                        items(filteredContacts) { contact ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onAddConference(contact.extension)
+                                        showContactPicker = false
+                                        searchContact = ""
+                                    }
+                                    .padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFDCEBFF)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = contact.displayName
+                                                .take(1)
+                                                .uppercase(),
+                                            color = SIPCoreColors.DarkBlue,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .size(11.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (contact.isOnline)
+                                                    SIPCoreColors.Success
+                                                else
+                                                    Color.Gray
+                                            )
+                                    )
+                                }
+
+                                Spacer(Modifier.width(12.dp))
+
+                                Column(
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = contact.displayName,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SIPCoreColors.TextPrimary
+                                    )
+
+                                    Text(
+                                        text = "Ext. ${contact.extension}",
+                                        color = SIPCoreColors.TextSecondary,
+                                        fontSize = 13.sp
+                                    )
+                                }
+
+                                Icon(
+                                    Icons.Default.Add,
+                                    contentDescription = null,
+                                    tint = SIPCoreColors.Primary
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showContactPicker = false
+                    }
+                ) {
+                    Text("Close")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+fun DtmfDialpad(
+    onDigitPressed: (String) -> Unit
+) {
+    val rows = listOf(
+        listOf("1", "2", "3"),
+        listOf("4", "5", "6"),
+        listOf("7", "8", "9"),
+        listOf("*", "0", "#")
+    )
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        rows.forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                row.forEach { digit ->
+                    Box(
+                        modifier = Modifier
+                            .size(62.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .clickable {
+                                onDigitPressed(digit)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = digit,
+                            color = Color.White,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+fun CallControlButton(
+    icon: ImageVector,
+    label: String,
+    active: Boolean = false,
+    onClick: () -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .size(68.dp)
+                .clip(CircleShape)
+                .background(
+                    if (active) SIPCoreColors.Primary
+                    else Color.White.copy(alpha = 0.15f)
+                )
+                .clickable { onClick() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(30.dp)
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 13.sp
+        )
+    }
+}
+
+@Composable
+fun MessagesScreen(
+    messages: List<ChatMessage>,
+    onSendMessage: (String, String) -> Unit,
+    onBack: () -> Unit
+) {
+    var to by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp)
+    ) {
+        Text("SIP MESSAGE", style = MaterialTheme.typography.headlineMedium)
+
+        Spacer(Modifier.height(12.dp))
+
+        OutlinedTextField(
+            value = to,
+            onValueChange = { to = it },
+            label = { Text("Extension") },
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            label = { Text("Message") },
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    if (to.isNotBlank() && text.isNotBlank()) {
+                        onSendMessage(to.trim(), text.trim())
+                        text = ""
+                    }
+                }
+            ) {
+                Text("Send")
+            }
+
+            Button(onClick = onBack) {
+                Text("Back")
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+        ) {
+            messages.reversed().forEach { msg ->
+                Text(
+                    text = if (msg.isMine)
+                        "Me → ${msg.extension}: ${msg.body}"
+                    else
+                        "${msg.extension}: ${msg.body}",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+}
+
+fun buildHistorySubtitle(log: CallLogUi): String {
+
+    val sdf = java.text.SimpleDateFormat(
+        "dd MMM yyyy • hh:mm a",
+        java.util.Locale.getDefault()
+    )
+
+    val time = sdf.format(java.util.Date(log.time))
+
+    val duration =
+        if (log.durationSeconds > 0)
+            " • ${formatDuration(log.durationSeconds)}"
+        else
+            ""
+
+    return "$time$duration"
+}
+
+@Composable
+fun CallHistoryScreen(
+    callLogs: List<CallLogUi>,
+    contacts: List<ContactUi>,
+    onBack: () -> Unit,
+    onOpenMessages: () -> Unit,
+    onOpenContacts: () -> Unit,
+    onCall: (String) -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenDialer: () -> Unit,
+    onClearHistory: () -> Unit,
+    onOpenDrawer: () -> Unit = {}
+) {
+    fun callDisplayName(number: String): String {
+        val cleanNumber = number
+            .substringAfter("(")
+            .substringBefore(")")
+            .ifBlank { number }
+            .trim()
+
+        val contact = contacts.firstOrNull {
+            it.extension == cleanNumber
+        }
+
+        return if (contact != null && contact.displayName.isNotBlank()) {
+            "${contact.displayName} ($cleanNumber)"
+        } else {
+            cleanNumber
+        }
+    }
+
+    fun callExtension(number: String): String {
+        return number
+            .substringAfter("(")
+            .substringBefore(")")
+            .ifBlank { number }
+            .trim()
+    }
+
+    fun normalizedCallTime(raw: Long): Long {
+        if (raw <= 0L) return 0L
+
+        return if (raw < 10_000_000_000L) {
+            raw * 1000L
+        } else {
+            raw
+        }
+    }
+
+    fun formatCallDate(time: Long): String {
+        val safeTime = normalizedCallTime(time)
+
+        if (safeTime <= 0L) {
+            return "Unknown date"
+        }
+
+        val today = java.util.Calendar.getInstance()
+
+        val callDate =
+            java.util.Calendar.getInstance().apply {
+                timeInMillis = safeTime
+            }
+
+        val yesterday =
+            java.util.Calendar.getInstance().apply {
+                add(java.util.Calendar.DAY_OF_YEAR, -1)
+            }
+
+        return when {
+            today.get(java.util.Calendar.YEAR) == callDate.get(java.util.Calendar.YEAR) &&
+                    today.get(java.util.Calendar.DAY_OF_YEAR) == callDate.get(java.util.Calendar.DAY_OF_YEAR) ->
+                "Today"
+
+            yesterday.get(java.util.Calendar.YEAR) == callDate.get(java.util.Calendar.YEAR) &&
+                    yesterday.get(java.util.Calendar.DAY_OF_YEAR) == callDate.get(java.util.Calendar.DAY_OF_YEAR) ->
+                "Yesterday"
+
+            else ->
+                java.text.SimpleDateFormat(
+                    "EEE, dd MMM yyyy",
+                    java.util.Locale.getDefault()
+                ).format(java.util.Date(safeTime))
+        }
+    }
+
+    val sortedLogs =
+        callLogs
+            .sortedByDescending {
+                normalizedCallTime(it.time)
+            }
+
+    val groupedLogs =
+        sortedLogs
+            .groupBy {
+                formatCallDate(it.time)
+            }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SIPCoreColors.Background)
+    ) {
+        SipCoreHeader(onOpenDrawer = onOpenDrawer)
+
+        Spacer(Modifier.height(18.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Call History",
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SIPCoreColors.TextPrimary
+                )
+
+                Text(
+                    text = "Recent inbound and outbound calls",
+                    color = SIPCoreColors.TextSecondary
+                )
+            }
+
+            if (callLogs.isNotEmpty()) {
+                TextButton(
+                    onClick = onClearHistory
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DeleteSweep,
+                        contentDescription = null,
+                        tint = SIPCoreColors.Danger
+                    )
+
+                    Spacer(Modifier.width(6.dp))
+
+                    Text(
+                        text = "Clear",
+                        color = SIPCoreColors.Danger,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(22.dp))
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (callLogs.isEmpty()) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = null,
+                                modifier = Modifier.size(54.dp),
+                                tint = SIPCoreColors.TextSecondary
+                            )
+
+                            Spacer(Modifier.height(14.dp))
+
+                            Text(
+                                text = "No call history yet",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp,
+                                color = SIPCoreColors.TextPrimary
+                            )
+
+                            Text(
+                                text = "Your completed and missed calls will appear here.",
+                                color = SIPCoreColors.TextSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+
+            groupedLogs.forEach { (dateTitle, logsForDate) ->
+
+                item(
+                    key = "date-$dateTitle"
+                ) {
+                    Text(
+                        text = dateTitle,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SIPCoreColors.TextSecondary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 2.dp)
+                    )
+                }
+
+                items(
+                    items = logsForDate,
+                    key = { log ->
+                        "${log.number}-${log.time}-${log.isIncoming}-${log.isMissed}"
+                    }
+                ) { log ->
+
+                    val displayName = callDisplayName(log.number)
+                    val extension = callExtension(log.number)
+
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(3.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            log.isMissed -> Color(0xFFFFEBEE)
+                                            log.isIncoming -> Color(0xFFE8F5E9)
+                                            else -> Color(0xFFE3F2FD)
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = when {
+                                        log.isMissed -> Icons.Default.CallMissed
+                                        log.isIncoming -> Icons.Default.CallReceived
+                                        else -> Icons.Default.CallMade
+                                    },
+                                    contentDescription = null,
+                                    tint = when {
+                                        log.isMissed -> SIPCoreColors.Danger
+                                        log.isIncoming -> SIPCoreColors.Success
+                                        else -> SIPCoreColors.Primary
+                                    }
+                                )
+                            }
+
+                            Spacer(Modifier.width(16.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = displayName,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 19.sp,
+                                    color = SIPCoreColors.TextPrimary,
+                                    maxLines = 1
+                                )
+
+                                Spacer(Modifier.height(4.dp))
+
+                                Text(
+                                    text = when {
+                                        log.isMissed -> "Missed call"
+                                        log.isIncoming -> "Incoming call"
+                                        else -> "Outgoing call"
+                                    },
+                                    color = SIPCoreColors.TextSecondary
+                                )
+
+                                Spacer(Modifier.height(6.dp))
+
+                                Text(
+                                    text = buildHistorySubtitle(log),
+                                    color = SIPCoreColors.TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    onCall(extension)
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Call,
+                                    contentDescription = null,
+                                    tint = SIPCoreColors.Primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Spacer(Modifier.height(80.dp))
+            }
+        }
+
+        SIPCoreBottomNav(
+            selected = Screen.CallHistory,
+            onOpenDialer = onOpenDialer,
+            onOpenContacts = onOpenContacts,
+            onOpenMessages = onOpenMessages,
+            onOpenHistory = {}
+        )
+    }
+}
+
+
+@Composable
+fun SipCoreHeader(
+    onOpenDrawer: () -> Unit = {}
+) {
+    val infinite = rememberInfiniteTransition(label = "menuHint")
+
+    val arrowOffset by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 8f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(700),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "arrowOffset"
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.White)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.sipcore_logo),
+            contentDescription = "Open Menu",
+            modifier = Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .clickable { onOpenDrawer() }
+        )
+
+        Spacer(Modifier.width(10.dp))
+
+//        Row(
+//            modifier = Modifier
+//                .offset(x = arrowOffset.dp)
+//                .clickable { onOpenDrawer() },
+//            verticalAlignment = Alignment.CenterVertically
+//        ) {
+//            Icon(
+//                imageVector = Icons.Default.KeyboardArrowLeft,
+//                contentDescription = null,
+//                tint = SIPCoreColors.Primary,
+//                modifier = Modifier.size(22.dp)
+//            )
+//
+//            Text(
+//                text = "Menu",
+//                color = SIPCoreColors.Primary,
+//                fontSize = 13.sp,
+//                fontWeight = FontWeight.SemiBold
+//            )
+//        }
+    }
+}
+
+
+@Composable
+fun ConversationsScreen(
+    conversations: List<ConversationUi>,
+    contacts: List<ContactUi>,
+    onOpenConversation: (String) -> Unit,
+    onNewMessage: () -> Unit,
+    onBack: () -> Unit,
+    onOpenContacts: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenDialer: () -> Unit,
+    onOpenDrawer: () -> Unit = {}
+) {
+    var search by remember { mutableStateOf("") }
+
+    fun displayName(ext: String): String {
+        val contact = contacts.firstOrNull { it.extension == ext }
+
+        return if (contact != null && contact.displayName.isNotBlank()) {
+            "${contact.displayName} ($ext)"
+        } else {
+            ext
+        }
+    }
+
+    fun isAvailable(ext: String): Boolean {
+        return contacts.firstOrNull { it.extension == ext }?.isOnline == true
+    }
+
+    fun normalizedConversationTime(raw: Long): Long {
+        if (raw <= 0L) return 0L
+
+        return if (raw < 10_000_000_000L) {
+            raw * 1000L
+        } else {
+            raw
+        }
+    }
+
+    val filtered = conversations
+        .filter {
+            val name = displayName(it.extension)
+
+            it.extension.contains(search, true) ||
+                    it.lastMessage.contains(search, true) ||
+                    name.contains(search, true)
+        }
+        .sortedByDescending {
+            normalizedConversationTime(it.lastMessageAt)
+        }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SIPCoreColors.Background)
+    ) {
+        SipCoreHeader(onOpenDrawer = onOpenDrawer)
+
+        Spacer(Modifier.height(18.dp))
+
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            placeholder = { Text("Search conversations...") },
+            leadingIcon = { Icon(Icons.Default.Search, null) },
+            shape = RoundedCornerShape(18.dp),
+            singleLine = true,
+            textStyle = TextStyle(
+                color = SIPCoreColors.TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium
+            ),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = SIPCoreColors.TextPrimary,
+                unfocusedTextColor = SIPCoreColors.TextPrimary,
+                focusedPlaceholderColor = SIPCoreColors.TextSecondary,
+                unfocusedPlaceholderColor = SIPCoreColors.TextSecondary,
+                focusedBorderColor = SIPCoreColors.Primary,
+                unfocusedBorderColor = SIPCoreColors.Border,
+                cursorColor = SIPCoreColors.Primary
+            )
+        )
+
+        Spacer(Modifier.height(28.dp))
+
+        Text(
+            text = "Recent Chats",
+            fontSize = 34.sp,
+            fontWeight = FontWeight.Bold,
+            color = SIPCoreColors.TextPrimary,
+            modifier = Modifier.padding(horizontal = 20.dp)
+        )
+
+        Spacer(Modifier.height(18.dp))
+
+        Box(modifier = Modifier.weight(1f)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                if (filtered.isEmpty()) {
+                    item {
+                        Text(
+                            "No conversations yet. Tap compose to start.",
+                            color = SIPCoreColors.TextSecondary
+                        )
+                    }
+                }
+
+                items(filtered) { convo ->
+                    val available = isAvailable(convo.extension)
+
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenConversation(convo.extension) },
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(3.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box {
+                                Box(
+                                    modifier = Modifier
+                                        .size(58.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFDCEBFF)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = convo.extension.takeLast(2),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 20.sp,
+                                        color = SIPCoreColors.DarkBlue
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .size(14.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (available)
+                                                SIPCoreColors.Success
+                                            else
+                                                Color.Gray
+                                        )
+                                )
+                            }
+
+                            Spacer(Modifier.width(14.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = displayName(convo.extension),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = SIPCoreColors.TextPrimary,
+                                    maxLines = 1
+                                )
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (available)
+                                                    SIPCoreColors.Success
+                                                else
+                                                    Color.Gray
+                                            )
+                                    )
+
+                                    Spacer(Modifier.width(6.dp))
+
+                                    Text(
+                                        text =
+                                            if (available)
+                                                "Available"
+                                            else
+                                                "Offline",
+                                        color =
+                                            if (available)
+                                                SIPCoreColors.Success
+                                            else
+                                                Color.Gray,
+                                        fontSize = 12.sp
+                                    )
+                                }
+
+                                Spacer(Modifier.height(4.dp))
+
+                                Text(
+                                    text = convo.lastMessage,
+                                    color = SIPCoreColors.TextSecondary,
+                                    maxLines = 1
+                                )
+                            }
+
+                            if (convo.unreadCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(SIPCoreColors.Primary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        convo.unreadCount.toString(),
+                                        color = Color.White,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Spacer(Modifier.height(90.dp))
+                }
+            }
+
+            FloatingActionButton(
+                onClick = onNewMessage,
+                containerColor = SIPCoreColors.Primary,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 28.dp, bottom = 20.dp)
+            ) {
+                Icon(
+                    Icons.Default.Edit,
+                    contentDescription = null,
+                    tint = Color.White
+                )
+            }
+        }
+
+        SIPCoreBottomNav(
+            selected = Screen.Conversations,
+            onOpenDialer = onOpenDialer,
+            onOpenContacts = onOpenContacts,
+            onOpenMessages = {},
+            onOpenHistory = onOpenHistory
+        )
+    }
+}
+
+
+
+@Composable
+fun ChatScreen(
+    state: SipUiState,
+    contacts: List<ContactUi>,
+    messages: List<ChatMessage>,
+    onSendMessage: (String, String) -> Unit,
+    onBack: () -> Unit,
+    onCall: () -> Unit,
+    onTyping: (String) -> Unit,
+    onSendVoiceNote: (String, String) -> Unit,
+    onSendAttachment: (String, String) -> Unit,
+    onReactToMessage: (String, String) -> Unit,
+    onDeleteMessageRemote: (String) -> Unit,
+    onLoadConversation: (String) -> Unit,
+    onPlayVoiceNote: (String) -> Unit,
+    onStopVoiceNote: () -> Unit,
+    playbackProgress: Float = 0f,
+    voiceDurationText: String = "0:00"
+) {
+    var text by remember { mutableStateOf("") }
+    var newRecipient by remember { mutableStateOf("") }
+//    var text by remember(state.prefilledChatText) {
+//        mutableStateOf(state.prefilledChatText)
+//    }
+    var isRecording by remember { mutableStateOf(false) }
+    var recordingSeconds by remember { mutableIntStateOf(0) }
+    var pendingVoicePath by remember { mutableStateOf("") }
+    var showVoicePreview by remember { mutableStateOf(false) }
+
+    //var localMessages by remember(messages) { mutableStateOf(messages) }
+    var localMessages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var showMessageMenu by remember { mutableStateOf(false) }
+    var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
+    var recipientFocused by remember { mutableStateOf(false) }
+    var showVideoComingSoon by remember { mutableStateOf(false) }
+
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    val recorder = remember { VoiceRecorder(appContext) }
+
+    fun displayName(ext: String): String {
+        val contact = contacts.firstOrNull { it.extension == ext }
+        return if (contact != null && contact.displayName.isNotBlank()) {
+            "${contact.displayName} ($ext)"
+        } else ext
+    }
+
+    fun isAvailable(ext: String): Boolean {
+        return contacts.firstOrNull { it.extension == ext }?.isOnline == true
+    }
+
+    fun isMediaMessage(body: String): Boolean {
+        return body.startsWith("SIPCORE_MEDIA|")
+    }
+
+    fun mediaParts(body: String): List<String> {
+        return body.split("|")
+    }
+
+    fun mediaType(body: String): String {
+        return mediaParts(body).getOrNull(1) ?: "attachment"
+    }
+
+    fun mediaUrl(body: String): String {
+        return mediaParts(body).getOrNull(2) ?: ""
+    }
+
+    fun mediaFileName(body: String): String {
+        return mediaParts(body).getOrNull(3) ?: "Attachment"
+    }
+
+    fun isReplyMessage(body: String): Boolean {
+        return body.startsWith("SIPCORE_REPLY|")
+    }
+
+    fun replyParts(body: String): List<String> {
+        return body.split("|", limit = 4)
+    }
+
+    fun replyPreviewText(body: String): String {
+        return replyParts(body).getOrNull(2) ?: ""
+    }
+
+    fun replyBody(body: String): String {
+        return replyParts(body).getOrNull(3) ?: body
+    }
+
+
+    fun cleanFileName(name: String): String {
+        val removedGuid = name.replace(
+            Regex("^[a-fA-F0-9-]{20,}_?"),
+            ""
+        )
+
+        return removedGuid
+            .replace("upload_", "")
+            .ifBlank { "Attachment" }
+    }
+
+    fun formatRecordingTime(seconds: Int): String {
+        val min = seconds / 60
+        val sec = seconds % 60
+        return "%02d:%02d".format(min, sec)
+    }
+
+    fun normalizedMessageTime(raw: Long): Long {
+        if (raw <= 0L) return 0L
+
+        return if (raw < 10_000_000_000L) {
+            raw * 1000L
+        } else {
+            raw
+        }
+    }
+
+    fun formatMessageTime(time: Long): String {
+        val safeTime = normalizedMessageTime(time)
+
+        if (safeTime <= 0L) {
+            return ""
+        }
+
+        return java.text.SimpleDateFormat(
+            "HH:mm",
+            java.util.Locale.getDefault()
+        ).format(java.util.Date(safeTime))
+    }
+
+    fun formatMessageDate(time: Long): String {
+        val safeTime = normalizedMessageTime(time)
+
+        if (safeTime <= 0L) {
+            return "Unknown date"
+        }
+
+        val today = java.util.Calendar.getInstance()
+
+        val messageDate =
+            java.util.Calendar.getInstance().apply {
+                timeInMillis = safeTime
+            }
+
+        val yesterday =
+            java.util.Calendar.getInstance().apply {
+                add(java.util.Calendar.DAY_OF_YEAR, -1)
+            }
+
+        return when {
+            today.get(java.util.Calendar.YEAR) == messageDate.get(java.util.Calendar.YEAR) &&
+                    today.get(java.util.Calendar.DAY_OF_YEAR) == messageDate.get(java.util.Calendar.DAY_OF_YEAR) ->
+                "Today"
+
+            yesterday.get(java.util.Calendar.YEAR) == messageDate.get(java.util.Calendar.YEAR) &&
+                    yesterday.get(java.util.Calendar.DAY_OF_YEAR) == messageDate.get(java.util.Calendar.DAY_OF_YEAR) ->
+                "Yesterday"
+
+            else ->
+                java.text.SimpleDateFormat(
+                    "EEE, dd MMM yyyy",
+                    java.util.Locale.getDefault()
+                ).format(java.util.Date(safeTime))
+        }
+    }
+
+    fun isSameMessageDay(first: Long, second: Long): Boolean {
+        val firstTime = normalizedMessageTime(first)
+        val secondTime = normalizedMessageTime(second)
+
+        if (firstTime <= 0L || secondTime <= 0L) {
+            return false
+        }
+
+        val a =
+            java.util.Calendar.getInstance().apply {
+                timeInMillis = firstTime
+            }
+
+        val b =
+            java.util.Calendar.getInstance().apply {
+                timeInMillis = secondTime
+            }
+
+        return a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR) &&
+                a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR)
+    }
+
+    fun applyReaction(messageId: String, emoji: String) {
+        localMessages = localMessages.map {
+            if (it.id == messageId) it.copy(reaction = emoji) else it
+        }
+    }
+
+    fun deleteLocalMessage(messageId: String) {
+        localMessages = localMessages.map {
+            if (it.id == messageId) it.copy(isDeleted = true) else it
+        }
+    }
+
+    fun statusTicks(status: MessageStatus): String {
+        return when (status) {
+            MessageStatus.Sending -> "⏱"
+            MessageStatus.Sent -> "✓"
+            MessageStatus.Delivered -> "✓✓"
+            MessageStatus.Read -> "✓✓"
+            MessageStatus.Failed -> "!"
+        }
+    }
+
+    fun isStableSipMessage(body: String): Boolean {
+        return body.startsWith("SIPCORE_MSG|")
+    }
+
+    fun visibleBody(body: String): String {
+        return if (isStableSipMessage(body)) {
+            body.split("|", limit = 3).getOrNull(2) ?: body
+        } else {
+            body
+        }
+    }
+
+    fun copyTextToClipboard(value: String) {
+        val clipboard =
+            appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+
+        clipboard.setPrimaryClip(
+            ClipData.newPlainText("SIPCore message", value)
+        )
+
+        Toast.makeText(appContext, "Copied", Toast.LENGTH_SHORT).show()
+    }
+
+    fun shareTextOut(value: String) {
+        val shareIntent =
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, value)
+            }
+
+        appContext.startActivity(
+            Intent.createChooser(shareIntent, "Share message")
+        )
+    }
+
+    fun openUrlSafely(url: String) {
+        val finalUrl =
+            if (url.startsWith("http://") || url.startsWith("https://")) {
+                url
+            } else {
+                "https://$url"
+            }
+
+        appContext.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(finalUrl))
+        )
+    }
+
+    fun messagePreview(msg: ChatMessage): String {
+        if (msg.isDeleted) return "Deleted message"
+
+        val body = visibleBody(msg.body)
+
+        return when {
+            isReplyMessage(body) -> replyBody(body).take(60)
+
+            isMediaMessage(body) -> {
+                val type = mediaType(body)
+                if (type == "voice") "Voice note" else cleanFileName(mediaFileName(body))
+            }
+
+            isVoiceNote(body) -> "Voice note"
+            isAttachment(body) -> "Attachment"
+            else -> body.take(60)
+        }
+    }
+
+    fun isProtocolMessage(body: String): Boolean {
+        return body.startsWith("SIPCORE_DELIVERED|") ||
+                body.startsWith("SIPCORE_READ|") ||
+                body.startsWith("SIPCORE_DELETE|") ||
+                body.startsWith("SIPCORE_REACTION|")
+    }
+
+    val extension = state.selectedConversation
+    val activeExtension = extension.ifBlank { newRecipient.trim() }
+    val activeAvailable =
+        activeExtension.isNotBlank() && isAvailable(activeExtension)
+
+    LaunchedEffect(messages, activeExtension) {
+        localMessages =
+            messages
+                .filter {
+                    it.extension == activeExtension
+                }
+                .sortedBy {
+                    it.time
+                }
+    }
+
+    LaunchedEffect(isRecording) {
+        if (isRecording) {
+            recordingSeconds = 0
+
+            while (isRecording) {
+                delay(1000)
+                recordingSeconds++
+            }
+        }
+    }
+
+    val attachmentPicker =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.GetContent()
+        ) { uri ->
+            if (uri != null && activeExtension.isNotBlank()) {
+                onSendAttachment(activeExtension, uri.toString())
+            }
+        }
+
+    val visibleMessages =
+        localMessages
+            .filter {
+                it.extension == activeExtension
+            }
+            .filterNot {
+                isProtocolMessage(it.body)
+            }
+
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(visibleMessages.size) {
+        if (visibleMessages.isNotEmpty()) {
+            listState.animateScrollToItem(
+                index = visibleMessages.lastIndex
+            )
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SIPCoreColors.Background)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color.White)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, null)
+            }
+
+            Box {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFDCEBFF)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = activeExtension.takeLast(2).ifBlank { "NM" },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = SIPCoreColors.DarkBlue
+                    )
+                }
+
+                if (activeExtension.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(13.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (activeAvailable)
+                                    SIPCoreColors.Success
+                                else
+                                    Color.Gray
+                            )
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                if (extension.isBlank()) {
+                    Text(
+                        text = "New Message",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        color = SIPCoreColors.TextPrimary
+                    )
+
+                    Spacer(Modifier.height(6.dp))
+
+                    OutlinedTextField(
+                        value = newRecipient,
+                        onValueChange = {
+                            newRecipient = it
+                        },
+                        placeholder = {
+                            Text("Enter extension")
+                        },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { focusState ->
+                                    val wasFocused =
+                                        recipientFocused
+
+                                    recipientFocused =
+                                        focusState.isFocused
+
+                                    if (wasFocused && !focusState.isFocused) {
+                                        val clean =
+                                            newRecipient.trim()
+
+                                        if (clean.isNotBlank()) {
+                                            onLoadConversation(clean)
+                                        }
+                                    }
+                                },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        textStyle = TextStyle(
+                            color = SIPCoreColors.TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = SIPCoreColors.TextPrimary,
+                            unfocusedTextColor = SIPCoreColors.TextPrimary,
+                            focusedPlaceholderColor = SIPCoreColors.TextSecondary,
+                            unfocusedPlaceholderColor = SIPCoreColors.TextSecondary,
+                            focusedBorderColor = SIPCoreColors.Primary,
+                            unfocusedBorderColor = SIPCoreColors.Border,
+                            cursorColor = SIPCoreColors.Primary
+                        )
+                    )
+
+                } else {
+                    Text(
+                        text = displayName(extension),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp,
+                        color = SIPCoreColors.TextPrimary,
+                        maxLines = 1
+                    )
+
+                    val currentContact =
+                        contacts.firstOrNull {
+                            it.extension == activeExtension
+                        }
+
+                    val online =
+                        currentContact?.isOnline == true
+
+                    val statusText =
+                        when {
+                            currentContact == null ->
+                                "Unknown"
+
+                            !currentContact.status.equals(
+                                "Active",
+                                ignoreCase = true
+                            ) ->
+                                currentContact.status
+
+                            online ->
+                                "Online"
+
+                            else ->
+                                "Offline"
+                        }
+
+                    val statusColor =
+                        when {
+                            currentContact == null ->
+                                Color.Gray
+
+                            !currentContact.status.equals(
+                                "Active",
+                                ignoreCase = true
+                            ) ->
+                                Color.Red
+
+                            online ->
+                                SIPCoreColors.Success
+
+                            else ->
+                                Color.Gray
+                        }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(statusColor)
+                        )
+
+                        Spacer(Modifier.width(6.dp))
+
+                        Text(
+                            text = statusText,
+                            color = statusColor,
+                            fontSize = 13.sp
+                        )
+                    }
+
+                    if (state.typingExtension == extension) {
+                        Spacer(Modifier.height(4.dp))
+
+                        Text(
+                            text = "typing...",
+                            color = SIPCoreColors.Success,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+
+            IconButton(
+                onClick = {
+                    if (activeExtension.isNotBlank()) {
+                        onCall()
+                    }
+                }
+            ) {
+                Icon(
+                    Icons.Default.Call,
+                    null,
+                    tint = SIPCoreColors.Primary
+                )
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                IconButton(
+                    onClick = {
+                        showVideoComingSoon = true
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Videocam,
+                        contentDescription = "Video calling coming soon",
+                        tint = SIPCoreColors.Primary
+                    )
+                }
+
+                Text(
+                    text = "Soon",
+                    fontSize = 10.sp,
+                    color = SIPCoreColors.Primary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            reverseLayout = false,
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            itemsIndexed(
+                items = visibleMessages,
+                key = { _, msg ->
+                    msg.id
+                }
+            ) { index, msg ->
+
+                val previousMessage =
+                    visibleMessages.getOrNull(index - 1)
+
+                val showDateHeader =
+                    previousMessage == null ||
+                            !isSameMessageDay(previousMessage.time, msg.time)
+
+                if (showDateHeader) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = formatMessageDate(msg.time),
+                            fontSize = 12.sp,
+                            color = SIPCoreColors.TextSecondary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White)
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                val isMine = msg.isMine
+                val displayBody = visibleBody(msg.body)
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment =
+                        if (isMine) Alignment.End else Alignment.Start
+                ) {
+                    if (!isMine) {
+                        Text(
+                            text = displayName(
+                                msg.extension.ifBlank {
+                                    activeExtension
+                                }
+                            ),
+                            fontSize = 12.sp,
+                            color = SIPCoreColors.TextSecondary,
+                            modifier = Modifier.padding(start = 4.dp),
+                            maxLines = 1
+                        )
+
+                        Spacer(Modifier.height(4.dp))
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .widthIn(max = 320.dp)
+                            .combinedClickable(
+                                onClick = {},
+                                onLongClick = {
+                                    selectedMessage = msg
+                                    showMessageMenu = true
+                                }
+                            )
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = 20.dp,
+                                    topEnd = 20.dp,
+                                    bottomStart = if (isMine) 20.dp else 6.dp,
+                                    bottomEnd = if (isMine) 6.dp else 20.dp
+                                )
+                            )
+                            .background(
+                                if (isMine)
+                                    SIPCoreColors.Primary
+                                else
+                                    Color.White
+                            )
+                            .padding(14.dp)
+                    ) {
+                        if (msg.isDeleted) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = null,
+                                    tint =
+                                        if (isMine)
+                                            Color.White.copy(alpha = 0.8f)
+                                        else
+                                            SIPCoreColors.TextSecondary
+                                )
+
+                                Spacer(Modifier.width(8.dp))
+
+                                Text(
+                                    text = "This message was deleted",
+                                    color =
+                                        if (isMine)
+                                            Color.White.copy(alpha = 0.8f)
+                                        else
+                                            SIPCoreColors.TextSecondary,
+                                    fontSize = 15.sp,
+                                    fontStyle = FontStyle.Italic
+                                )
+                            }
+                        } else {
+                            Column {
+                                if (
+                                    !msg.replyPreview.isNullOrBlank() ||
+                                    isReplyMessage(msg.body)
+                                ) {
+                                    val preview =
+                                        msg.replyPreview ?: replyPreviewText(msg.body)
+
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                if (isMine)
+                                                    Color.White.copy(alpha = 0.16f)
+                                                else
+                                                    Color(0xFFEFF4FB)
+                                            )
+                                            .padding(8.dp)
+                                    ) {
+                                        Text(
+                                            text = preview,
+                                            color =
+                                                if (isMine)
+                                                    Color.White
+                                                else
+                                                    SIPCoreColors.TextSecondary,
+                                            fontSize = 12.sp,
+                                            maxLines = 2
+                                        )
+                                    }
+
+                                    Spacer(Modifier.height(8.dp))
+                                }
+
+                                when {
+                                    isMediaMessage(msg.body) -> {
+                                        val type = mediaType(msg.body)
+                                        val url = mediaUrl(msg.body)
+                                        val fileName =
+                                            cleanFileName(
+                                                mediaFileName(msg.body)
+                                            )
+
+                                        if (type == "voice") {
+                                            var isPlaying by remember {
+                                                mutableStateOf(false)
+                                            }
+
+                                            Card(
+                                                shape = RoundedCornerShape(18.dp),
+                                                colors = CardDefaults.cardColors(
+                                                    containerColor =
+                                                        if (isMine)
+                                                            SIPCoreColors.Primary
+                                                        else
+                                                            Color.White
+                                                )
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(
+                                                            horizontal = 14.dp,
+                                                            vertical = 12.dp
+                                                        ),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    IconButton(
+                                                        onClick = {
+                                                            isPlaying = !isPlaying
+
+                                                            if (isPlaying) {
+                                                                AudioPlayerHelper.play(url) {
+                                                                    isPlaying = false
+                                                                }
+                                                            } else {
+                                                                AudioPlayerHelper.stop()
+                                                            }
+                                                        }
+                                                    ) {
+                                                        Icon(
+                                                            imageVector =
+                                                                if (isPlaying)
+                                                                    Icons.Default.Pause
+                                                                else
+                                                                    Icons.Default.PlayArrow,
+                                                            contentDescription = null,
+                                                            tint =
+                                                                if (isMine)
+                                                                    Color.White
+                                                                else
+                                                                    SIPCoreColors.Primary
+                                                        )
+                                                    }
+
+                                                    Spacer(Modifier.width(10.dp))
+
+                                                    Column(
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        Text(
+                                                            text = "Voice note",
+                                                            color =
+                                                                if (isMine)
+                                                                    Color.White
+                                                                else
+                                                                    SIPCoreColors.TextPrimary,
+                                                            fontSize = 15.sp,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+
+                                                        Spacer(Modifier.height(8.dp))
+
+                                                        if (isPlaying) {
+                                                            LinearProgressIndicator(
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .height(5.dp)
+                                                                    .clip(RoundedCornerShape(50)),
+                                                                color =
+                                                                    if (isMine)
+                                                                        Color.White
+                                                                    else
+                                                                        SIPCoreColors.Primary,
+                                                                trackColor =
+                                                                    if (isMine)
+                                                                        Color.White.copy(alpha = 0.25f)
+                                                                    else
+                                                                        SIPCoreColors.Primary.copy(alpha = 0.15f)
+                                                            )
+                                                        } else {
+                                                            LinearProgressIndicator(
+                                                                progress = { 0f },
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .height(5.dp)
+                                                                    .clip(RoundedCornerShape(50)),
+                                                                color =
+                                                                    if (isMine)
+                                                                        Color.White
+                                                                    else
+                                                                        SIPCoreColors.Primary,
+                                                                trackColor =
+                                                                    if (isMine)
+                                                                        Color.White.copy(alpha = 0.25f)
+                                                                    else
+                                                                        SIPCoreColors.Primary.copy(alpha = 0.15f)
+                                                            )
+                                                        }
+
+                                                        Spacer(Modifier.height(6.dp))
+
+                                                        Text(
+                                                            text = "Tap play to listen",
+                                                            color =
+                                                                if (isMine)
+                                                                    Color.White.copy(alpha = 0.75f)
+                                                                else
+                                                                    SIPCoreColors.TextSecondary,
+                                                            fontSize = 12.sp
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        AttachmentHelper.open(
+                                                            appContext,
+                                                            url
+                                                        )
+                                                    },
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(44.dp)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(
+                                                            if (isMine)
+                                                                Color.White.copy(alpha = 0.16f)
+                                                            else
+                                                                Color(0xFFE6F0FF)
+                                                        ),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.AttachFile,
+                                                        contentDescription = null,
+                                                        tint =
+                                                            if (isMine)
+                                                                Color.White
+                                                            else
+                                                                SIPCoreColors.Primary
+                                                    )
+                                                }
+
+                                                Spacer(Modifier.width(10.dp))
+
+                                                Column(
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Text(
+                                                        text = fileName,
+                                                        color =
+                                                            if (isMine)
+                                                                Color.White
+                                                            else
+                                                                SIPCoreColors.TextPrimary,
+                                                        fontSize = 15.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 2
+                                                    )
+
+                                                    Text(
+                                                        text = "Tap to open",
+                                                        color =
+                                                            if (isMine)
+                                                                Color.White.copy(alpha = 0.75f)
+                                                            else
+                                                                SIPCoreColors.TextSecondary,
+                                                        fontSize = 12.sp
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    isVoiceNote(msg.body) -> {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(
+                                                onClick = {
+                                                    AudioPlayerHelper.play(
+                                                        voiceNotePath(msg.body)
+                                                    )
+                                                }
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.PlayArrow,
+                                                    contentDescription = null,
+                                                    tint =
+                                                        if (isMine)
+                                                            Color.White
+                                                        else
+                                                            SIPCoreColors.Primary
+                                                )
+                                            }
+
+                                            Text(
+                                                text = "Voice note",
+                                                color =
+                                                    if (isMine)
+                                                        Color.White
+                                                    else
+                                                        SIPCoreColors.TextPrimary,
+                                                fontSize = 17.sp
+                                            )
+                                        }
+                                    }
+
+                                    isAttachment(msg.body) -> {
+                                        val uri = attachmentUri(msg.body)
+
+                                        Column(
+                                            modifier = Modifier.clickable {
+                                                AttachmentHelper.open(
+                                                    appContext,
+                                                    uri
+                                                )
+                                            }
+                                        ) {
+                                            if (isImageAttachment(msg.body)) {
+                                                AsyncImage(
+                                                    model = uri,
+                                                    contentDescription = null,
+                                                    modifier = Modifier
+                                                        .widthIn(max = 260.dp)
+                                                        .heightIn(max = 220.dp)
+                                                        .clip(
+                                                            RoundedCornerShape(14.dp)
+                                                        ),
+                                                    contentScale = ContentScale.Crop
+                                                )
+
+                                                Spacer(Modifier.height(8.dp))
+                                            }
+
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    Icons.Default.AttachFile,
+                                                    contentDescription = null,
+                                                    tint =
+                                                        if (isMine)
+                                                            Color.White
+                                                        else
+                                                            SIPCoreColors.Primary
+                                                )
+
+                                                Spacer(Modifier.width(8.dp))
+
+                                                Text(
+                                                    text =
+                                                        if (isImageAttachment(msg.body))
+                                                            "Open image"
+                                                        else
+                                                            "Open attachment",
+                                                    color =
+                                                        if (isMine)
+                                                            Color.White
+                                                        else
+                                                            SIPCoreColors.TextPrimary,
+                                                    fontSize = 17.sp
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    isReplyMessage(msg.body) -> {
+                                        Text(
+                                            text = replyBody(msg.body),
+                                            color =
+                                                if (isMine)
+                                                    Color.White
+                                                else
+                                                    SIPCoreColors.TextPrimary,
+                                            fontSize = 17.sp
+                                        )
+                                    }
+
+                                    else -> {
+                                        LinkifiedMessageText(
+                                            text = displayBody,
+                                            isMine = isMine,
+                                            onOpenUrl = { openUrlSafely(it) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (!msg.reaction.isNullOrBlank() && !msg.isDeleted) {
+                        Text(
+                            text = msg.reaction,
+                            modifier = Modifier
+                                .padding(top = 3.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                            fontSize = 16.sp
+                        )
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = formatMessageTime(msg.time),
+                            fontSize = 11.sp,
+                            color = SIPCoreColors.TextSecondary
+                        )
+
+                        if (msg.isMine) {
+                            Spacer(Modifier.width(4.dp))
+
+                            Text(
+                                text = statusTicks(msg.status),
+                                fontSize = 12.sp,
+                                color =
+                                    if (msg.status == MessageStatus.Read)
+                                        SIPCoreColors.Primary
+                                    else
+                                        SIPCoreColors.TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (replyingTo != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.White)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .height(42.dp)
+                        .clip(CircleShape)
+                        .background(SIPCoreColors.Primary)
+                )
+
+                Spacer(Modifier.width(10.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Replying to",
+                        color = SIPCoreColors.Primary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+
+                    Text(
+                        text = messagePreview(replyingTo!!),
+                        color = SIPCoreColors.TextSecondary,
+                        fontSize = 13.sp,
+                        maxLines = 1
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        replyingTo = null
+                    }
+                ) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = null,
+                        tint = SIPCoreColors.TextSecondary
+                    )
+                }
+            }
+        }
+
+        if (isRecording) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFFFFEBEE)
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Mic,
+                            contentDescription = null,
+                            tint = SIPCoreColors.Danger
+                        )
+
+                        Spacer(Modifier.width(8.dp))
+
+                        Text(
+                            text = "Recording... ${formatRecordingTime(recordingSeconds)}",
+                            color = SIPCoreColors.Danger,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = SIPCoreColors.Danger
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color.White)
+                .navigationBarsPadding()
+                .padding(14.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            IconButton(
+                onClick = {
+                    if (activeExtension.isBlank()) {
+                        return@IconButton
+                    }
+
+                    if (!isRecording) {
+                        recorder.start()
+                        recordingSeconds = 0
+                        isRecording = true
+                    } else {
+                        val file = recorder.stop()
+                        isRecording = false
+
+                        if (file != null) {
+                            pendingVoicePath = file.absolutePath
+                            showVoicePreview = true
+                        }
+                    }
+                }
+            ) {
+                Icon(
+                    imageVector =
+                        if (isRecording)
+                            Icons.Default.Stop
+                        else
+                            Icons.Default.Mic,
+                    contentDescription = null,
+                    tint =
+                        if (isRecording)
+                            SIPCoreColors.Danger
+                        else
+                            SIPCoreColors.TextSecondary
+                )
+            }
+
+            IconButton(
+                onClick = {
+                    if (activeExtension.isNotBlank()) {
+                        attachmentPicker.launch("*/*")
+                    }
+                }
+            ) {
+                Icon(
+                    Icons.Default.AttachFile,
+                    contentDescription = null,
+                    tint = SIPCoreColors.TextSecondary
+                )
+            }
+
+            OutlinedTextField(
+                value = text,
+                onValueChange = {
+                    text = it
+                    onTyping(activeExtension)
+                },
+                modifier = Modifier.weight(1f),
+                placeholder = {
+                    Text(
+                        if (activeExtension.isBlank())
+                            "Enter extension above first"
+                        else
+                            "Type a message..."
+                    )
+                },
+                shape = RoundedCornerShape(28.dp),
+                maxLines = 5,
+                textStyle = TextStyle(
+                    color = SIPCoreColors.TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = SIPCoreColors.TextPrimary,
+                    unfocusedTextColor = SIPCoreColors.TextPrimary,
+                    focusedPlaceholderColor = SIPCoreColors.TextSecondary,
+                    unfocusedPlaceholderColor = SIPCoreColors.TextSecondary,
+                    focusedBorderColor = SIPCoreColors.Primary,
+                    unfocusedBorderColor = SIPCoreColors.Border,
+                    cursorColor = SIPCoreColors.Primary
+                )
+            )
+
+            Spacer(Modifier.width(10.dp))
+
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (activeExtension.isBlank())
+                            SIPCoreColors.TextSecondary
+                        else
+                            SIPCoreColors.Primary
+                    )
+                    .clickable {
+                        val clean = text.trim()
+
+                        if (clean.isNotBlank() && activeExtension.isNotBlank()) {
+                            val outgoing =
+                                if (replyingTo != null) {
+                                    "SIPCORE_REPLY|${replyingTo!!.id}|${messagePreview(replyingTo!!)}|$clean"
+                                } else {
+                                    clean
+                                }
+
+                            onSendMessage(activeExtension, outgoing)
+                            text = ""
+                            replyingTo = null
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.Send,
+                    null,
+                    tint = Color.White
+                )
+            }
+        }
+    }
+
+    if (showVoicePreview && pendingVoicePath.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = {
+                Text("Send voice note?")
+            },
+            text = {
+                Column {
+                    Text(
+                        text = "Recording length: ${formatRecordingTime(recordingSeconds)}",
+                        color = SIPCoreColors.TextSecondary
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Button(
+                        onClick = {
+                            AudioPlayerHelper.play(pendingVoicePath)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.PlayArrow, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Preview")
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val path = pendingVoicePath
+
+                        if (path.isNotBlank() && activeExtension.isNotBlank()) {
+                            onSendVoiceNote(activeExtension, path)
+                            pendingVoicePath = ""
+                            recordingSeconds = 0
+                            showVoicePreview = false
+                        }
+                    }
+                ) {
+                    Text("Send")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        pendingVoicePath = ""
+                        recordingSeconds = 0
+                        showVoicePreview = false
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showMessageMenu && selectedMessage != null) {
+        AlertDialog(
+            onDismissRequest = {
+                showMessageMenu = false
+            },
+            title = {
+                Text("Message options")
+            },
+            text = {
+                Column {
+                    TextButton(
+                        onClick = {
+                            replyingTo = selectedMessage
+                            showMessageMenu = false
+                        }
+                    ) {
+                        Icon(Icons.Default.Reply, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Reply")
+                    }
+
+                    Row {
+                        listOf("👍", "❤️", "😂", "🔥", "👏").forEach { emoji ->
+                            Text(
+                                text = emoji,
+                                modifier = Modifier
+                                    .padding(6.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFF0F3F8))
+                                    .clickable {
+                                        selectedMessage?.let {
+                                            applyReaction(it.id, emoji)
+
+                                            onReactToMessage(
+                                                it.id,
+                                                emoji
+                                            )
+                                        }
+
+                                        showMessageMenu = false
+                                    }
+                                    .padding(10.dp),
+                                fontSize = 22.sp
+                            )
+                        }
+                    }
+
+                    TextButton(
+                        onClick = {
+                            selectedMessage?.let {
+                                copyTextToClipboard(messagePreview(it))
+                            }
+
+                            showMessageMenu = false
+                        }
+                    ) {
+                        Icon(Icons.Default.ContentCopy, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Copy")
+                    }
+
+                    TextButton(
+                        onClick = {
+                            selectedMessage?.let {
+                                shareTextOut(messagePreview(it))
+                            }
+
+                            showMessageMenu = false
+                        }
+                    ) {
+                        Icon(Icons.Default.Share, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Share outside SIPCore")
+                    }
+
+                    TextButton(
+                        onClick = {
+                            selectedMessage?.let {
+                                deleteLocalMessage(it.id)
+                            }
+
+                            showMessageMenu = false
+                        }
+                    ) {
+                        Icon(Icons.Default.Delete, null, tint = SIPCoreColors.Danger)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Delete for me", color = SIPCoreColors.Danger)
+                    }
+
+                    if (selectedMessage?.isMine == true) {
+                        TextButton(
+                            onClick = {
+                                selectedMessage?.let {
+                                    deleteLocalMessage(it.id)
+
+                                    onDeleteMessageRemote(it.id)
+                                }
+
+                                showMessageMenu = false
+                            }
+                        ) {
+                            Icon(
+                                Icons.Default.DeleteForever,
+                                null,
+                                tint = SIPCoreColors.Danger
+                            )
+
+                            Spacer(Modifier.width(8.dp))
+
+                            Text(
+                                "Delete for everyone",
+                                color = SIPCoreColors.Danger
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showMessageMenu = false
+                    }
+                ) {
+                    Text("Close")
+                }
+            }
+        )
+    }
+
+    if (showVideoComingSoon) {
+        AlertDialog(
+            onDismissRequest = {
+                showVideoComingSoon = false
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Videocam,
+                    contentDescription = null,
+                    tint = SIPCoreColors.Primary
+                )
+            },
+            title = {
+                Text("Video Calling")
+            },
+            text = {
+                Text(
+                    text = "Video calling is currently under development and will be available in a future SIPCore release."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showVideoComingSoon = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SIPCoreColors.Primary,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("OK")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+fun LinkifiedMessageText(
+    text: String,
+    isMine: Boolean,
+    onOpenUrl: (String) -> Unit
+) {
+    val urlRegex =
+        Regex("""((https?://)?([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(/[^\s]*)?)""")
+
+    val matches = urlRegex.findAll(text).toList()
+
+    if (matches.isEmpty()) {
+        Text(
+            text = text,
+            color = if (isMine) Color.White else SIPCoreColors.TextPrimary,
+            fontSize = 17.sp
+        )
+        return
+    }
+
+    val annotatedText =
+        buildAnnotatedString {
+            var lastIndex = 0
+
+            matches.forEach { match ->
+                append(text.substring(lastIndex, match.range.first))
+
+                val url = match.value
+
+                pushStringAnnotation(
+                    tag = "URL",
+                    annotation = url
+                )
+
+                withStyle(
+                    SpanStyle(
+                        color = if (isMine) Color.White else SIPCoreColors.Primary,
+                        textDecoration = TextDecoration.Underline,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                ) {
+                    append(url)
+                }
+
+                pop()
+                lastIndex = match.range.last + 1
+            }
+
+            if (lastIndex < text.length) {
+                append(text.substring(lastIndex))
+            }
+        }
+
+    ClickableText(
+        text = annotatedText,
+        style = TextStyle(
+            color = if (isMine) Color.White else SIPCoreColors.TextPrimary,
+            fontSize = 17.sp
+        ),
+        onClick = { offset ->
+            annotatedText
+                .getStringAnnotations("URL", offset, offset)
+                .firstOrNull()
+                ?.let {
+                    onOpenUrl(it.item)
+                }
+        }
+    )
+}
+
+@Composable
+fun ProfileScreen(
+    state: SipUiState,
+    creators: List<WorkTaskCreatorDto>,
+    onBack: () -> Unit,
+    onLogout: () -> Unit,
+    onOpenDrawer: () -> Unit = {}
+)  {
+    val extension =
+        state.extension.ifBlank { "Not logged in" }
+
+    val companyName =
+        state.companyName.ifBlank { "No company assigned" }
+
+    val displayName =
+        state.displayName.ifBlank { "SIPCore User" }
+
+    val creatorRecord =
+        creators.firstOrNull {
+            it.extensionNumber.trim()
+                .equals(state.extension.trim(), ignoreCase = true)
+        }
+
+    val workDeskAccess =
+        when {
+            creatorRecord?.isActive == true &&
+                    creatorRecord.canCreateTasks -> {
+                "Creator"
+            }
+
+            state.companyId > 0 -> {
+                "Self Task Only"
+            }
+
+            else -> {
+                "No WorkDesk Access"
+            }
+        }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SIPCoreColors.Background)
+    ) {
+        SipCoreHeader(onOpenDrawer = onOpenDrawer)
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(top = 22.dp, bottom = 30.dp)
+        ) {
+            Text(
+                text = "Profile",
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                color = SIPCoreColors.DarkBlue
+            )
+
+            Spacer(Modifier.height(6.dp))
+
+            Text(
+                text = "Manage your SIPCore identity and account information.",
+                fontSize = 14.sp,
+                color = SIPCoreColors.TextSecondary
+            )
+
+            Spacer(Modifier.height(22.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = SIPCoreColors.Primary
+                ),
+                elevation = CardDefaults.cardElevation(4.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(96.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = extension
+                                .takeLast(2)
+                                .ifBlank { "SC" },
+                            color = Color.White,
+                            fontSize = 34.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+
+                    Text(
+                        text = displayName,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+
+                    Spacer(Modifier.height(4.dp))
+
+                    Text(
+                        text = "Extension $extension",
+                        fontSize = 15.sp,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color.White.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = companyName,
+                            modifier = Modifier.padding(
+                                horizontal = 14.dp,
+                                vertical = 7.dp
+                            ),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(3.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp)
+                ) {
+                    Text(
+                        text = "Account Information",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SIPCoreColors.DarkBlue
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    ProfileInfoRow("Name", displayName)
+                    ProfileInfoRow("Extension", extension)
+                    ProfileInfoRow("Company", companyName)
+                    ProfileInfoRow("Domain", "softworks-us.net")
+                    ProfileInfoRow("Status", state.status.ifBlank { "Unknown" })
+                    ProfileInfoRow("Product", "SIPCore Softphone")
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(2.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp)
+                ) {
+                    Text(
+                        text = "Workspace",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SIPCoreColors.DarkBlue
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    ProfileInfoRow(
+                        "WorkDesk Access",
+                        workDeskAccess
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(26.dp))
+
+            Button(
+                onClick = onBack,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SIPCoreColors.Primary,
+                    contentColor = Color.White
+                )
+            ) {
+                Text(
+                    text = "Back to Dialer",
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            OutlinedButton(
+                onClick = onLogout,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = SIPCoreColors.Danger
+                ),
+                border = BorderStroke(
+                    1.dp,
+                    SIPCoreColors.Danger
+                )
+            ) {
+                Text(
+                    text = "Logout",
+                    color = SIPCoreColors.Danger,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ProfileInfoRow(
+    label: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            color = SIPCoreColors.TextSecondary
+        )
+
+        Text(
+            text = value,
+            fontWeight = FontWeight.Bold,
+            color = SIPCoreColors.TextPrimary
+        )
+    }
+}
+
+@Composable
+fun ContactsScreen(
+    contacts: List<ContactUi>,
+    onBack: () -> Unit,
+    onOpenMessages: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onCallContact: (String) -> Unit,
+    onMessageContact: (String) -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenGroups: () -> Unit,
+    onCreateContact: (String, String) -> Unit,
+    onOpenDrawer: () -> Unit = {}
+) {
+    var search by remember { mutableStateOf("") }
+    var showCreateContact by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    var newExtension by remember { mutableStateOf("") }
+
+    val filtered =
+        contacts.filter {
+            it.displayName.contains(search, true) ||
+                    it.extension.contains(search, true) ||
+                    it.companyName.contains(search, true) ||
+                    it.status.contains(search, true)
+        }
+
+    val myCompanyContacts =
+        filtered
+            .filter { !it.isExternal }
+            .sortedBy { it.displayName }
+
+    val externalContacts =
+        filtered
+            .filter { it.isExternal }
+            .groupBy {
+                it.companyName.ifBlank { "External Company" }
+            }
+            .toSortedMap()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SIPCoreColors.Background)
+    ) {
+        SipCoreHeader(onOpenDrawer = onOpenDrawer)
+
+        Spacer(Modifier.height(18.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Contacts",
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SIPCoreColors.TextPrimary
+                )
+
+                Text(
+                    text = "Internal and related company contacts",
+                    color = SIPCoreColors.TextSecondary
+                )
+            }
+
+            FloatingActionButton(
+                onClick = { showCreateContact = true },
+                containerColor = SIPCoreColors.Primary,
+                modifier = Modifier.size(54.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PersonAdd,
+                    contentDescription = null,
+                    tint = Color.White
+                )
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            placeholder = {
+                Text("Search contacts, extensions, companies...")
+            },
+            leadingIcon = {
+                Icon(Icons.Default.Search, null)
+            },
+            shape = RoundedCornerShape(18.dp),
+            singleLine = true,
+            textStyle = TextStyle(
+                color = SIPCoreColors.TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium
+            ),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = SIPCoreColors.TextPrimary,
+                unfocusedTextColor = SIPCoreColors.TextPrimary,
+                focusedPlaceholderColor = SIPCoreColors.TextSecondary,
+                unfocusedPlaceholderColor = SIPCoreColors.TextSecondary,
+                focusedBorderColor = SIPCoreColors.Primary,
+                unfocusedBorderColor = SIPCoreColors.Border,
+                cursorColor = SIPCoreColors.Primary
+            )
+        )
+
+        Spacer(Modifier.height(20.dp))
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (filtered.isEmpty()) {
+                item {
+                    Text(
+                        text = "No contacts found.",
+                        color = SIPCoreColors.TextSecondary,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+            }
+
+            if (myCompanyContacts.isNotEmpty()) {
+                item {
+                    ContactSectionTitle("My Company")
+                }
+
+                items(myCompanyContacts) { contact ->
+                    ContactCard(
+                        contact = contact,
+                        onCallContact = onCallContact,
+                        onMessageContact = onMessageContact
+                    )
+                }
+            }
+
+            externalContacts.forEach { (companyName, companyContacts) ->
+                item {
+                    ContactSectionTitle(companyName)
+                }
+
+                items(companyContacts.sortedBy { it.displayName }) { contact ->
+                    ContactCard(
+                        contact = contact,
+                        onCallContact = onCallContact,
+                        onMessageContact = onMessageContact
+                    )
+                }
+            }
+
+            item {
+                Spacer(Modifier.height(80.dp))
+            }
+        }
+
+        SIPCoreBottomNav(
+            selected = Screen.Contacts,
+            onOpenDialer = onBack,
+            onOpenContacts = {},
+            onOpenMessages = onOpenMessages,
+            onOpenHistory = onOpenHistory
+        )
+    }
+
+    if (showCreateContact) {
+        AlertDialog(
+            onDismissRequest = { showCreateContact = false },
+            title = {
+                Text(
+                    text = "Create Contact",
+                    color = SIPCoreColors.TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        label = { Text("Name") },
+                        placeholder = { Text("e.g. John Doe") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        textStyle = TextStyle(
+                            color = SIPCoreColors.TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    OutlinedTextField(
+                        value = newExtension,
+                        onValueChange = { newExtension = it },
+                        label = { Text("Extension") },
+                        placeholder = { Text("e.g. 1001") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        textStyle = TextStyle(
+                            color = SIPCoreColors.TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val cleanName = newName.trim()
+                        val cleanExtension = newExtension.trim()
+
+                        if (
+                            cleanName.isNotBlank() &&
+                            cleanExtension.isNotBlank()
+                        ) {
+                            onCreateContact(
+                                cleanExtension,
+                                cleanName
+                            )
+
+                            newName = ""
+                            newExtension = ""
+                            showCreateContact = false
+                        }
+                    }
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showCreateContact = false }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ContactSectionTitle(
+    title: String
+) {
+    Text(
+        text = title,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Bold,
+        color = SIPCoreColors.TextSecondary,
+        modifier = Modifier.padding(
+            top = 8.dp,
+            bottom = 2.dp
+        )
+    )
+}
+
+@Composable
+private fun ContactCard(
+    contact: ContactUi,
+    onCallContact: (String) -> Unit,
+    onMessageContact: (String) -> Unit
+) {
+    val isOnline =
+        contact.canViewPresence &&
+                contact.isOnline
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        ),
+        elevation = CardDefaults.cardElevation(3.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box {
+                Box(
+                    modifier = Modifier
+                        .size(58.dp)
+                        .clip(CircleShape)
+                        .background(SIPCoreColors.Border),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = contactCleanName(contact).take(1).uppercase(),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 24.sp,
+                        color = SIPCoreColors.TextPrimary
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isOnline)
+                                SIPCoreColors.Success
+                            else
+                                Color.Gray
+                        )
+                )
+            }
+
+            Spacer(Modifier.width(16.dp))
+
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = contactDisplayName(contact),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = SIPCoreColors.TextPrimary,
+                        maxLines = 1
+                    )
+
+                    if (contact.isExternal) {
+                        Spacer(Modifier.width(8.dp))
+
+                        Text(
+                            text = "External",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier
+                                .background(
+                                    SIPCoreColors.Primary,
+                                    RoundedCornerShape(50)
+                                )
+                                .padding(
+                                    horizontal = 8.dp,
+                                    vertical = 3.dp
+                                )
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                if (contact.companyName.isNotBlank()) {
+                    Text(
+                        text =
+                            if (contact.isExternal) {
+                                "${contact.companyName} • External Company"
+                            } else {
+                                contact.companyName
+                            },
+                        color = SIPCoreColors.TextSecondary,
+                        fontSize = 13.sp
+                    )
+                }
+
+                Text(
+                    text =
+                        if (contact.canViewPresence) {
+                            if (isOnline) {
+                                contact.status.ifBlank { "Available" }
+                            } else {
+                                contact.status.ifBlank { "Offline" }
+                            }
+                        } else {
+                            "Presence hidden"
+                        },
+                    color =
+                        if (isOnline)
+                            SIPCoreColors.Success
+                        else
+                            Color.Gray,
+                    fontSize = 14.sp
+                )
+            }
+
+            if (contact.canCall) {
+                IconButton(
+                    onClick = {
+                        onCallContact(contact.extension)
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Call,
+                        contentDescription = "Call",
+                        tint = SIPCoreColors.Primary
+                    )
+                }
+            }
+
+            if (contact.canMessage) {
+                IconButton(
+                    onClick = {
+                        onMessageContact(contact.extension)
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ChatBubbleOutline,
+                        contentDescription = "Message",
+                        tint = SIPCoreColors.Primary
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun contactDisplayName(
+    contact: ContactUi
+): String {
+    val cleanExtension =
+        contact.extension.trim()
+
+    val cleanName =
+        contact.displayName
+            .replace("(${contact.extension})", "")
+            .replace("($cleanExtension)", "")
+            .trim()
+            .ifBlank { cleanExtension }
+
+    return "$cleanName ($cleanExtension)"
+}
+
+private fun contactCleanName(
+    contact: ContactUi
+): String {
+    val cleanExtension =
+        contact.extension.trim()
+
+    return contact.displayName
+        .replace("(${contact.extension})", "")
+        .replace("($cleanExtension)", "")
+        .trim()
+        .ifBlank { cleanExtension }
+}
+
+@Composable
+fun GroupsScreen(
+    groups: List<GroupUi>,
+    onOpenGroup: (Long, String) -> Unit,
+    onCreateGroup: (String) -> Unit,
+    onBack: () -> Unit,
+    onOpenContacts: () -> Unit,
+    onOpenMessages: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenDrawer: () -> Unit = {}
+) {
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var groupName by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SIPCoreColors.Background)
+    ) {
+        SipCoreHeader(onOpenDrawer = onOpenDrawer)
+
+        Spacer(Modifier.height(18.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    "Groups",
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SIPCoreColors.TextPrimary
+                )
+
+                Text(
+                    "Create teams for calls and messaging",
+                    color = SIPCoreColors.TextSecondary
+                )
+            }
+
+            FloatingActionButton(
+                onClick = { showCreateDialog = true },
+                containerColor = SIPCoreColors.Primary
+            ) {
+                Icon(Icons.Default.Add, null, tint = Color.White)
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (groups.isEmpty()) {
+                item {
+                    Text(
+                        "No groups yet. Tap + to create one.",
+                        color = SIPCoreColors.TextSecondary
+                    )
+                }
+            }
+
+            items(groups) { group ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenGroup(group.id, group.name) },
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(3.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(58.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFDCEBFF)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Groups,
+                                null,
+                                tint = SIPCoreColors.Primary
+                            )
+                        }
+
+                        Spacer(Modifier.width(16.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                group.name,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SIPCoreColors.TextPrimary
+                            )
+
+                            Text(
+                                "${group.memberCount} members",
+                                color = SIPCoreColors.TextSecondary
+                            )
+                        }
+
+                        Icon(Icons.Default.ChevronRight, null)
+                    }
+                }
+            }
+
+            item {
+                Spacer(Modifier.height(80.dp))
+            }
+        }
+
+        SIPCoreBottomNav(
+            selected = Screen.Home,
+            onOpenDialer = onBack,
+            onOpenContacts = onOpenContacts,
+            onOpenMessages = onOpenMessages,
+            onOpenHistory = onOpenHistory
+        )
+    }
+
+    if (showCreateDialog) {
+        AlertDialog(
+            onDismissRequest = { showCreateDialog = false },
+            title = { Text("Create Group") },
+            text = {
+                OutlinedTextField(
+                    value = groupName,
+                    onValueChange = { groupName = it },
+                    label = { Text("Group name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (groupName.trim().isNotBlank()) {
+                            onCreateGroup(groupName.trim())
+                            groupName = ""
+                            showCreateDialog = false
+                        }
+                    }
+                ) {
+                    Text("Create")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+fun GroupDetailsScreen(
+    groupName: String,
+    members: List<GroupMemberUi>,
+    contacts: List<ContactUi>,
+    onBack: () -> Unit,
+    onAddMember: (String) -> Unit,
+    onRemoveMember: (String) -> Unit,
+    onCallGroup: () -> Unit,
+    onOpenGroupChat: () -> Unit,
+    onOpenDrawer: () -> Unit = {}
+) {
+    var showAddMember by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+
+    val memberExtensions = members.map { it.extension }.toSet()
+
+    val availableContacts = contacts.filter {
+        it.extension !in memberExtensions &&
+                (
+                        it.extension.contains(search, true) ||
+                                it.displayName.contains(search, true)
+                        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SIPCoreColors.Background)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color.White)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, null)
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    groupName,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SIPCoreColors.DarkBlue
+                )
+
+                Text(
+                    "${members.size} members",
+                    color = SIPCoreColors.TextSecondary
+                )
+            }
+
+            IconButton(onClick = { showAddMember = true }) {
+                Icon(Icons.Default.PersonAdd, null, tint = SIPCoreColors.Primary)
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Button(
+                onClick = onCallGroup,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Icon(Icons.Default.Call, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Call Group")
+            }
+
+            OutlinedButton(
+                onClick = onOpenGroupChat,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = SIPCoreColors.Primary
+                ),
+                border = BorderStroke(
+                    1.dp,
+                    SIPCoreColors.Primary
+                )
+            ) {
+                Icon(
+                    Icons.Default.Chat,
+                    contentDescription = null,
+                    tint = SIPCoreColors.Primary
+                )
+
+                Spacer(Modifier.width(8.dp))
+
+                Text(
+                    text = "Group Chat",
+                    color = SIPCoreColors.Primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        Text(
+            "Members",
+            modifier = Modifier.padding(horizontal = 20.dp),
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = SIPCoreColors.TextPrimary
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (members.isEmpty()) {
+                item {
+                    Text(
+                        "No members yet. Tap + to add contacts.",
+                        color = SIPCoreColors.TextSecondary
+                    )
+                }
+            }
+
+            items(members) { member ->
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFDCEBFF)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                member.displayName.take(1),
+                                fontWeight = FontWeight.Bold,
+                                color = SIPCoreColors.DarkBlue
+                            )
+                        }
+
+                        Spacer(Modifier.width(14.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                member.displayName,
+                                fontWeight = FontWeight.Bold,
+                                color = SIPCoreColors.TextPrimary
+                            )
+
+                            Text(
+                                "Ext. ${member.extension}",
+                                color = SIPCoreColors.TextSecondary
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                onRemoveMember(member.extension)
+                            }
+                        ) {
+                            Icon(
+                                Icons.Default.RemoveCircle,
+                                null,
+                                tint = SIPCoreColors.Danger
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddMember) {
+        AlertDialog(
+            onDismissRequest = { showAddMember = false },
+            title = { Text("Add Member") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        placeholder = { Text("Search contacts") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 360.dp)
+                    ) {
+                        if (availableContacts.isEmpty()) {
+                            item {
+                                Text(
+                                    "No available contacts.",
+                                    color = SIPCoreColors.TextSecondary
+                                )
+                            }
+                        }
+
+                        items(availableContacts) { contact ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        println("ADDING MEMBER: ${contact.extension}")
+
+                                        onAddMember(contact.extension)
+
+                                        showAddMember = false
+                                        search = ""
+                                    }
+                                    .padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Person, null)
+
+                                Spacer(Modifier.width(12.dp))
+
+                                Column {
+                                    Text(
+                                        contact.displayName,
+                                        fontWeight = FontWeight.Bold
+                                    )
+
+                                    Text(
+                                        "Ext. ${contact.extension}",
+                                        color = SIPCoreColors.TextSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showAddMember = false }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+fun GroupChatScreen(
+    groupName: String,
+    members: List<GroupMemberUi>,
+    onSendGroupMessage: (String) -> Unit,
+    onBack: () -> Unit,
+    onOpenContacts: () -> Unit,
+    onOpenMessages: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenDrawer: () -> Unit = {}
+) {
+    var text by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SIPCoreColors.Background)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color.White)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, null)
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    groupName,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SIPCoreColors.DarkBlue
+                )
+
+                Text(
+                    "${members.size} members",
+                    color = SIPCoreColors.TextSecondary
+                )
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                Text(
+                    "This group chat currently sends your message individually to all group members.",
+                    color = SIPCoreColors.TextSecondary
+                )
+            }
+
+            items(members) { member ->
+                Text(
+                    "• ${member.displayName} (${member.extension})",
+                    color = SIPCoreColors.TextPrimary
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color.White)
+                .navigationBarsPadding()
+                .padding(14.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Message group...") },
+                shape = RoundedCornerShape(28.dp),
+                maxLines = 5
+            )
+
+            Spacer(Modifier.width(10.dp))
+
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(SIPCoreColors.Primary)
+                    .clickable {
+                        val clean = text.trim()
+
+                        if (clean.isNotBlank()) {
+                            onSendGroupMessage(clean)
+                            text = ""
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Send, null, tint = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    extension: String,
+    onBack: () -> Unit,
+    onOpenDrawer: () -> Unit = {},
+    onChangePassword: (String, String, String) -> Unit,
+    outboundNumber: String = "",
+    hasOutboundNumber: Boolean = false,
+    voicemailEnabled: Boolean = false,
+    callRecordingEnabled: Boolean = false,
+    isPremiumUser: Boolean = false,
+    onActivateOutboundNumber: (String) -> Unit = {},
+    onToggleVoicemail: (Boolean) -> Unit = {},
+    onToggleCallRecording: (Boolean) -> Unit = {},
+    onUpgradePremium: () -> Unit = {}
+) {
+    var selectedTab by remember { mutableIntStateOf(0) }
+
+    var currentPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var activationCode by remember { mutableStateOf("") }
+
+    val tabs = listOf("Password", "Outbound", "Voicemail", "Premium")
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = SIPCoreColors.TextPrimary,
+        unfocusedTextColor = SIPCoreColors.TextPrimary,
+        focusedLabelColor = SIPCoreColors.TextPrimary,
+        unfocusedLabelColor = SIPCoreColors.TextPrimary,
+        focusedPlaceholderColor = SIPCoreColors.TextPrimary,
+        unfocusedPlaceholderColor = SIPCoreColors.TextPrimary,
+        focusedBorderColor = SIPCoreColors.Primary,
+        unfocusedBorderColor = SIPCoreColors.Border,
+        cursorColor = SIPCoreColors.Primary
+    )
+
+    LaunchedEffect(outboundNumber) {
+        println("SETTINGS RECEIVED OUTBOUND = $outboundNumber")
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SIPCoreColors.Background)
+    ) {
+        SipCoreHeader(
+            onOpenDrawer = onOpenDrawer
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+        ) {
+            Spacer(Modifier.height(16.dp))
+
+            Text(
+                text = "Settings",
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                color = SIPCoreColors.TextPrimary
+            )
+
+            Spacer(Modifier.height(6.dp))
+
+            Text(
+                text = "Extension: $extension",
+                color = SIPCoreColors.TextSecondary,
+                fontSize = 14.sp
+            )
+
+            Spacer(Modifier.height(12.dp))
+        }
+
+        TabRow(
+            selectedTabIndex = selectedTab,
+            containerColor = Color.White,
+            contentColor = SIPCoreColors.Primary
+        ) {
+            tabs.forEachIndexed { index, title ->
+                Tab(
+                    selected = selectedTab == index,
+                    onClick = { selectedTab = index },
+                    text = {
+                        Text(
+                            text = title,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp)
+        ) {
+            when (selectedTab) {
+                0 -> {
+                    Text(
+                        text = "Change Password",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SIPCoreColors.TextPrimary
+                    )
+
+                    Spacer(Modifier.height(18.dp))
+
+                    OutlinedTextField(
+                        value = currentPassword,
+                        onValueChange = { currentPassword = it },
+                        label = { Text("Current Password") },
+                        placeholder = { Text("Enter current password") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        colors = fieldColors
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    OutlinedTextField(
+                        value = newPassword,
+                        onValueChange = { newPassword = it },
+                        label = { Text("New Password") },
+                        placeholder = { Text("Enter new password") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        colors = fieldColors
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    OutlinedTextField(
+                        value = confirmPassword,
+                        onValueChange = { confirmPassword = it },
+                        label = { Text("Confirm Password") },
+                        placeholder = { Text("Confirm new password") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        colors = fieldColors
+                    )
+
+                    Spacer(Modifier.height(24.dp))
+
+                    Button(
+                        onClick = {
+                            onChangePassword(
+                                currentPassword,
+                                newPassword,
+                                confirmPassword
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SIPCoreColors.Primary,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text("Change Password")
+                    }
+                }
+
+                1 -> {
+                    Text(
+                        text = "Outbound Number / PSTN",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SIPCoreColors.TextPrimary
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    Text(
+                        text = if (outboundNumber.isNotBlank()) {
+                            "Your SIPCore outbound PSTN number is active."
+                        } else {
+                            "Use a SIPCore activation code to enable outbound PSTN calling."
+                        },
+                        color = SIPCoreColors.TextSecondary
+                    )
+
+                    Spacer(Modifier.height(24.dp))
+
+                    if (outboundNumber.isNotBlank()) {
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF22C55E))
+                            )
+
+                            Spacer(Modifier.width(8.dp))
+
+                            Text(
+                                text = "Active",
+                                color = Color(0xFF22C55E),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
+                            )
+                        }
+
+                        Spacer(Modifier.height(18.dp))
+
+                        Text(
+                            text = "Assigned Outbound Number",
+                            color = SIPCoreColors.TextSecondary
+                        )
+
+                        Spacer(Modifier.height(8.dp))
+
+                        Text(
+                            text = outboundNumber,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SIPCoreColors.TextPrimary
+                        )
+
+                        Spacer(Modifier.height(10.dp))
+
+                        Text(
+                            text = "This number will be used when you call external PSTN numbers.",
+                            color = SIPCoreColors.TextSecondary
+                        )
+
+                    } else {
+
+                        OutlinedTextField(
+                            value = activationCode,
+                            onValueChange = { activationCode = it.uppercase() },
+                            label = { Text("SIPCore Activation Code") },
+                            placeholder = { Text("Example: SIP-123456") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            colors = fieldColors
+                        )
+
+                        Spacer(Modifier.height(24.dp))
+
+                        Button(
+                            onClick = {
+                                val cleanCode = activationCode.trim()
+
+                                if (cleanCode.isNotBlank()) {
+                                    onActivateOutboundNumber(cleanCode)
+                                    activationCode = ""
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SIPCoreColors.Primary,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Text("Activate Outbound Number")
+                        }
+                    }
+                }
+
+                2 -> {
+                    Text(
+                        text = "Voicemail",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SIPCoreColors.TextPrimary
+                    )
+
+                    Spacer(Modifier.height(18.dp))
+
+                    SettingsSwitchRow(
+                        title = "Enable Voicemail",
+                        description = "Unanswered calls will be sent to voicemail.",
+                        checked = voicemailEnabled,
+                        onCheckedChange = onToggleVoicemail
+                    )
+                }
+
+                3 -> {
+                    Text(
+                        text = "Premium Features",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SIPCoreColors.TextPrimary
+                    )
+
+                    Spacer(Modifier.height(18.dp))
+
+                    Text(
+                        text = "Call recording is a premium SIPCore feature.",
+                        color = SIPCoreColors.TextSecondary
+                    )
+
+                    Spacer(Modifier.height(20.dp))
+
+                    if (isPremiumUser) {
+                        SettingsSwitchRow(
+                            title = "Enable Voice Recording",
+                            description = "Record incoming and outgoing calls.",
+                            checked = callRecordingEnabled,
+                            onCheckedChange = onToggleCallRecording
+                        )
+                    } else {
+                        Button(
+                            onClick = onUpgradePremium,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SIPCoreColors.Primary,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Text("Upgrade to Premium")
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        Text(
+                            text = "Upgrade is required before voice recording can be enabled.",
+                            color = SIPCoreColors.TextSecondary
+                        )
+                    }
+                }
+
+
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsSwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White)
+            .padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = SIPCoreColors.TextPrimary
+            )
+
+            Spacer(Modifier.height(4.dp))
+
+            Text(
+                text = description,
+                fontSize = 13.sp,
+                color = SIPCoreColors.TextSecondary
+            )
+        }
+
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
+    }
+}
+
+fun formatChatTime(timestamp: Long): String {
+    return try {
+        val sdf = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault())
+        sdf.format(java.util.Date(timestamp))
+    } catch (_: Exception) {
+        ""
+    }
+}
+private fun isVoiceNote(body: String): Boolean {
+    return body.startsWith("[Voice note]")
+}
+private fun voiceNotePath(body: String): String {
+    return body.removePrefix("[Voice note]").trim()
+}
+private fun isAttachment(body: String): Boolean {
+    return body.startsWith("[Attachment]")
+}
+private fun attachmentUri(body: String): String {
+    return body.removePrefix("[Attachment]").trim()
+}
+private fun isImageAttachment(body: String): Boolean {
+    val uri = attachmentUri(body).lowercase()
+
+    return uri.endsWith(".jpg") ||
+            uri.endsWith(".jpeg") ||
+            uri.endsWith(".png") ||
+            uri.endsWith(".webp") ||
+            uri.contains("image")
+}

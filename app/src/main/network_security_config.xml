@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">softworks-us.org</domain>
+        <domain includeSubdomains="true">www.softworks-us.org</domain>
+
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/sectigo_ca" />
+        </trust-anchors>
+    </domain-config>
+
+</network-security-config>
