@@ -172,6 +172,33 @@ class SipFirebaseMessagingService : FirebaseMessagingService() {
         }
     }
 
+    @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
+    private fun handleMeetingPush(message: RemoteMessage) {
+
+        val title =
+            message.data["title"] ?: "SIPCore Meeting"
+
+        val body =
+            message.data["body"] ?: "Meeting invitation"
+
+        val meetingId =
+            message.data["meetingId"] ?: ""
+
+        val companyId =
+            message.data["companyId"] ?: ""
+
+        val conferenceNumber =
+            message.data["conferenceNumber"] ?: ""
+
+        NotificationHelper.showMeeting(
+            context = this,
+            title = title,
+            body = body,
+            meetingId = meetingId,
+            companyId = companyId,
+            conferenceNumber = conferenceNumber
+        )
+    }
     @RequiresApi(Build.VERSION_CODES.O)
     private suspend fun syncConversationFromMiddleware(
         myExtension: String,

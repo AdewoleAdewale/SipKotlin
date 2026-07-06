@@ -77,6 +77,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VideoCall
 
 
 private fun formatDuration(seconds: Int): String {
@@ -254,6 +255,21 @@ fun SIPCoreApp(
     emailAiMeetingTime: String,
     onAnalyzeEmailThread: () -> Unit,
     onCreateTasksFromAiActions: (List<String>) -> Unit,
+    meetings: List<SipCoreMeetingDto>,
+    selectedMeeting: SipCoreMeetingDto?,
+    meetingLiveText: String,
+    onOpenMeetingCreate: () -> Unit,
+    onBackToMeetingHome: () -> Unit,
+    onRefreshMeetings: () -> Unit,
+    onCreateMeeting: (String, String, List<String>, Boolean, Boolean) -> Unit,
+    onOpenMeeting: (SipCoreMeetingDto) -> Unit,
+    onJoinMeeting: (String) -> Unit,
+    onStartMeeting: () -> Unit,
+    onEndMeeting: () -> Unit,
+    onLockMeeting: () -> Unit,
+    onUnlockMeeting: () -> Unit,
+    onRefreshMeetingLive: () -> Unit,
+    onOpenMeetings: () -> Unit,
 ) {
     if (state.currentScreen == Screen.Login) {
 
@@ -269,6 +285,7 @@ fun SIPCoreApp(
             state = state,
             onOpenHome = onOpenHome,
             onOpenWorkDesk = onOpenWorkDesk,
+            onOpenMeetings = onOpenMeetings,
             onOpenEmail = onOpenEmail,
             onOpenProfile = onOpenProfile,
             onOpenSettings = onOpenSettings,
@@ -667,6 +684,42 @@ fun SIPCoreApp(
                     )
                 }
 
+                Screen.MeetingHome -> {
+                    MeetingHomeView(
+                        meetings = meetings,
+                        onCreateMeeting = onOpenMeetingCreate,
+                        onOpenMeeting = onOpenMeeting,
+                        onJoinMeeting = onJoinMeeting,
+                        onRefresh = onRefreshMeetings
+                    )
+                }
+
+                Screen.MeetingCreate -> {
+                    MeetingCreateView(
+                        contacts = contacts,
+                        currentExtension = state.extension,
+                        onBack = onBackToMeetingHome,
+                        onCreate = onCreateMeeting
+                    )
+                }
+
+                Screen.MeetingDetail -> {
+                    MeetingDetailView(
+                        meeting = selectedMeeting,
+                        meetingId = state.selectedMeetingId,
+                        conferenceNumber = state.selectedMeetingConferenceNumber,
+                        currentExtension = state.extension,
+                        onBack = onBackToMeetingHome,
+                        onJoin = onJoinMeeting,
+                        onStart = onStartMeeting,
+                        onEnd = onEndMeeting,
+                        onLock = onLockMeeting,
+                        onUnlock = onUnlockMeeting,
+                        onRefreshLive = onRefreshMeetingLive,
+                        liveMembersText = meetingLiveText
+                    )
+                }
+
                 Screen.Login -> Unit
             }
         }
@@ -678,6 +731,7 @@ fun SIPCoreDrawer(
     state: SipUiState,
     onOpenHome: () -> Unit,
     onOpenWorkDesk: () -> Unit,
+    onOpenMeetings: () -> Unit,
     onOpenEmail: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -852,6 +906,20 @@ fun SIPCoreDrawer(
                     onClick = {
                         closeThen {
                             onOpenEmail()
+                        }
+                    }
+                )
+
+                NavigationDrawerItem(
+                    label = { Text("Meetings") },
+                    icon = { Icon(Icons.Default.VideoCall, null) },
+                    selected =
+                        state.currentScreen == Screen.MeetingHome ||
+                                state.currentScreen == Screen.MeetingCreate ||
+                                state.currentScreen == Screen.MeetingDetail,
+                    onClick = {
+                        closeThen {
+                            onOpenMeetings()
                         }
                     }
                 )

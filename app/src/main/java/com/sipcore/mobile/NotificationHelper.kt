@@ -270,6 +270,63 @@ object NotificationHelper {
     }
 
     @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
+    fun showMeeting(
+        context: Context,
+        title: String,
+        body: String,
+        meetingId: String,
+        companyId: String,
+        conferenceNumber: String
+    ) {
+        val notificationId =
+            if (meetingId.isNotBlank())
+                "meeting-$meetingId".hashCode()
+            else
+                System.currentTimeMillis().toInt()
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags =
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+
+            putExtra("fromPush", true)
+            putExtra("openMeeting", true)
+            putExtra("meetingId", meetingId)
+            putExtra("companyId", companyId)
+            putExtra("conferenceNumber", conferenceNumber)
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification =
+            NotificationCompat.Builder(context, "messages")
+                .setSmallIcon(android.R.drawable.sym_call_outgoing)
+                .setContentTitle(title.ifBlank { "SIPCore Meeting" })
+                .setContentText(body.ifBlank { "Meeting invitation" })
+                .setStyle(
+                    NotificationCompat.BigTextStyle()
+                        .bigText(body.ifBlank { "Meeting invitation" })
+                )
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setOnlyAlertOnce(true)
+                .setGroup("sipcore_meetings")
+                .build()
+
+        NotificationManagerCompat
+            .from(context)
+            .notify(notificationId, notification)
+    }
+
+    @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
     fun showWorkDeskTask(
         context: Context,
         title: String,

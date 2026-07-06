@@ -27,7 +27,10 @@ data class SipUiState(
     val companyName: String = "",
     val displayName: String = "",
     val isWorkDeskCreator: Boolean = false,
-    val prefilledChatText: String = ""
+    val prefilledChatText: String = "",
+    val selectedMeetingId: String = "",
+    val selectedMeetingTitle: String = "",
+    val selectedMeetingConferenceNumber: String = ""
 )
 
 enum class Screen {
@@ -60,6 +63,10 @@ enum class Screen {
 
     EmailThread,
     EmailSearch,
-    EmailAttachmentPreview
+    EmailAttachmentPreview,
+
+    MeetingHome,
+    MeetingCreate,
+    MeetingDetail
 
 }

@@ -382,11 +382,94 @@ interface SipCoreApiService {
     suspend fun analyzeEmailThread(
         @Body request: EmailAiAnalyzeRequest
     ): EmailAiAnalyzeResponse
+
+    //Mettings Endpoint
+
+    @POST("api/companies/{companyId}/meetings/create")
+    suspend fun createMeeting(
+        @Path("companyId") companyId: Int,
+        @Body request: CreateMeetingRequest
+    ): CreateMeetingResponse
+
+    @GET("api/companies/{companyId}/meetings")
+    suspend fun getMeetings(
+        @Path("companyId") companyId: Int,
+        @Query("extension") extension: String
+    ): MeetingListResponse
+
+    @GET("api/companies/{companyId}/meetings/{meetingId}")
+    suspend fun getMeeting(
+        @Path("companyId") companyId: Int,
+        @Path("meetingId") meetingId: String,
+        @Query("extension") extension: String
+    ): MeetingSingleResponse
+
+    @POST("api/companies/{companyId}/meetings/{meetingId}/start")
+    suspend fun startMeeting(
+        @Path("companyId") companyId: Int,
+        @Path("meetingId") meetingId: String,
+        @Body request: MeetingActionRequest
+    ): MeetingControlResponse
+
+    @POST("api/companies/{companyId}/meetings/{meetingId}/end")
+    suspend fun endMeeting(
+        @Path("companyId") companyId: Int,
+        @Path("meetingId") meetingId: String,
+        @Body request: MeetingActionRequest
+    ): MeetingControlResponse
+
+    @POST("api/companies/{companyId}/meetings/{meetingId}/lock")
+    suspend fun lockMeeting(
+        @Path("companyId") companyId: Int,
+        @Path("meetingId") meetingId: String,
+        @Body request: MeetingActionRequest
+    ): MeetingControlResponse
+
+    @POST("api/companies/{companyId}/meetings/{meetingId}/unlock")
+    suspend fun unlockMeeting(
+        @Path("companyId") companyId: Int,
+        @Path("meetingId") meetingId: String,
+        @Body request: MeetingActionRequest
+    ): MeetingControlResponse
+
+    @GET("api/companies/{companyId}/meetings/{meetingId}/live")
+    suspend fun getLiveMeetingMembers(
+        @Path("companyId") companyId: Int,
+        @Path("meetingId") meetingId: String,
+        @Query("extension") extension: String
+    ): MeetingLiveResponse
+
+    @POST("api/companies/{companyId}/meetings/{meetingId}/mute")
+    suspend fun muteMeetingMember(
+        @Path("companyId") companyId: Int,
+        @Path("meetingId") meetingId: String,
+        @Body request: MeetingMemberActionRequest
+    ): SimpleSuccessResponse
+
+    @POST("api/companies/{companyId}/meetings/{meetingId}/unmute")
+    suspend fun unmuteMeetingMember(
+        @Path("companyId") companyId: Int,
+        @Path("meetingId") meetingId: String,
+        @Body request: MeetingMemberActionRequest
+    ): SimpleSuccessResponse
+
+    @POST("api/companies/{companyId}/meetings/{meetingId}/kick")
+    suspend fun kickMeetingMember(
+        @Path("companyId") companyId: Int,
+        @Path("meetingId") meetingId: String,
+        @Body request: MeetingMemberActionRequest
+    ): SimpleSuccessResponse
 }
 
 data class ApiSuccessResponse(
     val success: Boolean = false
 )
+
+data class SimpleSuccessResponse(
+    val success: Boolean = false,
+    val message: String? = null
+)
+
 data class UpdateWorkTaskRequest(
     val actorExtension: String,
     val title: String,
@@ -629,4 +712,89 @@ data class WorkTaskCreatorDto(
     val isActive: Boolean = false,
     val addedByExtension: String = "",
     val createdAt: String = ""
+)
+
+
+data class CreateMeetingRequest(
+    val title: String,
+    val description: String = "",
+    val createdByExtension: String,
+    val participantExtensions: List<String> = emptyList(),
+    val startDateTime: String? = null,
+    val endDateTime: String? = null,
+    val isInstant: Boolean = true,
+    val isRecorded: Boolean = false,
+    val autoDeleteAfterEnd: Boolean = true,
+    val maxMembers: Int = 0
+)
+
+data class MeetingActionRequest(
+    val actorExtension: String
+)
+
+data class MeetingMemberActionRequest(
+    val actorExtension: String,
+    val memberId: String
+)
+
+data class SipCoreMeetingDto(
+    val meetingId: String = "",
+    val companyId: Int = 0,
+    val companyName: String = "",
+    val title: String = "",
+    val description: String = "",
+    val conferenceNumber: String = "",
+    val moderatorPin: String = "",
+    val participantPin: String = "",
+    val createdByExtension: String = "",
+    val status: String = "",
+    val isInstant: Boolean = true,
+    val isLocked: Boolean = false,
+    val isRecorded: Boolean = false,
+    val startDateTime: String? = null,
+    val endDateTime: String? = null,
+    val createdAt: String = ""
+)
+
+data class CreateMeetingResponse(
+    val success: Boolean = false,
+    val meetingId: String = "",
+    val title: String = "",
+    val conferenceNumber: String = "",
+    val moderatorPin: String = "",
+    val participantPin: String = "",
+    val status: String = "",
+    val isInstant: Boolean = true,
+    val isRecorded: Boolean = false,
+    val startDateTime: String? = null,
+    val endDateTime: String? = null,
+    val joinInstruction: String = "",
+    val message: String? = null
+)
+
+data class MeetingListResponse(
+    val success: Boolean = false,
+    val meetings: List<SipCoreMeetingDto> = emptyList(),
+    val message: String? = null
+)
+
+data class MeetingSingleResponse(
+    val success: Boolean = false,
+    val meeting: SipCoreMeetingDto? = null,
+    val message: String? = null
+)
+
+data class MeetingControlResponse(
+    val success: Boolean = false,
+    val meeting: SipCoreMeetingDto? = null,
+    val message: String? = null
+)
+
+data class MeetingLiveResponse(
+    val success: Boolean = false,
+    val meetingId: String = "",
+    val title: String = "",
+    val conferenceNumber: String = "",
+    val live: String = "",
+    val message: String? = null
 )

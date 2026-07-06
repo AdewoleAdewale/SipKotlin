@@ -95,6 +95,12 @@ class MainActivity : ComponentActivity(), SipEvents {
 
     private var groups by mutableStateOf<List<GroupUi>>(emptyList())
 
+    private var meetings by mutableStateOf<List<SipCoreMeetingDto>>(emptyList())
+    private var selectedMeeting by mutableStateOf<SipCoreMeetingDto?>(null)
+    private var meetingLiveText by mutableStateOf("")
+    private var meetingsLoading by mutableStateOf(false)
+    private var meetingsError by mutableStateOf("")
+
     private var mailMessages by mutableStateOf<List<MailMessageDto>>(emptyList())
     private var mailLoading by mutableStateOf(false)
     private var mailError by mutableStateOf("")
@@ -619,6 +625,167 @@ class MainActivity : ComponentActivity(), SipEvents {
         }
     }
 
+    private fun loadMeetings() {
+        lifecycleScope.launch {
+            meetingsLoading = true
+            meetingsError = ""
+
+            try {
+                val result = ApiClient.api.getMeetings(
+                    companyId = uiState.companyId,
+                    extension = uiState.extension
+                )
+
+                meetings = result.meetings
+
+            } catch (ex: Exception) {
+                ex.printStackTrace()
+                meetingsError = ex.message ?: "Failed to load meetings"
+            } finally {
+                meetingsLoading = false
+            }
+        }
+    }
+
+    private fun createMeeting(
+        title: String,
+        description: String,
+        participants: List<String>,
+        isInstant: Boolean,
+        isRecorded: Boolean
+    ) {
+        lifecycleScope.launch {
+            meetingsLoading = true
+            meetingsError = ""
+
+            try {
+                val result = ApiClient.api.createMeeting(
+                    companyId = uiState.companyId,
+                    request = CreateMeetingRequest(
+                        title = title,
+                        description = description,
+                        createdByExtension = uiState.extension,
+                        participantExtensions = participants,
+                        isInstant = isInstant,
+                        isRecorded = isRecorded
+                    )
+                )
+
+                uiState = uiState.copy(
+                    selectedMeetingId = result.meetingId,
+                    selectedMeetingTitle = result.title,
+                    selectedMeetingConferenceNumber = result.conferenceNumber,
+                    currentScreen = Screen.MeetingDetail,
+                    status = "Meeting created"
+                )
+
+                loadMeetings()
+
+            } catch (ex: Exception) {
+                ex.printStackTrace()
+                meetingsError = ex.message ?: "Failed to create meeting"
+            } finally {
+                meetingsLoading = false
+            }
+        }
+    }
+
+    private fun openMeeting(meeting: SipCoreMeetingDto) {
+        selectedMeeting = meeting
+
+        uiState = uiState.copy(
+            selectedMeetingId = meeting.meetingId,
+            selectedMeetingTitle = meeting.title,
+            selectedMeetingConferenceNumber = meeting.conferenceNumber,
+            currentScreen = Screen.MeetingDetail,
+            status = "Meeting opened"
+        )
+    }
+
+    private fun joinMeeting(conferenceNumber: String) {
+        val number = conferenceNumber.trim()
+
+        if (number.isBlank()) {
+            uiState = uiState.copy(status = "Conference number is empty")
+            return
+        }
+
+        sipManager.makeCall(number)
+
+        uiState = uiState.copy(
+            currentScreen = Screen.ActiveCall,
+            status = "Joining meeting $number"
+        )
+    }
+
+    private fun refreshMeetingLive() {
+        lifecycleScope.launch {
+            try {
+                val result = ApiClient.api.getLiveMeetingMembers(
+                    companyId = uiState.companyId,
+                    meetingId = uiState.selectedMeetingId,
+                    extension = uiState.extension
+                )
+
+                meetingLiveText = result.live
+
+            } catch (ex: Exception) {
+                ex.printStackTrace()
+                meetingLiveText = "Unable to load live members"
+            }
+        }
+    }
+
+    private fun startMeeting() {
+        lifecycleScope.launch {
+            val result = ApiClient.api.startMeeting(
+                companyId = uiState.companyId,
+                meetingId = uiState.selectedMeetingId,
+                request = MeetingActionRequest(uiState.extension)
+            )
+
+            selectedMeeting = result.meeting
+            loadMeetings()
+        }
+    }
+
+    private fun endMeeting() {
+        lifecycleScope.launch {
+            val result = ApiClient.api.endMeeting(
+                companyId = uiState.companyId,
+                meetingId = uiState.selectedMeetingId,
+                request = MeetingActionRequest(uiState.extension)
+            )
+
+            selectedMeeting = result.meeting
+            loadMeetings()
+        }
+    }
+
+    private fun lockMeeting() {
+        lifecycleScope.launch {
+            val result = ApiClient.api.lockMeeting(
+                companyId = uiState.companyId,
+                meetingId = uiState.selectedMeetingId,
+                request = MeetingActionRequest(uiState.extension)
+            )
+
+            selectedMeeting = result.meeting
+        }
+    }
+
+    private fun unlockMeeting() {
+        lifecycleScope.launch {
+            val result = ApiClient.api.unlockMeeting(
+                companyId = uiState.companyId,
+                meetingId = uiState.selectedMeetingId,
+                request = MeetingActionRequest(uiState.extension)
+            )
+
+            selectedMeeting = result.meeting
+        }
+    }
+
     private fun stopPresenceHeartbeat() {
         presenceHeartbeatJob?.cancel()
         presenceHeartbeatJob = null
@@ -654,6 +821,7 @@ class MainActivity : ComponentActivity(), SipEvents {
             }
         }
     }
+
     private fun uploadWorkDeskAttachment(
         task: WorkTaskDto,
         uriString: String
@@ -2531,6 +2699,71 @@ class MainActivity : ComponentActivity(), SipEvents {
                         }
                     },
 
+                    onOpenMeetings = {
+                        uiState = uiState.copy(
+                            currentScreen = Screen.MeetingHome
+                        )
+                        loadMeetings()
+                    },
+
+                    meetings = meetings,
+                    selectedMeeting = selectedMeeting,
+                    meetingLiveText = meetingLiveText,
+
+                    onOpenMeetingCreate = {
+                        uiState = uiState.copy(
+                            currentScreen = Screen.MeetingCreate
+                        )
+                    },
+
+                    onBackToMeetingHome = {
+                        uiState = uiState.copy(
+                            currentScreen = Screen.MeetingHome
+                        )
+                    },
+
+                    onRefreshMeetings = {
+                        loadMeetings()
+                    },
+
+                    onCreateMeeting = { title, description, participants, isInstant, isRecorded ->
+                        createMeeting(
+                            title = title,
+                            description = description,
+                            participants = participants,
+                            isInstant = isInstant,
+                            isRecorded = isRecorded
+                        )
+                    },
+
+                    onOpenMeeting = { meeting ->
+                        openMeeting(meeting)
+                    },
+
+                    onJoinMeeting = { number ->
+                        joinMeeting(number)
+                    },
+
+                    onStartMeeting = {
+                        startMeeting()
+                    },
+
+                    onEndMeeting = {
+                        endMeeting()
+                    },
+
+                    onLockMeeting = {
+                        lockMeeting()
+                    },
+
+                    onUnlockMeeting = {
+                        unlockMeeting()
+                    },
+
+                    onRefreshMeetingLive = {
+                        refreshMeetingLive()
+                    },
+
                     selectedMailThreadId = selectedMailThreadId,
                     mailThreadMessages = mailThreadMessages,
                     onOpenMailThread = { threadId ->
@@ -3760,6 +3993,35 @@ class MainActivity : ComponentActivity(), SipEvents {
             )
     }
 
+    private fun openMeetingFromNotification(
+        meetingId: String,
+        notificationCompanyId: String,
+        conferenceNumber: String
+    ) {
+        val cleanMeetingId = meetingId.trim()
+
+        if (cleanMeetingId.isBlank()) return
+
+        lifecycleScope.launch {
+            val effectiveCompanyId =
+                if (uiState.companyId > 0) {
+                    uiState.companyId
+                } else {
+                    notificationCompanyId.toIntOrNull() ?: 0
+                }
+
+            uiState = uiState.copy(
+                selectedMeetingId = cleanMeetingId,
+                selectedMeetingConferenceNumber = conferenceNumber.trim(),
+                currentScreen = Screen.MeetingDetail,
+                status =
+                    if (effectiveCompanyId > 0)
+                        "Opened meeting"
+                    else
+                        "Opening meeting after login..."
+            )
+        }
+    }
     private fun logout() {
         stopPresenceRefresh()
         lifecycleScope.launch {
@@ -3852,6 +4114,46 @@ class MainActivity : ComponentActivity(), SipEvents {
             return
         }
 
+        // -------------------------------------------------------
+        // OPEN MEETING FROM PUSH
+        // -------------------------------------------------------
+        val openMeeting =
+            intent.getBooleanExtra("openMeeting", false)
+
+        val meetingId =
+            intent.getStringExtra("meetingId")
+                ?.trim()
+                .orEmpty()
+
+        val meetingCompanyId =
+            intent.getStringExtra("companyId")
+                ?.trim()
+                .orEmpty()
+
+        val conferenceNumber =
+            intent.getStringExtra("conferenceNumber")
+                ?.trim()
+                .orEmpty()
+
+        if (openMeeting && meetingId.isNotBlank()) {
+            openMeetingFromNotification(
+                meetingId = meetingId,
+                notificationCompanyId = meetingCompanyId,
+                conferenceNumber = conferenceNumber
+            )
+
+            intent.removeExtra("fromPush")
+            intent.removeExtra("openMeeting")
+            intent.removeExtra("meetingId")
+            intent.removeExtra("companyId")
+            intent.removeExtra("conferenceNumber")
+
+            return
+        }
+
+        // -------------------------------------------------------
+        // OPEN WORKDESK TASK FROM PUSH
+        // -------------------------------------------------------
         val openWorkDeskTask =
             intent.getBooleanExtra("openWorkDeskTask", false)
 
@@ -3879,6 +4181,9 @@ class MainActivity : ComponentActivity(), SipEvents {
             return
         }
 
+        // -------------------------------------------------------
+        // OPEN CHAT FROM PUSH
+        // -------------------------------------------------------
         val openChat =
             intent.getBooleanExtra("openChat", false)
 
