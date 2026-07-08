@@ -17,7 +17,7 @@ android {
         applicationId = "com.sipcore.mobile"
         minSdk = 24
         targetSdk = 36
-        versionCode = 46
+        versionCode = 47
         versionName = "2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

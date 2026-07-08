@@ -118,8 +118,34 @@ fun WorkDeskTaskDiscussionView(
 
     val parentComments = comments
 
-    val itemCount =
-        parentComments.size + if (attachments.isNotEmpty()) 1 else 0
+    val discussionItems =
+        remember(parentComments, attachments) {
+            val commentItems =
+                parentComments.mapIndexed { index, comment ->
+                    WorkDeskDiscussionTimelineItem.CommentItem(
+                        comment = comment,
+                        sortValue = workDeskDiscussionSortValue(
+                            value = comment.createdAt.orEmpty(),
+                            fallbackIndex = index
+                        )
+                    )
+                }
+
+            val attachmentItems =
+                attachments.mapIndexed { index, attachment ->
+                    WorkDeskDiscussionTimelineItem.AttachmentItem(
+                        attachment = attachment,
+                        sortValue = workDeskDiscussionSortValue(
+                            value = attachment.uploadedAt.orEmpty(),
+                            fallbackIndex = parentComments.size + index
+                        )
+                    )
+                }
+
+            (commentItems + attachmentItems).sortedBy { it.sortValue }
+        }
+
+    val itemCount = discussionItems.size
 
     var initialLoad by remember(task.taskId) { mutableStateOf(true) }
 
@@ -273,32 +299,35 @@ fun WorkDeskTaskDiscussionView(
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (attachments.isNotEmpty()) {
-                            item(key = "shared_documents") {
-                                WorkDeskDiscussionAttachmentsSection(
-                                    attachments = attachments,
-                                    contacts = contacts,
-                                    onOpenAttachment = onOpenAttachment
-                                )
-                            }
-                        }
-
                         items(
-                            items = parentComments,
-                            key = { it.commentId }
-                        ) { comment ->
-                            WorkDeskCommentThread(
-                                comment = comment,
-                                replies = comment.replies,
-                                contacts = contacts,
-                                extensionNumber = extensionNumber,
-                                onOpenUrl = { openDiscussionUrl(it) },
-                                onLongPressComment = { selected, canReply ->
-                                    selectedComment = selected
-                                    selectedCommentCanReply = canReply
-                                    showCommentMenu = true
+                            items = discussionItems,
+                            key = { item -> item.key }
+                        ) { item ->
+                            when (item) {
+                                is WorkDeskDiscussionTimelineItem.CommentItem -> {
+                                    WorkDeskCommentThread(
+                                        comment = item.comment,
+                                        replies = item.comment.replies,
+                                        contacts = contacts,
+                                        extensionNumber = extensionNumber,
+                                        onOpenUrl = { openDiscussionUrl(it) },
+                                        onLongPressComment = { selected, canReply ->
+                                            selectedComment = selected
+                                            selectedCommentCanReply = canReply
+                                            showCommentMenu = true
+                                        }
+                                    )
                                 }
-                            )
+
+                                is WorkDeskDiscussionTimelineItem.AttachmentItem -> {
+                                    WorkDeskAttachmentReferenceMessage(
+                                        attachment = item.attachment,
+                                        contacts = contacts,
+                                        extensionNumber = extensionNumber,
+                                        onOpenAttachment = onOpenAttachment
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -409,21 +438,6 @@ fun WorkDeskTaskDiscussionView(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.End
             ) {
-                SmallFloatingActionButton(
-                    onClick = {
-                        scope.launch {
-                            listState.animateScrollToItem(0)
-                        }
-                    },
-                    containerColor = Color.White.copy(alpha = 0.14f),
-                    contentColor = Color.White
-                ) {
-                    Icon(
-                        Icons.Default.AttachFile,
-                        contentDescription = "Go to shared documents"
-                    )
-                }
-
                 SmallFloatingActionButton(
                     onClick = {
                         scope.launch {
@@ -615,6 +629,145 @@ private fun WorkDeskAttachmentRow(
                 color = SIPCoreColors.Primary,
                 style = MaterialTheme.typography.labelSmall
             )
+        }
+    }
+}
+
+@Composable
+private fun WorkDeskAttachmentReferenceMessage(
+    attachment: WorkTaskAttachmentDto,
+    contacts: List<ContactUi>,
+    extensionNumber: String,
+    onOpenAttachment: (String) -> Unit
+) {
+    val uploaderExtension =
+        attachment.uploadedByExtension.ifBlank { extensionNumber.ifBlank { "Unknown" } }
+
+    val isMine =
+        uploaderExtension.trim()
+            .equals(extensionNumber.trim(), ignoreCase = true)
+
+    val uploaderCompanyLine =
+        workDeskDiscussionCompanyLine(
+            uploaderExtension,
+            contacts
+        )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
+    ) {
+        Card(
+            modifier = Modifier.widthIn(max = 320.dp),
+            shape = RoundedCornerShape(
+                topStart = 18.dp,
+                topEnd = 18.dp,
+                bottomStart = if (isMine) 18.dp else 4.dp,
+                bottomEnd = if (isMine) 4.dp else 18.dp
+            ),
+            colors = CardDefaults.cardColors(
+                containerColor =
+                    if (isMine)
+                        SIPCoreColors.Primary
+                    else
+                        Color.White.copy(alpha = 0.10f)
+            )
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(
+                                if (isMine)
+                                    Color.White.copy(alpha = 0.16f)
+                                else
+                                    SIPCoreColors.Primary.copy(alpha = 0.16f)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Description,
+                            contentDescription = null,
+                            tint = if (isMine) Color.White else SIPCoreColors.Primary
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Document shared",
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+
+                        Text(
+                            text = attachment.fileName.ifBlank { "Attachment" },
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "Shared by ${
+                        workDeskDiscussionDisplayName(
+                            uploaderExtension,
+                            contacts
+                        )
+                    }",
+                    color = Color.White.copy(alpha = 0.58f),
+                    style = MaterialTheme.typography.labelSmall
+                )
+
+                if (uploaderCompanyLine.isNotBlank()) {
+                    Text(
+                        text = uploaderCompanyLine,
+                        color = Color.White.copy(alpha = 0.44f),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (attachment.uploadedAt.orEmpty().isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = attachment.uploadedAt.orEmpty(),
+                        color = Color.White.copy(alpha = 0.55f),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+
+                if (attachment.fileUrl.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    TextButton(
+                        onClick = {
+                            onOpenAttachment(attachment.fileUrl)
+                        },
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = if (isMine) Color.White else SIPCoreColors.Primary
+                        )
+                    ) {
+                        Icon(
+                            Icons.Default.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Open document")
+                    }
+                }
+            }
         }
     }
 }
@@ -1141,6 +1294,40 @@ private fun WorkDeskMentionPicker(
                 }
             }
         }
+    }
+}
+
+private sealed class WorkDeskDiscussionTimelineItem(
+    open val sortValue: String,
+    open val key: String
+) {
+    data class CommentItem(
+        val comment: WorkTaskCommentDto,
+        override val sortValue: String
+    ) : WorkDeskDiscussionTimelineItem(
+        sortValue = sortValue,
+        key = "comment_${comment.commentId}"
+    )
+
+    data class AttachmentItem(
+        val attachment: WorkTaskAttachmentDto,
+        override val sortValue: String
+    ) : WorkDeskDiscussionTimelineItem(
+        sortValue = sortValue,
+        key = "attachment_${attachment.fileUrl.ifBlank { attachment.fileName }}_$sortValue"
+    )
+}
+
+private fun workDeskDiscussionSortValue(
+    value: String,
+    fallbackIndex: Int
+): String {
+    val cleanValue = value.trim()
+
+    return if (cleanValue.isNotBlank()) {
+        cleanValue
+    } else {
+        "9999-12-31T23:59:59.${fallbackIndex.toString().padStart(6, '0')}"
     }
 }
 
