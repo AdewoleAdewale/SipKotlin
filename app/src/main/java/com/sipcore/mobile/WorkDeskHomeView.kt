@@ -159,16 +159,7 @@ fun WorkDeskHomeView(
 
                 val onlineContacts =
                     contacts.count {
-                        it.canViewPresence &&
-                                (
-                                        it.status.equals("Online", true) ||
-                                                it.status.equals("Available", true) ||
-                                                it.status.equals("Registered", true) ||
-                                                it.status.equals("Active", true) ||
-                                                it.status.equals("Reachable", true) ||
-                                                it.status.equals("Ready", true) ||
-                                                it.status.equals("Connected", true)
-                                        )
+                        it.canViewPresence && it.isOnline
                     }
 
                 val recentActivities =
@@ -425,7 +416,11 @@ fun WorkDeskHomeView(
 
         WorkDeskScreen.Team -> {
             WorkDeskTeamView(
-                contacts = contacts.filter { it.canUseWorkDesk },
+                contacts = contacts.filter {
+                    it.canUseWorkDesk &&
+                            it.canViewPresence &&
+                            it.isOnline
+                },
                 onBack = {
                     workDeskScreen = WorkDeskScreen.Dashboard
                 },
@@ -1034,15 +1029,7 @@ private fun WorkDeskTeamMemberRow(
 ) {
     val isOnline =
         contact.canViewPresence &&
-                (
-                        contact.status.equals("Online", true) ||
-                                contact.status.equals("Available", true) ||
-                                contact.status.equals("Registered", true) ||
-                                contact.status.equals("Active", true) ||
-                                contact.status.equals("Reachable", true) ||
-                                contact.status.equals("Ready", true) ||
-                                contact.status.equals("Connected", true)
-                        )
+                contact.isOnline
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1105,10 +1092,10 @@ private fun WorkDeskTeamMemberRow(
 
                 Text(
                     text =
-                        if (contact.canViewPresence) {
-                            contact.status.ifBlank { "Offline" }
-                        } else {
-                            "Presence hidden"
+                        when {
+                            !contact.canViewPresence -> "Presence hidden"
+                            contact.isOnline -> "Online"
+                            else -> "Offline"
                         },
                     color =
                         if (isOnline) {

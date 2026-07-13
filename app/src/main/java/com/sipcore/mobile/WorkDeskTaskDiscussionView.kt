@@ -37,6 +37,9 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.text.ClickableText
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 @Composable
 fun WorkDeskTaskDiscussionView(
@@ -62,6 +65,8 @@ fun WorkDeskTaskDiscussionView(
     var selectedComment by remember { mutableStateOf<WorkTaskCommentDto?>(null) }
     var selectedCommentCanReply by remember { mutableStateOf(false) }
     var showCommentMenu by remember { mutableStateOf(false) }
+    var selectedAttachment by remember { mutableStateOf<WorkTaskAttachmentDto?>(null) }
+    var showAttachmentMenu by remember { mutableStateOf(false) }
 
     val appContext = LocalContext.current
 
@@ -86,6 +91,25 @@ fun WorkDeskTaskDiscussionView(
         appContext.startActivity(
             Intent.createChooser(shareIntent, "Share discussion item")
         )
+    }
+
+    fun attachmentShareText(attachment: WorkTaskAttachmentDto): String {
+        val name = attachment.fileName.ifBlank { "Attachment" }
+        val url = attachment.fileUrl.trim()
+        val uploadedBy = attachment.uploadedByExtension.ifBlank { extensionNumber }
+        val sharedBy = workDeskDiscussionDisplayName(uploadedBy, contacts)
+
+        return buildString {
+            append("Document shared: ")
+            append(name)
+            append("\nShared by: ")
+            append(sharedBy)
+
+            if (url.isNotBlank()) {
+                append("\nOpen: ")
+                append(url)
+            }
+        }
     }
 
     fun openDiscussionUrl(url: String) {
@@ -124,10 +148,10 @@ fun WorkDeskTaskDiscussionView(
                 parentComments.mapIndexed { index, comment ->
                     WorkDeskDiscussionTimelineItem.CommentItem(
                         comment = comment,
-                        sortValue = workDeskDiscussionSortValue(
-                            value = comment.createdAt.orEmpty(),
-                            fallbackIndex = index
-                        )
+                        sortMillis = workDeskDiscussionSortMillis(
+                            value = comment.createdAt.orEmpty()
+                        ),
+                        fallbackIndex = index * 2
                     )
                 }
 
@@ -135,14 +159,29 @@ fun WorkDeskTaskDiscussionView(
                 attachments.mapIndexed { index, attachment ->
                     WorkDeskDiscussionTimelineItem.AttachmentItem(
                         attachment = attachment,
-                        sortValue = workDeskDiscussionSortValue(
-                            value = attachment.uploadedAt.orEmpty(),
-                            fallbackIndex = parentComments.size + index
-                        )
+                        sortMillis = workDeskDiscussionSortMillis(
+                            value = attachment.uploadedAt.orEmpty()
+                        ),
+                        fallbackIndex = (index * 2) + 1
                     )
                 }
 
-            (commentItems + attachmentItems).sortedBy { it.sortValue }
+            (commentItems + attachmentItems)
+                .sortedWith { first, second ->
+                    when {
+                        first.sortMillis != null && second.sortMillis != null -> {
+                            val timeCompare = first.sortMillis!!.compareTo(second.sortMillis!!)
+
+                            if (timeCompare != 0) {
+                                timeCompare
+                            } else {
+                                first.fallbackIndex.compareTo(second.fallbackIndex)
+                            }
+                        }
+
+                        else -> first.fallbackIndex.compareTo(second.fallbackIndex)
+                    }
+                }
         }
 
     val itemCount = discussionItems.size
@@ -324,7 +363,11 @@ fun WorkDeskTaskDiscussionView(
                                         attachment = item.attachment,
                                         contacts = contacts,
                                         extensionNumber = extensionNumber,
-                                        onOpenAttachment = onOpenAttachment
+                                        onOpenAttachment = onOpenAttachment,
+                                        onLongPress = {
+                                            selectedAttachment = item.attachment
+                                            showAttachmentMenu = true
+                                        }
                                     )
                                 }
                             }
@@ -422,6 +465,33 @@ fun WorkDeskTaskDiscussionView(
                 },
                 onDismiss = {
                     showCommentMenu = false
+                }
+            )
+        }
+
+
+        if (showAttachmentMenu && selectedAttachment != null) {
+            WorkDeskDiscussionAttachmentOptionsDialog(
+                attachment = selectedAttachment!!,
+                onOpen = {
+                    val url = selectedAttachment!!.fileUrl.trim()
+
+                    if (url.isNotBlank()) {
+                        onOpenAttachment(url)
+                    }
+
+                    showAttachmentMenu = false
+                },
+                onCopy = {
+                    copyDiscussionText(attachmentShareText(selectedAttachment!!))
+                    showAttachmentMenu = false
+                },
+                onShare = {
+                    shareDiscussionText(attachmentShareText(selectedAttachment!!))
+                    showAttachmentMenu = false
+                },
+                onDismiss = {
+                    showAttachmentMenu = false
                 }
             )
         }
@@ -633,12 +703,14 @@ private fun WorkDeskAttachmentRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WorkDeskAttachmentReferenceMessage(
     attachment: WorkTaskAttachmentDto,
     contacts: List<ContactUi>,
     extensionNumber: String,
-    onOpenAttachment: (String) -> Unit
+    onOpenAttachment: (String) -> Unit,
+    onLongPress: () -> Unit
 ) {
     val uploaderExtension =
         attachment.uploadedByExtension.ifBlank { extensionNumber.ifBlank { "Unknown" } }
@@ -658,7 +730,16 @@ private fun WorkDeskAttachmentReferenceMessage(
         horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
     ) {
         Card(
-            modifier = Modifier.widthIn(max = 320.dp),
+            modifier = Modifier
+                .widthIn(max = 320.dp)
+                .combinedClickable(
+                    onClick = {
+                        if (attachment.fileUrl.isNotBlank()) {
+                            onOpenAttachment(attachment.fileUrl)
+                        }
+                    },
+                    onLongClick = onLongPress
+                ),
             shape = RoundedCornerShape(
                 topStart = 18.dp,
                 topEnd = 18.dp,
@@ -999,6 +1080,51 @@ private fun WorkDeskDiscussionCommentOptionsDialog(
 }
 
 @Composable
+private fun WorkDeskDiscussionAttachmentOptionsDialog(
+    attachment: WorkTaskAttachmentDto,
+    onOpen: () -> Unit,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("Document options")
+        },
+        text = {
+            Column {
+                if (attachment.fileUrl.isNotBlank()) {
+                    TextButton(onClick = onOpen) {
+                        Icon(Icons.Default.OpenInNew, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Open document")
+                    }
+                }
+
+                TextButton(onClick = onCopy) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Copy document details")
+                }
+
+                TextButton(onClick = onShare) {
+                    Icon(Icons.Default.Share, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Share outside SIPCore")
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
+}
+
+@Composable
 private fun WorkDeskLinkifiedDiscussionText(
     text: String,
     color: Color,
@@ -1298,37 +1424,71 @@ private fun WorkDeskMentionPicker(
 }
 
 private sealed class WorkDeskDiscussionTimelineItem(
-    open val sortValue: String,
+    open val sortMillis: Long?,
+    open val fallbackIndex: Int,
     open val key: String
 ) {
     data class CommentItem(
         val comment: WorkTaskCommentDto,
-        override val sortValue: String
+        override val sortMillis: Long?,
+        override val fallbackIndex: Int
     ) : WorkDeskDiscussionTimelineItem(
-        sortValue = sortValue,
+        sortMillis = sortMillis,
+        fallbackIndex = fallbackIndex,
         key = "comment_${comment.commentId}"
     )
 
     data class AttachmentItem(
         val attachment: WorkTaskAttachmentDto,
-        override val sortValue: String
+        override val sortMillis: Long?,
+        override val fallbackIndex: Int
     ) : WorkDeskDiscussionTimelineItem(
-        sortValue = sortValue,
-        key = "attachment_${attachment.fileUrl.ifBlank { attachment.fileName }}_$sortValue"
+        sortMillis = sortMillis,
+        fallbackIndex = fallbackIndex,
+        key = "attachment_${attachment.fileUrl.ifBlank { attachment.fileName }}_${attachment.uploadedAt.orEmpty()}_$fallbackIndex"
     )
 }
 
-private fun workDeskDiscussionSortValue(
-    value: String,
-    fallbackIndex: Int
-): String {
+private fun workDeskDiscussionSortMillis(value: String): Long? {
     val cleanValue = value.trim()
 
-    return if (cleanValue.isNotBlank()) {
-        cleanValue
-    } else {
-        "9999-12-31T23:59:59.${fallbackIndex.toString().padStart(6, '0')}"
+    if (cleanValue.isBlank()) {
+        return null
     }
+
+    val normalizedValue =
+        cleanValue
+            .replace(" ", "T")
+            .replace(Regex("\\.(\\d{3})\\d+"), ".$1")
+
+    val patterns =
+        listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+            "yyyy-MM-dd'T'HH:mm:ssX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS",
+            "yyyy-MM-dd'T'HH:mm:ss",
+            "yyyy-MM-dd'T'HH:mm",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd HH:mm",
+            "yyyy-MM-dd"
+        )
+
+    for (pattern in patterns) {
+        try {
+            val formatter = SimpleDateFormat(pattern, Locale.US)
+            formatter.timeZone = TimeZone.getTimeZone("UTC")
+            val parsed = formatter.parse(normalizedValue)
+
+            if (parsed != null) {
+                return parsed.time
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    return null
 }
 
 private fun workDeskDiscussionFindContact(
