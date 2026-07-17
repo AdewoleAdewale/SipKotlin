@@ -21,7 +21,7 @@ android {
         minSdk = 23
 
         targetSdk = 36
-        versionCode = 51
+        versionCode = 52
         versionName = "2.0"
 
         testInstrumentationRunner =
@@ -95,6 +95,7 @@ dependencies {
     )
 
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)

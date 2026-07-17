@@ -37,6 +37,8 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.text.ClickableText
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -71,14 +73,53 @@ fun WorkDeskTaskDiscussionView(
     val appContext = LocalContext.current
 
     fun copyDiscussionText(value: String) {
+        /*
+         Copy the complete discussion body exactly as supplied by the API.
+         Do not reuse reply previews or any text shortened with take(...).
+         */
+        val completeText =
+            value
+                .replace("\r\n", "\n")
+                .replace("\r", "\n")
+
+        if (completeText.isBlank()) {
+            Toast.makeText(
+                appContext,
+                "There is no text to copy",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
         val clipboard =
-            appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            appContext.getSystemService(Context.CLIPBOARD_SERVICE)
+                    as ClipboardManager
 
-        clipboard.setPrimaryClip(
-            ClipData.newPlainText("SIPCore discussion", value)
-        )
+        val clip =
+            ClipData.newPlainText(
+                "SIPCore discussion",
+                completeText
+            )
 
-        Toast.makeText(appContext, "Copied", Toast.LENGTH_SHORT).show()
+        clipboard.setPrimaryClip(clip)
+
+        Toast.makeText(
+            appContext,
+            "Full message copied",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    fun fullDiscussionCommentText(
+        comment: WorkTaskCommentDto
+    ): String {
+        /*
+         Always return the complete stored body. This function is kept
+         separate from the 80-character reply preview shown in the composer.
+         */
+        return comment.body
+            .replace("\r\n", "\n")
+            .replace("\r", "\n")
     }
 
     fun shareDiscussionText(value: String) {
@@ -456,11 +497,21 @@ fun WorkDeskTaskDiscussionView(
                     showCommentMenu = false
                 },
                 onCopy = {
-                    copyDiscussionText(selectedComment!!.body.ifBlank { "No comment text" })
+                    val fullText =
+                        fullDiscussionCommentText(
+                            selectedComment!!
+                        )
+
+                    copyDiscussionText(fullText)
                     showCommentMenu = false
                 },
                 onShare = {
-                    shareDiscussionText(selectedComment!!.body.ifBlank { "No comment text" })
+                    val fullText =
+                        fullDiscussionCommentText(
+                            selectedComment!!
+                        )
+
+                    shareDiscussionText(fullText)
                     showCommentMenu = false
                 },
                 onDismiss = {
@@ -1204,12 +1255,14 @@ private fun WorkDeskCommentInput(
     onSend: () -> Unit
 ) {
     Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .imePadding(),
         color = Color.White.copy(alpha = 0.06f)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
             replyingTo?.let { parent ->
@@ -1282,11 +1335,12 @@ private fun WorkDeskCommentInput(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Bottom
             ) {
                 IconButton(
                     onClick = onUploadAttachment,
                     modifier = Modifier
+                        .align(Alignment.Bottom)
                         .size(48.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.08f))
@@ -1313,7 +1367,17 @@ private fun WorkDeskCommentInput(
                             color = Color.White.copy(alpha = 0.45f)
                         )
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(
+                            min = 52.dp,
+                            max = 132.dp
+                        ),
+                    minLines = 1,
+                    maxLines = 4,
+                    keyboardOptions = KeyboardOptions(
+                        imeAction = ImeAction.Default
+                    ),
                     shape = RoundedCornerShape(18.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White,
@@ -1326,11 +1390,28 @@ private fun WorkDeskCommentInput(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
+                val canSend =
+                    value.text.isNotBlank()
+
                 FloatingActionButton(
-                    onClick = onSend,
-                    containerColor = SIPCoreColors.Primary,
-                    contentColor = Color.White,
-                    modifier = Modifier.size(52.dp)
+                    onClick = {
+                        if (canSend) {
+                            onSend()
+                        }
+                    },
+                    containerColor =
+                        if (canSend)
+                            SIPCoreColors.Primary
+                        else
+                            Color.White.copy(alpha = 0.16f),
+                    contentColor =
+                        if (canSend)
+                            Color.White
+                        else
+                            Color.White.copy(alpha = 0.45f),
+                    modifier = Modifier
+                        .align(Alignment.Bottom)
+                        .size(52.dp)
                 ) {
                     Icon(
                         Icons.Default.Send,

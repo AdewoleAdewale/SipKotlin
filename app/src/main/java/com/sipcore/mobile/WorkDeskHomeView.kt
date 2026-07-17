@@ -95,7 +95,7 @@ fun WorkDeskHomeView(
         assignedExtensions: List<String>,
         teamLeadExtension: String,
         watcherExtensions: List<String>,
-        checklistItems: List<CreateWorkTaskChecklistItemRequest>
+        checklistItems: List<UpdateWorkTaskChecklistItemRequest>
     ) -> Unit,
 ) {
     var workDeskScreen by remember {
@@ -219,9 +219,9 @@ fun WorkDeskHomeView(
                 },
                 onEditTask = { task ->
                     selectedTask = task
+                    onLoadTaskDetail(task)
                     workDeskScreen = WorkDeskScreen.EditTask
-                },
-
+                }
             )
         }
 
@@ -272,48 +272,158 @@ fun WorkDeskHomeView(
 
             } else {
 
-                WorkDeskEditTaskView(
-                    task = taskToEdit,
-                    detail = selectedTaskDetail,
-                    extensionNumber = state.extension,
-                    companyId = state.companyId,
-                    contacts = contacts,
-                    templates = templates,
-                    creators = creators,
-                    isSaving = isEditingTask,
-                    errorMessage = editTaskError,
-
-                    onBack = {
-                        workDeskScreen = WorkDeskScreen.Tasks
-                    },
-
-                    onSave = { task,
-                               title,
-                               description,
-                               priority,
-                               dueDate,
-                               requiresApproval,
-                               assignedExtensions,
-                               teamLeadExtension,
-                               watcherExtensions,
-                               checklistItems ->
-
-                        onUpdateTask(
-                            task,
-                            title,
-                            description,
-                            priority,
-                            dueDate,
-                            requiresApproval,
-                            assignedExtensions,
-                            teamLeadExtension,
-                            watcherExtensions,
-                            checklistItems
-                        )
-
-                        workDeskScreen = WorkDeskScreen.Tasks
+                val editTaskDetail =
+                    selectedTaskDetail?.takeIf { detail ->
+                        detail.task.taskId
+                            .trim()
+                            .equals(
+                                taskToEdit.taskId.trim(),
+                                ignoreCase = true
+                            )
                     }
-                )
+
+                LaunchedEffect(taskToEdit.taskId) {
+                    if (editTaskDetail == null) {
+                        onLoadTaskDetail(taskToEdit)
+                    }
+                }
+
+                if (editTaskDetail == null) {
+
+                    WorkDeskLoadingView(
+                        message = "Loading task details for editing..."
+                    )
+
+                } else {
+
+                    WorkDeskEditTaskView(
+                        task = taskToEdit,
+                        detail = editTaskDetail,
+                        extensionNumber = state.extension,
+                        companyId =
+                            if (taskToEdit.companyId > 0) {
+                                taskToEdit.companyId
+                            } else {
+                                state.companyId
+                            },
+                        contacts = contacts,
+                        templates = templates,
+                        creators = creators,
+                        isSaving = isEditingTask,
+                        errorMessage = editTaskError,
+
+                        onBack = {
+                            selectedTask = null
+                            workDeskScreen = WorkDeskScreen.Tasks
+                        },
+
+                        onSave = {
+                                task,
+                                title,
+                                description,
+                                priority,
+                                dueDate,
+                                requiresApproval,
+                                assignedExtensions,
+                                teamLeadExtension,
+                                watcherExtensions,
+                                checklistItems ->
+
+                            val cleanAssignees =
+                                assignedExtensions
+                                    .map { it.trim() }
+                                    .filter { it.isNotBlank() }
+                                    .distinctBy { it.lowercase() }
+
+                            val cleanTeamLead =
+                                teamLeadExtension
+                                    .trim()
+                                    .ifBlank {
+                                        cleanAssignees
+                                            .firstOrNull()
+                                            .orEmpty()
+                                    }
+
+                            val cleanWatchers =
+                                watcherExtensions
+                                    .map { it.trim() }
+                                    .filter { it.isNotBlank() }
+                                    .filterNot { watcher ->
+                                        cleanAssignees.any { assignee ->
+                                            assignee.equals(
+                                                watcher,
+                                                ignoreCase = true
+                                            )
+                                        }
+                                    }
+                                    .filterNot { watcher ->
+                                        watcher.equals(
+                                            task.createdByExtension.trim(),
+                                            ignoreCase = true
+                                        )
+                                    }
+                                    .distinctBy { it.lowercase() }
+
+                            val cleanChecklistItems =
+                                checklistItems
+                                    .mapIndexedNotNull { index, item ->
+
+                                        val cleanChecklistTitle =
+                                            item.title.trim()
+
+                                        if (cleanChecklistTitle.isBlank()) {
+
+                                            null
+
+                                        } else {
+
+                                            UpdateWorkTaskChecklistItemRequest(
+                                                checklistItemId =
+                                                    item.checklistItemId
+                                                        ?.trim()
+                                                        ?.ifBlank { null },
+
+                                                title =
+                                                    cleanChecklistTitle,
+
+                                                description =
+                                                    item.description
+                                                        ?.trim()
+                                                        ?.ifBlank { null },
+
+                                                sortOrder =
+                                                    if (item.sortOrder > 0) {
+                                                        item.sortOrder
+                                                    } else {
+                                                        index + 1
+                                                    }
+                                            )
+                                        }
+                                    }
+
+                            onUpdateTask(
+                                task,
+                                title.trim(),
+                                description.trim(),
+                                priority.trim().ifBlank { "Normal" },
+                                dueDate?.trim()?.ifBlank { null },
+                                requiresApproval,
+                                cleanAssignees,
+                                cleanTeamLead,
+                                cleanWatchers,
+                                cleanChecklistItems
+                            )
+
+                            /*
+                             * Do not navigate away here.
+                             *
+                             * The update request is asynchronous. The parent
+                             * should return to the Tasks screen only after
+                             * the middleware confirms a successful update.
+                             */
+                        }
+                    )
+                }
             }
         }
 

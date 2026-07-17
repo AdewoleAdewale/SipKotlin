@@ -2,6 +2,7 @@ package com.sipcore.mobile
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,6 +19,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 
 @Composable
 fun WorkDeskTaskListView(
@@ -63,6 +68,51 @@ fun WorkDeskTaskListView(
                     creatorCompany.contains(query, true) ||
                     teamLeadCompany.contains(query, true)
         }
+
+    val groupedTasks =
+        remember(filteredTasks) {
+            filteredTasks
+                .groupBy { task ->
+                    workDeskTaskListGroupFor(task)
+                }
+        }
+
+    val orderedGroups =
+        remember(groupedTasks) {
+            WorkDeskTaskStatusGroup.displayOrder
+                .mapNotNull { group ->
+                    val groupTasks =
+                        groupedTasks[group]
+                            .orEmpty()
+                            .sortedWith(
+                                compareBy<WorkTaskDto> {
+                                    workDeskTaskListDueSortValue(it.dueDate)
+                                }.thenByDescending {
+                                    workDeskTaskListCreatedSortValue(it.createdAt)
+                                }
+                            )
+
+                    if (groupTasks.isEmpty()) {
+                        null
+                    } else {
+                        group to groupTasks
+                    }
+                }
+        }
+
+    val expandedGroups =
+        remember {
+            mutableStateMapOf<WorkDeskTaskStatusGroup, Boolean>()
+        }
+
+    LaunchedEffect(filteredTasks.size) {
+        WorkDeskTaskStatusGroup.displayOrder.forEach { group ->
+            if (expandedGroups[group] == null) {
+                expandedGroups[group] =
+                    group.defaultExpanded
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -126,15 +176,53 @@ fun WorkDeskTaskListView(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(bottom = 90.dp)
                     ) {
-                        items(filteredTasks) { task ->
-                            WorkDeskTaskCard(
-                                task = task,
-                                detail = taskDetailsById[task.taskId],
-                                contacts = contacts,
-                                currentExtension = extensionNumber,
-                                onClick = { onOpenTask(task) },
-                                onEditTask = { onEditTask(task) }
-                            )
+                        orderedGroups.forEach { (group, groupTasks) ->
+                            item(
+                                key = "header_${group.name}"
+                            ) {
+                                WorkDeskTaskStatusGroupHeader(
+                                    group = group,
+                                    taskCount = groupTasks.size,
+                                    expanded =
+                                        expandedGroups[group]
+                                            ?: group.defaultExpanded,
+                                    onToggle = {
+                                        val current =
+                                            expandedGroups[group]
+                                                ?: group.defaultExpanded
+
+                                        expandedGroups[group] =
+                                            !current
+                                    }
+                                )
+                            }
+
+                            if (
+                                expandedGroups[group]
+                                    ?: group.defaultExpanded
+                            ) {
+                                items(
+                                    items = groupTasks,
+                                    key = { task ->
+                                        "${group.name}_${task.taskId}"
+                                    }
+                                ) { task ->
+                                    WorkDeskTaskCard(
+                                        task = task,
+                                        detail =
+                                            taskDetailsById[task.taskId],
+                                        contacts = contacts,
+                                        currentExtension =
+                                            extensionNumber,
+                                        onClick = {
+                                            onOpenTask(task)
+                                        },
+                                        onEditTask = {
+                                            onEditTask(task)
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -245,6 +333,387 @@ private fun WorkDeskTaskSearchBar(
             cursorColor = SIPCoreColors.Primary
         )
     )
+}
+
+
+private enum class WorkDeskTaskStatusGroup(
+    val title: String,
+    val subtitle: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val color: Color,
+    val defaultExpanded: Boolean
+) {
+    Overdue(
+        title = "Overdue",
+        subtitle = "Tasks past their due date",
+        icon = Icons.Default.WarningAmber,
+        color = Color(0xFFEF4444),
+        defaultExpanded = true
+    ),
+    InProgress(
+        title = "In Progress",
+        subtitle = "Tasks currently being worked on",
+        icon = Icons.Default.PlayCircleOutline,
+        color = Color(0xFF3B82F6),
+        defaultExpanded = true
+    ),
+    Pending(
+        title = "Pending",
+        subtitle = "Tasks waiting to be started",
+        icon = Icons.Default.PendingActions,
+        color = SIPCoreColors.Primary,
+        defaultExpanded = true
+    ),
+    OnHold(
+        title = "On Hold",
+        subtitle = "Tasks temporarily paused",
+        icon = Icons.Default.PauseCircleOutline,
+        color = Color(0xFFF59E0B),
+        defaultExpanded = false
+    ),
+    AwaitingApproval(
+        title = "Awaiting Approval",
+        subtitle = "Tasks waiting for approval",
+        icon = Icons.Default.Approval,
+        color = Color(0xFFA855F7),
+        defaultExpanded = false
+    ),
+    Completed(
+        title = "Completed",
+        subtitle = "Finished and approved tasks",
+        icon = Icons.Default.TaskAlt,
+        color = Color(0xFF22C55E),
+        defaultExpanded = false
+    ),
+    Rejected(
+        title = "Rejected",
+        subtitle = "Tasks that were rejected",
+        icon = Icons.Default.Cancel,
+        color = Color(0xFFEF4444),
+        defaultExpanded = false
+    ),
+    Other(
+        title = "Other",
+        subtitle = "Tasks with another status",
+        icon = Icons.Default.MoreHoriz,
+        color = Color.White.copy(alpha = 0.65f),
+        defaultExpanded = false
+    );
+
+    companion object {
+        val displayOrder =
+            listOf(
+                Overdue,
+                InProgress,
+                Pending,
+                OnHold,
+                AwaitingApproval,
+                Completed,
+                Rejected,
+                Other
+            )
+    }
+}
+
+@Composable
+private fun WorkDeskTaskStatusGroupHeader(
+    group: WorkDeskTaskStatusGroup,
+    taskCount: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor =
+                group.color.copy(alpha = 0.12f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = 16.dp,
+                    vertical = 14.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(
+                        group.color.copy(alpha = 0.18f)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = group.icon,
+                    contentDescription = null,
+                    tint = group.color,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Row(
+                    verticalAlignment =
+                        Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = group.title,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        style =
+                            MaterialTheme.typography.titleMedium
+                    )
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Surface(
+                        color =
+                            group.color.copy(alpha = 0.20f),
+                        shape = CircleShape
+                    ) {
+                        Text(
+                            text = taskCount.toString(),
+                            color = group.color,
+                            fontWeight = FontWeight.Bold,
+                            style =
+                                MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(
+                                horizontal = 9.dp,
+                                vertical = 4.dp
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Text(
+                    text = group.subtitle,
+                    color = Color.White.copy(alpha = 0.58f),
+                    style =
+                        MaterialTheme.typography.bodySmall
+                )
+            }
+
+            Icon(
+                imageVector =
+                    if (expanded)
+                        Icons.Default.ExpandLess
+                    else
+                        Icons.Default.ExpandMore,
+                contentDescription =
+                    if (expanded)
+                        "Collapse ${group.title}"
+                    else
+                        "Expand ${group.title}",
+                tint = Color.White.copy(alpha = 0.72f)
+            )
+        }
+    }
+}
+
+private fun workDeskTaskListGroupFor(
+    task: WorkTaskDto
+): WorkDeskTaskStatusGroup {
+    val normalizedStatus =
+        task.status
+            .trim()
+            .lowercase()
+            .replace("_", " ")
+            .replace("-", " ")
+
+    val normalizedApproval =
+        task.approvalStatus
+            .trim()
+            .lowercase()
+            .replace("_", " ")
+            .replace("-", " ")
+
+    val isCompleted =
+        normalizedStatus in setOf(
+            "completed",
+            "complete",
+            "done",
+            "closed",
+            "approved"
+        ) ||
+                normalizedApproval == "approved"
+
+    if (
+        !isCompleted &&
+        workDeskTaskListIsOverdue(task.dueDate)
+    ) {
+        return WorkDeskTaskStatusGroup.Overdue
+    }
+
+    return when {
+        isCompleted ->
+            WorkDeskTaskStatusGroup.Completed
+
+        normalizedStatus in setOf(
+            "inprogress",
+            "in progress",
+            "started",
+            "active",
+            "working"
+        ) ->
+            WorkDeskTaskStatusGroup.InProgress
+
+        normalizedStatus in setOf(
+            "hold",
+            "on hold",
+            "paused"
+        ) ->
+            WorkDeskTaskStatusGroup.OnHold
+
+        normalizedStatus in setOf(
+            "pendingapproval",
+            "pending approval",
+            "awaitingapproval",
+            "awaiting approval"
+        ) ||
+                normalizedApproval in setOf(
+            "pending",
+            "pending approval",
+            "awaiting approval"
+        ) ->
+            WorkDeskTaskStatusGroup.AwaitingApproval
+
+        normalizedStatus in setOf(
+            "rejected",
+            "declined",
+            "cancelled",
+            "canceled"
+        ) ||
+                normalizedApproval == "rejected" ->
+            WorkDeskTaskStatusGroup.Rejected
+
+        normalizedStatus in setOf(
+            "",
+            "pending",
+            "not started",
+            "new",
+            "open",
+            "assigned",
+            "todo",
+            "to do"
+        ) ->
+            WorkDeskTaskStatusGroup.Pending
+
+        else ->
+            WorkDeskTaskStatusGroup.Other
+    }
+}
+
+private fun workDeskTaskListIsOverdue(
+    dueDate: String?
+): Boolean {
+    val due =
+        workDeskTaskListParseDate(dueDate)
+            ?: return false
+
+    val endOfDueDay =
+        Calendar.getInstance().apply {
+            time = due
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        }.time
+
+    return endOfDueDay.before(
+        Calendar.getInstance().time
+    )
+}
+
+private fun workDeskTaskListDueSortValue(
+    dueDate: String?
+): Long {
+    return workDeskTaskListParseDate(dueDate)?.time
+        ?: Long.MAX_VALUE
+}
+
+private fun workDeskTaskListCreatedSortValue(
+    createdAt: String
+): Long {
+    return workDeskTaskListParseDate(createdAt)?.time
+        ?: 0L
+}
+
+private fun workDeskTaskListParseDate(
+    rawValue: String?
+): java.util.Date? {
+    val clean =
+        rawValue
+            ?.trim()
+            .orEmpty()
+
+    if (clean.isBlank()) {
+        return null
+    }
+
+    val normalized =
+        clean
+            .replace(" ", "T")
+            .replace(
+                Regex("\\.(\\d{3})\\d+"),
+                ".$1"
+            )
+
+    val patterns =
+        listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+            "yyyy-MM-dd'T'HH:mm:ssX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS",
+            "yyyy-MM-dd'T'HH:mm:ss",
+            "yyyy-MM-dd'T'HH:mm",
+            "yyyy-MM-dd"
+        )
+
+    patterns.forEach { pattern ->
+        try {
+            val formatter =
+                SimpleDateFormat(
+                    pattern,
+                    Locale.US
+                ).apply {
+                    isLenient = false
+
+                    if (
+                        pattern.endsWith("'Z'") ||
+                        pattern.endsWith("X") ||
+                        pattern.endsWith("XX") ||
+                        pattern.endsWith("XXX")
+                    ) {
+                        timeZone =
+                            TimeZone.getTimeZone("UTC")
+                    }
+                }
+
+            formatter.parse(normalized)?.let {
+                return it
+            }
+        } catch (_: Exception) {
+            // Try the next supported format.
+        }
+    }
+
+    return null
 }
 
 @OptIn(ExperimentalFoundationApi::class)

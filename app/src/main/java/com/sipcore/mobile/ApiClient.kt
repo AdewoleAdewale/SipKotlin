@@ -208,7 +208,7 @@ interface SipCoreApiService {
         @Path("companyId") companyId: Int,
         @Path("taskId") taskId: String,
         @Body request: UpdateWorkTaskRequest
-    ): retrofit2.Response<WorkTaskDto>
+    ): retrofit2.Response<UpdateWorkTaskResponse>
 
     // -------------------------------------------------------
 // EMAIL FOUNDATION
@@ -470,13 +470,48 @@ data class SimpleSuccessResponse(
     val message: String? = null
 )
 
+data class UpdateWorkTaskChecklistItemRequest(
+    val checklistItemId: String? = null,
+    val title: String,
+    val description: String? = null,
+    val sortOrder: Int = 0
+)
+
 data class UpdateWorkTaskRequest(
     val actorExtension: String,
     val title: String,
     val description: String,
     val priority: String,
     val dueDate: String?,
-    val requiresApproval: Boolean
+    val requiresApproval: Boolean,
+    val assignedExtensions: List<String>,
+    val teamLeadExtension: String,
+    val watcherExtensions: List<String> = emptyList(),
+    val checklistItems: List<UpdateWorkTaskChecklistItemRequest> = emptyList()
+)
+
+data class UpdateWorkTaskResponse(
+    val success: Boolean = false,
+    val message: String = "",
+    val companyId: String? = null,
+    val taskId: String = "",
+    val title: String = "",
+    val description: String? = "",
+    val priority: String = "Normal",
+    val status: String = "Pending",
+    val dueDate: String? = null,
+    val requiresApproval: Boolean = false,
+    val approvalStatus: String = "NotRequired",
+    val updatedAt: String? = null,
+    val teamLeadExtension: String = "",
+    val assignedExtensions: List<String> = emptyList(),
+    val watcherExtensions: List<String> = emptyList(),
+    val checklistCount: Int = 0,
+    val addedAssignees: List<String> = emptyList(),
+    val removedAssignees: List<String> = emptyList(),
+    val addedWatchers: List<String> = emptyList(),
+    val removedWatchers: List<String> = emptyList(),
+    val pushed: Int = 0
 )
 
 data class ChangePasswordRequest(

@@ -3,6 +3,8 @@ package com.sipcore.mobile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1093,47 +1095,297 @@ private fun WorkDeskContactPickerDialog(
     onDismiss: () -> Unit,
     onToggle: (String) -> Unit
 ) {
+    var searchQuery by remember {
+        mutableStateOf("")
+    }
+
+    val cleanSearchQuery =
+        searchQuery
+            .trim()
+            .lowercase(Locale.getDefault())
+
+    val filteredContacts =
+        remember(
+            contacts,
+            selectedExtensions,
+            cleanSearchQuery
+        ) {
+            contacts
+                .filter { contact ->
+                    if (cleanSearchQuery.isBlank()) {
+                        true
+                    } else {
+                        contact.displayName
+                            .lowercase(Locale.getDefault())
+                            .contains(cleanSearchQuery) ||
+                                contact.extension
+                                    .lowercase(Locale.getDefault())
+                                    .contains(cleanSearchQuery) ||
+                                contact.companyName
+                                    .lowercase(Locale.getDefault())
+                                    .contains(cleanSearchQuery) ||
+                                contact.status
+                                    .lowercase(Locale.getDefault())
+                                    .contains(cleanSearchQuery)
+                    }
+                }
+                .sortedWith(
+                    compareByDescending<ContactUi> { contact ->
+                        selectedExtensions.any { selectedExtension ->
+                            selectedExtension
+                                .trim()
+                                .equals(
+                                    contact.extension.trim(),
+                                    ignoreCase = true
+                                )
+                        }
+                    }
+                        .thenBy { it.isExternal }
+                        .thenBy { it.companyName.lowercase(Locale.getDefault()) }
+                        .thenBy { it.displayName.lowercase(Locale.getDefault()) }
+                        .thenBy { it.extension }
+                )
+        }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Done")
+            TextButton(
+                onClick = onDismiss
+            ) {
+                Text(
+                    text =
+                        if (selectedExtensions.isEmpty()) {
+                            "Done"
+                        } else {
+                            "Done (${selectedExtensions.size})"
+                        }
+                )
+            }
+        },
+        dismissButton = {
+            if (searchQuery.isNotBlank()) {
+                TextButton(
+                    onClick = {
+                        searchQuery = ""
+                    }
+                ) {
+                    Text("Clear Search")
+                }
             }
         },
         title = {
-            Text(title)
+            Column {
+                Text(
+                    text = title
+                )
+
+                Spacer(
+                    modifier = Modifier.height(4.dp)
+                )
+
+                Text(
+                    text =
+                        "${selectedExtensions.size} selected • " +
+                                "${filteredContacts.size} of ${contacts.size} contacts",
+                    color =
+                        MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                    style =
+                        MaterialTheme.typography
+                            .labelMedium
+                )
+            }
         },
         text = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState())
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(
+                            min = 280.dp,
+                            max = 560.dp
+                        )
             ) {
-                contacts.forEach { contact ->
-                    val selected =
-                        selectedExtensions.any {
-                            it.trim()
-                                .equals(contact.extension.trim(), ignoreCase = true)
-                        }
-
-                    WorkDeskSelectableRow(
-                        title = contactLabel(contact),
-                        subtitle = contactSubtitle(contact),
-                        selected = selected,
-                        icon =
-                            if (contact.isExternal) {
-                                Icons.Default.Business
-                            } else {
-                                Icons.Default.Person
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = {
+                        searchQuery = it
+                    },
+                    modifier =
+                        Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = {
+                        Text("Search contacts")
+                    },
+                    placeholder = {
+                        Text(
+                            "Search by name, extension, or company"
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector =
+                                Icons.Default.Search,
+                            contentDescription = null
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotBlank()) {
+                            IconButton(
+                                onClick = {
+                                    searchQuery = ""
+                                }
+                            ) {
+                                Icon(
+                                    imageVector =
+                                        Icons.Default.Close,
+                                    contentDescription =
+                                        "Clear search"
+                                )
                             }
-                    ) {
-                        onToggle(contact.extension)
-                    }
-                }
+                        }
+                    },
+                    shape =
+                        RoundedCornerShape(16.dp)
+                )
 
-                if (contacts.isEmpty()) {
-                    Text("No available contacts")
+                Spacer(
+                    modifier = Modifier.height(12.dp)
+                )
+
+                when {
+                    contacts.isEmpty() -> {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            contentAlignment =
+                                Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment =
+                                    Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector =
+                                        Icons.Default.PersonOff,
+                                    contentDescription = null,
+                                    tint =
+                                        MaterialTheme.colorScheme
+                                            .onSurfaceVariant,
+                                    modifier =
+                                        Modifier.size(38.dp)
+                                )
+
+                                Spacer(
+                                    modifier =
+                                        Modifier.height(8.dp)
+                                )
+
+                                Text(
+                                    text =
+                                        "No available contacts",
+                                    color =
+                                        MaterialTheme.colorScheme
+                                            .onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    filteredContacts.isEmpty() -> {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            contentAlignment =
+                                Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment =
+                                    Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector =
+                                        Icons.Default.SearchOff,
+                                    contentDescription = null,
+                                    tint =
+                                        MaterialTheme.colorScheme
+                                            .onSurfaceVariant,
+                                    modifier =
+                                        Modifier.size(38.dp)
+                                )
+
+                                Spacer(
+                                    modifier =
+                                        Modifier.height(8.dp)
+                                )
+
+                                Text(
+                                    text =
+                                        "No contacts match \"$searchQuery\"",
+                                    color =
+                                        MaterialTheme.colorScheme
+                                            .onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            verticalArrangement =
+                                Arrangement.spacedBy(6.dp),
+                            contentPadding =
+                                PaddingValues(
+                                    bottom = 8.dp
+                                )
+                        ) {
+                            items(
+                                items = filteredContacts,
+                                key = { contact ->
+                                    buildString {
+                                        append(contact.extension)
+                                        append("_")
+                                        append(contact.companyName)
+                                    }
+                                }
+                            ) { contact ->
+                                val selected =
+                                    selectedExtensions.any {
+                                        it.trim().equals(
+                                            contact.extension.trim(),
+                                            ignoreCase = true
+                                        )
+                                    }
+
+                                WorkDeskSelectableRow(
+                                    title =
+                                        contactLabel(contact),
+                                    subtitle =
+                                        contactSubtitle(contact),
+                                    selected = selected,
+                                    icon =
+                                        if (contact.isExternal) {
+                                            Icons.Default.Business
+                                        } else {
+                                            Icons.Default.Person
+                                        }
+                                ) {
+                                    onToggle(
+                                        contact.extension
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

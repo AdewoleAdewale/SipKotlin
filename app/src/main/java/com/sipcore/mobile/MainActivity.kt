@@ -77,6 +77,9 @@ class MainActivity : ComponentActivity(), SipEvents {
     private var currentCallNumber = ""
     private var currentCallIncoming = false
 
+    private var screenBeforeActiveCall by mutableStateOf(Screen.Home)
+    private var isCallMinimized by mutableStateOf(false)
+
     private var callTimerJob: Job? = null
     private var callDurationSeconds = 0
     private var emailAiLoading by mutableStateOf(false)
@@ -503,45 +506,248 @@ class MainActivity : ComponentActivity(), SipEvents {
         assignedExtensions: List<String>,
         teamLeadExtension: String,
         watcherExtensions: List<String>,
-        checklistItems: List<CreateWorkTaskChecklistItemRequest>
+        checklistItems: List<UpdateWorkTaskChecklistItemRequest>
     ) {
         lifecycleScope.launch {
             isEditingWorkTask = true
             editWorkTaskError = ""
 
             try {
-                ApiClient.api.updateWorkTask(
-                    companyId = uiState.companyId,
-                    taskId = task.taskId,
-                    request = UpdateWorkTaskRequest(
-                        actorExtension = uiState.extension,
-                        title = title,
-                        description = description,
-                        priority = priority,
-                        dueDate = dueDate,
-                        requiresApproval = requiresApproval
+                val cleanActorExtension =
+                    uiState.extension.trim()
+
+                val cleanTaskId =
+                    task.taskId.trim()
+
+                val targetCompanyId =
+                    if (task.companyId > 0) {
+                        task.companyId
+                    } else {
+                        uiState.companyId
+                    }
+
+                if (targetCompanyId <= 0) {
+                    throw IllegalStateException(
+                        "A valid company ID is required."
                     )
-                )
+                }
+
+                if (cleanTaskId.isBlank()) {
+                    throw IllegalStateException(
+                        "A valid task ID is required."
+                    )
+                }
+
+                if (cleanActorExtension.isBlank()) {
+                    throw IllegalStateException(
+                        "Your extension is required."
+                    )
+                }
+
+                val cleanTitle =
+                    title.trim()
+
+                if (cleanTitle.isBlank()) {
+                    throw IllegalStateException(
+                        "Task title is required."
+                    )
+                }
+
+                val cleanAssignees =
+                    assignedExtensions
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .distinctBy { it.lowercase() }
+
+                if (cleanAssignees.isEmpty()) {
+                    throw IllegalStateException(
+                        "At least one assignee is required."
+                    )
+                }
+
+                val cleanTeamLead =
+                    teamLeadExtension
+                        .trim()
+                        .ifBlank {
+                            cleanAssignees.first()
+                        }
+
+                val teamLeadIsAssigned =
+                    cleanAssignees.any { assignee ->
+                        assignee.equals(
+                            cleanTeamLead,
+                            ignoreCase = true
+                        )
+                    }
+
+                if (!teamLeadIsAssigned) {
+                    throw IllegalStateException(
+                        "Team lead must be one of the task assignees."
+                    )
+                }
+
+                val cleanWatchers =
+                    watcherExtensions
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .filterNot { watcher ->
+                            cleanAssignees.any { assignee ->
+                                assignee.equals(
+                                    watcher,
+                                    ignoreCase = true
+                                )
+                            }
+                        }
+                        .filterNot { watcher ->
+                            watcher.equals(
+                                task.createdByExtension.trim(),
+                                ignoreCase = true
+                            )
+                        }
+                        .distinctBy { it.lowercase() }
+
+                val cleanChecklistItems =
+                    checklistItems
+                        .mapIndexedNotNull { index, item ->
+                            val cleanChecklistTitle =
+                                item.title.trim()
+
+                            if (cleanChecklistTitle.isBlank()) {
+                                null
+                            } else {
+                                UpdateWorkTaskChecklistItemRequest(
+                                    checklistItemId =
+                                        item.checklistItemId
+                                            ?.trim()
+                                            ?.ifBlank { null },
+                                    title =
+                                        cleanChecklistTitle,
+                                    description =
+                                        item.description
+                                            ?.trim()
+                                            ?.ifBlank { null },
+                                    sortOrder =
+                                        if (item.sortOrder > 0) {
+                                            item.sortOrder
+                                        } else {
+                                            index + 1
+                                        }
+                                )
+                            }
+                        }
+
+                val request =
+                    UpdateWorkTaskRequest(
+                        actorExtension =
+                            cleanActorExtension,
+                        title =
+                            cleanTitle,
+                        description =
+                            description.trim(),
+                        priority =
+                            priority.trim()
+                                .ifBlank { "Normal" },
+                        dueDate =
+                            dueDate
+                                ?.trim()
+                                ?.ifBlank { null },
+                        requiresApproval =
+                            requiresApproval,
+                        assignedExtensions =
+                            cleanAssignees,
+                        teamLeadExtension =
+                            cleanTeamLead,
+                        watcherExtensions =
+                            cleanWatchers,
+                        checklistItems =
+                            cleanChecklistItems
+                    )
+
+                val response =
+                    ApiClient.api.updateWorkTask(
+                        companyId = targetCompanyId,
+                        taskId = cleanTaskId,
+                        request = request
+                    )
+
+                if (!response.isSuccessful) {
+                    val middlewareError =
+                        response.errorBody()
+                            ?.string()
+                            ?.trim()
+                            .orEmpty()
+
+                    val readableError =
+                        middlewareError
+                            .removeSurrounding("\"")
+                            .ifBlank {
+                                when (response.code()) {
+                                    400 ->
+                                        "The task update request is invalid."
+
+                                    403 ->
+                                        "You do not have permission to edit this task."
+
+                                    404 ->
+                                        "Task not found or you do not have access."
+
+                                    409 ->
+                                        "Another task already uses this title."
+
+                                    else ->
+                                        "Failed to update task. HTTP ${response.code()}."
+                                }
+                            }
+
+                    throw IllegalStateException(
+                        readableError
+                    )
+                }
+
+                val result =
+                    response.body()
+                        ?: throw IllegalStateException(
+                            "The middleware returned an empty response."
+                        )
+
+                if (!result.success) {
+                    throw IllegalStateException(
+                        result.message.ifBlank {
+                            "The task was not updated."
+                        }
+                    )
+                }
 
                 selectedEditWorkTask = null
 
                 loadWorkDeskTasks()
                 loadWorkDeskDashboard()
 
-                uiState = uiState.copy(
-                    currentScreen = Screen.WorkDeskTask,
-                    status = "Task updated"
-                )
+                uiState =
+                    uiState.copy(
+                        currentScreen = Screen.WorkDeskTask,
+                        status =
+                            result.message.ifBlank {
+                                "Task updated successfully"
+                            }
+                    )
 
             } catch (ex: Exception) {
                 ex.printStackTrace()
 
-                editWorkTaskError =
-                    ex.message ?: "Failed to update task"
+                val error =
+                    ex.message
+                        ?.removeSurrounding("\"")
+                        ?.trim()
+                        ?.ifBlank { null }
+                        ?: "Failed to update task"
 
-                uiState = uiState.copy(
-                    status = "Failed to update task"
-                )
+                editWorkTaskError = error
+
+                uiState =
+                    uiState.copy(
+                        status = error
+                    )
 
             } finally {
                 isEditingWorkTask = false
@@ -701,6 +907,9 @@ class MainActivity : ComponentActivity(), SipEvents {
     }
 
     private fun joinMeeting(conferenceNumber: String) {
+        rememberScreenBeforeCall()
+        isCallMinimized = false
+
         val number = conferenceNumber.trim()
 
         if (number.isBlank()) {
@@ -1793,7 +2002,18 @@ class MainActivity : ComponentActivity(), SipEvents {
                             assignedExtensions = assignedExtensions,
                             teamLeadExtension = teamLeadExtension,
                             watcherExtensions = watcherExtensions,
-                            checklistItems = checklistItems
+                            checklistItems =
+                                checklistItems.mapIndexed { index, item ->
+                                    UpdateWorkTaskChecklistItemRequest(
+                                        checklistItemId = null,
+                                        title = item.title.trim(),
+                                        description =
+                                            item.description
+                                                ?.trim()
+                                                ?.ifBlank { null },
+                                        sortOrder = index + 1
+                                    )
+                                }
                         )
                     },
 
@@ -2536,11 +2756,6 @@ class MainActivity : ComponentActivity(), SipEvents {
                         safeRun("open messages") {
                             loadConversations()
 
-                            if (SipCoreHolder.isCallActive) {
-                                restoreActiveCallIfNeeded()
-                                return@safeRun
-                            }
-
                             navigateSafely(Screen.Conversations)
                         }
                     },
@@ -2595,11 +2810,6 @@ class MainActivity : ComponentActivity(), SipEvents {
 
                     onOpenConversation = { ext ->
                         safeRun("open conversation") {
-                            if (SipCoreHolder.isCallActive) {
-                                restoreActiveCallIfNeeded()
-                                return@safeRun
-                            }
-
                             openConversation(ext)
                         }
                     },
@@ -2710,6 +2920,15 @@ class MainActivity : ComponentActivity(), SipEvents {
                                     conferenceMembers.toList()
                             )
                         }
+                    },
+                    isCallActive =
+                        SipCoreHolder.isCallActive &&
+                                uiState.activeNumber.isNotBlank(),
+                    onMinimizeActiveCall = {
+                        minimizeActiveCall()
+                    },
+                    onRestoreActiveCall = {
+                        restoreActiveCall()
                     },
 
                     onOpenMeetings = {
@@ -3228,7 +3447,58 @@ class MainActivity : ComponentActivity(), SipEvents {
             }
         }
     }
+    private fun rememberScreenBeforeCall() {
+        val current = uiState.currentScreen
+
+        if (
+            current != Screen.ActiveCall &&
+            current != Screen.IncomingCall &&
+            current != Screen.Login
+        ) {
+            screenBeforeActiveCall = current
+        }
+    }
+
+    private fun minimizeActiveCall() {
+        if (!SipCoreHolder.isCallActive) {
+            return
+        }
+
+        isCallMinimized = true
+
+        val destination =
+            when (screenBeforeActiveCall) {
+                Screen.ActiveCall,
+                Screen.IncomingCall,
+                Screen.Login -> Screen.Home
+
+                else -> screenBeforeActiveCall
+            }
+
+        uiState = uiState.copy(
+            currentScreen = destination,
+            status = uiState.status.ifBlank { "Connected" }
+        )
+    }
+
+    private fun restoreActiveCall() {
+        if (!SipCoreHolder.isCallActive) {
+            return
+        }
+
+        isCallMinimized = false
+        rememberScreenBeforeCall()
+
+        uiState = uiState.copy(
+            currentScreen = Screen.ActiveCall,
+            status = uiState.status.ifBlank { "Connected" }
+        )
+    }
+
     private fun makeOutgoingCall(number: String) {
+        rememberScreenBeforeCall()
+        isCallMinimized = false
+
         val cleanNumber = number.trim()
 
         if (cleanNumber.isBlank()) {
@@ -3296,6 +3566,7 @@ class MainActivity : ComponentActivity(), SipEvents {
     }
 
     private fun answerIncomingCall() {
+        isCallMinimized = false
 
         safeRun("cancel incoming notification") {
             NotificationHelper.cancelIncomingCall(this)
@@ -3353,6 +3624,8 @@ class MainActivity : ComponentActivity(), SipEvents {
         SipCoreHolder.isCallActive = false
         SipCoreHolder.activeNumber = ""
         SipCoreHolder.callStatus = ""
+        screenBeforeActiveCall = Screen.Home
+        isCallMinimized = false
 
         uiState = uiState.copy(
             currentScreen = Screen.DialPad,
@@ -3378,6 +3651,8 @@ class MainActivity : ComponentActivity(), SipEvents {
         SipCoreHolder.isCallActive = false
         SipCoreHolder.activeNumber = ""
         SipCoreHolder.callStatus = ""
+        screenBeforeActiveCall = Screen.Home
+        isCallMinimized = false
 
         uiState = uiState.copy(
             currentScreen = Screen.DialPad,
@@ -3734,6 +4009,9 @@ class MainActivity : ComponentActivity(), SipEvents {
                 return@safeRun
             }
 
+            rememberScreenBeforeCall()
+            isCallMinimized = false
+
             currentCallNumber =
                 extractExtensionFromDisplay(cleanCaller)
 
@@ -3820,11 +4098,21 @@ class MainActivity : ComponentActivity(), SipEvents {
                             SipCoreHolder.isCallActive = true
                             SipCoreHolder.callStatus = "Connected"
 
-                            uiState = uiState.copy(
-                                currentScreen = Screen.ActiveCall,
-                                status = "Participant disconnected",
-                                conferenceParticipants = conferenceMembers.toList()
-                            )
+                            uiState =
+                                if (isCallMinimized) {
+                                    uiState.copy(
+                                        status = "Participant disconnected",
+                                        conferenceParticipants =
+                                            conferenceMembers.toList()
+                                    )
+                                } else {
+                                    uiState.copy(
+                                        currentScreen = Screen.ActiveCall,
+                                        status = "Participant disconnected",
+                                        conferenceParticipants =
+                                            conferenceMembers.toList()
+                                    )
+                                }
 
                             return@safeRun
                         }
@@ -3838,6 +4126,8 @@ class MainActivity : ComponentActivity(), SipEvents {
                         SipCoreHolder.isCallActive = false
                         SipCoreHolder.activeNumber = ""
                         SipCoreHolder.callStatus = "Call ended"
+                        screenBeforeActiveCall = Screen.Home
+                        isCallMinimized = false
 
                         uiState = uiState.copy(
                             currentScreen = Screen.DialPad,
@@ -3867,31 +4157,48 @@ class MainActivity : ComponentActivity(), SipEvents {
                         SipCoreHolder.activeNumber = number
                         SipCoreHolder.callStatus = "Connected"
 
-                        uiState = uiState.copy(
-                            currentScreen = Screen.ActiveCall,
-                            activeNumber = number,
-                            caller = "",
-                            status = "Connected",
-                            conferenceParticipants = conferenceMembers.toList()
-                        )
+                        uiState =
+                            if (isCallMinimized) {
+                                uiState.copy(
+                                    activeNumber = number,
+                                    caller = "",
+                                    status = "Connected",
+                                    conferenceParticipants =
+                                        conferenceMembers.toList()
+                                )
+                            } else {
+                                uiState.copy(
+                                    currentScreen = Screen.ActiveCall,
+                                    activeNumber = number,
+                                    caller = "",
+                                    status = "Connected",
+                                    conferenceParticipants =
+                                        conferenceMembers.toList()
+                                )
+                            }
                     }
 
                     else -> {
 
-                        uiState = if (
-                            SipCoreHolder.isCallActive &&
-                            uiState.currentScreen != Screen.IncomingCall
-                        ) {
-                            uiState.copy(
-                                currentScreen = Screen.ActiveCall,
-                                status = state,
-                                conferenceParticipants = conferenceMembers.toList()
-                            )
-                        } else {
-                            uiState.copy(
-                                status = state
-                            )
-                        }
+                        uiState =
+                            if (
+                                SipCoreHolder.isCallActive &&
+                                !isCallMinimized &&
+                                uiState.currentScreen != Screen.IncomingCall
+                            ) {
+                                uiState.copy(
+                                    currentScreen = Screen.ActiveCall,
+                                    status = state,
+                                    conferenceParticipants =
+                                        conferenceMembers.toList()
+                                )
+                            } else {
+                                uiState.copy(
+                                    status = state,
+                                    conferenceParticipants =
+                                        conferenceMembers.toList()
+                                )
+                            }
                     }
                 }
             }
@@ -4604,6 +4911,7 @@ class MainActivity : ComponentActivity(), SipEvents {
 
             if (
                 SipCoreHolder.isCallActive &&
+                !isCallMinimized &&
                 SipCoreHolder.callStatus != "Incoming call"
             ) {
 
@@ -5198,23 +5506,42 @@ class MainActivity : ComponentActivity(), SipEvents {
     }
 
     private fun navigateSafely(screen: Screen) {
+        when {
+            screen == Screen.ActiveCall -> {
+                isCallMinimized = false
 
-        if (
-            SipCoreHolder.isCallActive &&
-            screen != Screen.ActiveCall &&
-            screen != Screen.IncomingCall
-        ) {
+                uiState = uiState.copy(
+                    currentScreen = Screen.ActiveCall
+                )
+            }
 
-            uiState = uiState.copy(
-                currentScreen = Screen.ActiveCall
-            )
+            screen == Screen.IncomingCall -> {
+                isCallMinimized = false
 
-            return
+                uiState = uiState.copy(
+                    currentScreen = Screen.IncomingCall
+                )
+            }
+
+            SipCoreHolder.isCallActive -> {
+                /*
+                 * Navigating away from an ongoing call must not reopen
+                 * ActiveCallScreen. Treat normal navigation as minimizing
+                 * the call and keep the compact call bar visible.
+                 */
+                isCallMinimized = true
+
+                uiState = uiState.copy(
+                    currentScreen = screen
+                )
+            }
+
+            else -> {
+                uiState = uiState.copy(
+                    currentScreen = screen
+                )
+            }
         }
-
-        uiState = uiState.copy(
-            currentScreen = screen
-        )
     }
 
     private fun registerFirebaseToken() {

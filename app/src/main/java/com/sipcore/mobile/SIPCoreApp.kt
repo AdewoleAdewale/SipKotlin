@@ -1,84 +1,123 @@
 package com.sipcore.mobile
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.CardDefaults
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import coil.compose.AsyncImage
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.rememberDrawerState
-import androidx.compose.material3.DrawerValue
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.material3.LinearProgressIndicator
-import kotlinx.coroutines.delay
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.ClickableText
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Dialpad
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoCall
-
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 
 private fun formatDuration(seconds: Int): String {
     val mins = seconds / 60
@@ -140,6 +179,9 @@ fun SIPCoreApp(
     onCreateContact: (String, String) -> Unit,
     onOpenHome: () -> Unit,
     onRemoveConferenceParticipant: (String) -> Unit,
+    isCallActive: Boolean,
+    onMinimizeActiveCall: () -> Unit,
+    onRestoreActiveCall: () -> Unit,
     onReactToMessage: (String, String) -> Unit,
     onDeleteMessageRemote: (String) -> Unit,
     onClearHistory: () -> Unit,
@@ -205,7 +247,7 @@ fun SIPCoreApp(
         assignedExtensions: List<String>,
         teamLeadExtension: String,
         watcherExtensions: List<String>,
-        checklistItems: List<CreateWorkTaskChecklistItemRequest>
+        checklistItems: List<UpdateWorkTaskChecklistItemRequest>
     ) -> Unit,
     onRefreshWorkDeskTaskDetail: (WorkTaskDto) -> Unit,
     onOpenMailMessage: (MailMessageDto) -> Unit,
@@ -293,435 +335,551 @@ fun SIPCoreApp(
             onLogout = onLogout
         ) { onOpenDrawer ->
 
-            when (state.currentScreen) {
+            Box(
+                modifier = Modifier.fillMaxSize()
+            ) {
+                when (state.currentScreen) {
 
-                Screen.Home ->
-                    HomeScreen(
-                        state = state,
-                        onOpenDialer = onBackToDialPad,
-                        onOpenContacts = onOpenContacts,
-                        onOpenMessages = onOpenMessages,
-                        onOpenHistory = onOpenHistory,
-                        onOpenGroups = onOpenGroups,
-                        onOpenProfile = onOpenProfile,
-                        onOpenSettings = {},
-                        onLogout = onLogout,
-                        onOpenWorkDesk = onOpenWorkDesk,
-                        onOpenDrawer = onOpenDrawer
-                    )
+                    Screen.Home ->
+                        HomeScreen(
+                            state = state,
+                            onOpenDialer = onBackToDialPad,
+                            onOpenContacts = onOpenContacts,
+                            onOpenMessages = onOpenMessages,
+                            onOpenHistory = onOpenHistory,
+                            onOpenGroups = onOpenGroups,
+                            onOpenProfile = onOpenProfile,
+                            onOpenSettings = {},
+                            onLogout = onLogout,
+                            onOpenWorkDesk = onOpenWorkDesk,
+                            onOpenDrawer = onOpenDrawer
+                        )
 
-                Screen.DialPad ->
-                    DialPadScreen(
-                        state = state,
-                        onCall = onCall,
-                        onOpenMessages = onOpenMessages,
-                        onOpenHistory = onOpenHistory,
-                        onOpenProfile = onOpenProfile,
-                        onOpenContacts = onOpenContacts,
-                        onLogout = onLogout,
-                        onOpenDrawer = onOpenDrawer
-                    )
+                    Screen.DialPad ->
+                        DialPadScreen(
+                            state = state,
+                            onCall = onCall,
+                            onOpenMessages = onOpenMessages,
+                            onOpenHistory = onOpenHistory,
+                            onOpenProfile = onOpenProfile,
+                            onOpenContacts = onOpenContacts,
+                            onLogout = onLogout,
+                            onOpenDrawer = onOpenDrawer
+                        )
 
-                Screen.Conversations ->
-                    ConversationsScreen(
-                        conversations = conversations,
-                        contacts = contacts,
-                        onOpenConversation = onOpenConversation,
-                        onNewMessage = onNewMessage,
-                        onBack = onBackToDialPad,
-                        onOpenDialer = onBackToDialPad,
-                        onOpenContacts = onOpenContacts,
-                        onOpenHistory = onOpenHistory,
-                        onOpenProfile = onOpenProfile,
-                        onOpenDrawer = onOpenDrawer
-                    )
+                    Screen.Conversations ->
+                        ConversationsScreen(
+                            conversations = conversations,
+                            contacts = contacts,
+                            onOpenConversation = onOpenConversation,
+                            onNewMessage = onNewMessage,
+                            onBack = onBackToDialPad,
+                            onOpenDialer = onBackToDialPad,
+                            onOpenContacts = onOpenContacts,
+                            onOpenHistory = onOpenHistory,
+                            onOpenProfile = onOpenProfile,
+                            onOpenDrawer = onOpenDrawer
+                        )
 
-                Screen.CallHistory ->
-                    CallHistoryScreen(
-                        callLogs = callLogs,
-                        contacts = contacts,
-                        onBack = onBackToDialPad,
-                        onOpenDialer = onBackToDialPad,
-                        onOpenContacts = onOpenContacts,
-                        onOpenMessages = onOpenMessages,
-                        onCall = onCall,
-                        onOpenProfile = onOpenProfile,
-                        onOpenDrawer = onOpenDrawer,
-                        onClearHistory = onClearHistory,
-                    )
+                    Screen.CallHistory ->
+                        CallHistoryScreen(
+                            callLogs = callLogs,
+                            contacts = contacts,
+                            onBack = onBackToDialPad,
+                            onOpenDialer = onBackToDialPad,
+                            onOpenContacts = onOpenContacts,
+                            onOpenMessages = onOpenMessages,
+                            onCall = onCall,
+                            onOpenProfile = onOpenProfile,
+                            onOpenDrawer = onOpenDrawer,
+                            onClearHistory = onClearHistory,
+                        )
 
-                Screen.Contacts ->
-                    ContactsScreen(
-                        contacts = contacts,
-                        onBack = onBackToDialPad,
-                        onOpenMessages = onOpenMessages,
-                        onOpenHistory = onOpenHistory,
-                        onOpenProfile = onOpenProfile,
-                        onOpenGroups = onOpenGroups,
-                        onCallContact = onCallContact,
-                        onMessageContact = onMessageContact,
-                        onCreateContact = onCreateContact,
-                        onOpenDrawer = onOpenDrawer
-                    )
+                    Screen.Contacts ->
+                        ContactsScreen(
+                            contacts = contacts,
+                            onBack = onBackToDialPad,
+                            onOpenMessages = onOpenMessages,
+                            onOpenHistory = onOpenHistory,
+                            onOpenProfile = onOpenProfile,
+                            onOpenGroups = onOpenGroups,
+                            onCallContact = onCallContact,
+                            onMessageContact = onMessageContact,
+                            onCreateContact = onCreateContact,
+                            onOpenDrawer = onOpenDrawer
+                        )
 
-                Screen.Groups ->
-                    GroupsScreen(
-                        groups = groups,
-                        onOpenGroup = onOpenGroup,
-                        onCreateGroup = onCreateGroup,
-                        onBack = onBackToDialPad,
-                        onOpenContacts = onOpenContacts,
-                        onOpenMessages = onOpenMessages,
-                        onOpenHistory = onOpenHistory,
-                        onOpenDrawer = onOpenDrawer
-                    )
+                    Screen.Groups ->
+                        GroupsScreen(
+                            groups = groups,
+                            onOpenGroup = onOpenGroup,
+                            onCreateGroup = onCreateGroup,
+                            onBack = onBackToDialPad,
+                            onOpenContacts = onOpenContacts,
+                            onOpenMessages = onOpenMessages,
+                            onOpenHistory = onOpenHistory,
+                            onOpenDrawer = onOpenDrawer
+                        )
 
-                Screen.GroupChat ->
-                    GroupChatScreen(
-                        groupName = selectedGroupName,
-                        members = selectedGroupMembers,
-                        onSendGroupMessage = onSendGroupMessage,
-                        onBack = {
-                            onOpenGroups()
-                        },
-                        onOpenContacts = onOpenContacts,
-                        onOpenMessages = onOpenMessages,
-                        onOpenHistory = onOpenHistory,
-                        onOpenDrawer = onOpenDrawer
-                    )
+                    Screen.GroupChat ->
+                        GroupChatScreen(
+                            groupName = selectedGroupName,
+                            members = selectedGroupMembers,
+                            onSendGroupMessage = onSendGroupMessage,
+                            onBack = {
+                                onOpenGroups()
+                            },
+                            onOpenContacts = onOpenContacts,
+                            onOpenMessages = onOpenMessages,
+                            onOpenHistory = onOpenHistory,
+                            onOpenDrawer = onOpenDrawer
+                        )
 
-                Screen.GroupDetails ->
-                    GroupDetailsScreen(
-                        groupName = selectedGroupName,
-                        members = selectedGroupMembers,
-                        contacts = contacts,
-                        onBack = onOpenGroups,
-                        onAddMember = onAddMemberToGroup,
-                        onRemoveMember = onRemoveMemberFromGroup,
-                        onCallGroup = onCallGroup,
-                        onOpenGroupChat = onOpenGroupChat,
-                        onOpenDrawer = onOpenDrawer
-                    )
+                    Screen.GroupDetails ->
+                        GroupDetailsScreen(
+                            groupName = selectedGroupName,
+                            members = selectedGroupMembers,
+                            contacts = contacts,
+                            onBack = onOpenGroups,
+                            onAddMember = onAddMemberToGroup,
+                            onRemoveMember = onRemoveMemberFromGroup,
+                            onCallGroup = onCallGroup,
+                            onOpenGroupChat = onOpenGroupChat,
+                            onOpenDrawer = onOpenDrawer
+                        )
 
-                Screen.IncomingCall ->
-                    IncomingCallScreen(
-                        state = state,
-                        onAnswer = onAnswer,
-                        onReject = onReject
-                    )
+                    Screen.IncomingCall ->
+                        IncomingCallScreen(
+                            state = state,
+                            onAnswer = onAnswer,
+                            onReject = onReject
+                        )
 
-                Screen.ActiveCall ->
-                    ActiveCallScreen(
-                        state = state,
-                        contacts = contacts,
-                        onHangup = onHangup,
-                        onMute = onMute,
-                        onHold = onHold,
-                        onSpeaker = onSpeaker,
-                        onAddConference = onAddConference,
-                        onRemoveConferenceParticipant = onRemoveConferenceParticipant,
-                        onSendDtmf = onSendDtmf,
-                    )
+                    Screen.ActiveCall ->
+                        ActiveCallScreen(
+                            state = state,
+                            contacts = contacts,
+                            onHangup = onHangup,
+                            onMute = onMute,
+                            onHold = onHold,
+                            onSpeaker = onSpeaker,
+                            onAddConference = onAddConference,
+                            onRemoveConferenceParticipant = onRemoveConferenceParticipant,
+                            onSendDtmf = onSendDtmf,
+                            onMinimize = onMinimizeActiveCall
+                        )
 
-                Screen.Chat ->
-                    ChatScreen(
-                        state = state,
-                        contacts = contacts,
-                        messages = selectedMessages,
-                        onSendMessage = onSendMessage,
-                        onBack = {
-                            AudioPlayerHelper.stop()
-                            onOpenMessages()
-                        },
-                        onCall = {
-                            if (state.selectedConversation.isNotBlank()) {
-                                onCall(state.selectedConversation)
+                    Screen.Chat ->
+                        ChatScreen(
+                            state = state,
+                            contacts = contacts,
+                            messages = selectedMessages,
+                            onSendMessage = onSendMessage,
+                            onBack = {
+                                AudioPlayerHelper.stop()
+                                onOpenMessages()
+                            },
+                            onCall = {
+                                if (state.selectedConversation.isNotBlank()) {
+                                    onCall(state.selectedConversation)
+                                }
+                            },
+                            onTyping = onTyping,
+                            onSendVoiceNote = onSendVoiceNote,
+                            onSendAttachment = onSendAttachment,
+                            onReactToMessage = onReactToMessage,
+                            onDeleteMessageRemote = onDeleteMessageRemote,
+                            onLoadConversation = onOpenConversation,
+                            onPlayVoiceNote = { url ->
+                                AudioPlayerHelper.play(url)
+                            },
+                            onStopVoiceNote = {
+                                AudioPlayerHelper.stop()
+                            },
+                        )
+
+                    Screen.Email ->
+                        EmailScreen(
+                            state = state,
+                            messages = mailMessages,
+                            activeMailAccount = activeMailAccount,
+                            loading = mailLoading,
+                            errorMessage = mailError,
+                            onBack = onOpenHome,
+                            onOpenDrawer = onOpenDrawer,
+                            onRefresh = onRefreshEmail,
+                            onConvertToTask = onConvertMailToTask,
+                            onConnectEmail = onConnectEmailAccount,
+                            onStartOAuth = onStartMailOAuth,
+                            onConnectManual = onConnectManualMail,
+                            onOpenMessage = onOpenMailMessage,
+                            folders = mailFolders,
+                            selectedFolderId = selectedMailFolderId,
+                            onSelectFolder = onSelectMailFolder,
+                            onComposeMail = onComposeMail,
+                            onToggleRead = onToggleMailRead,
+                            onDeleteMail = onDeleteMailFromInbox,
+                        )
+
+                    Screen.EmailDetail -> {
+                        val detailSenderContact =
+                            selectedMailMessage?.fromEmail?.let { senderEmail ->
+                                contacts.firstOrNull { contact ->
+                                    contact.email?.equals(senderEmail, ignoreCase = true) == true
+                                }
                             }
-                        },
-                        onTyping = onTyping,
-                        onSendVoiceNote = onSendVoiceNote,
-                        onSendAttachment = onSendAttachment,
-                        onReactToMessage = onReactToMessage,
-                        onDeleteMessageRemote = onDeleteMessageRemote,
-                        onLoadConversation = onOpenConversation,
-                        onPlayVoiceNote = { url ->
-                            AudioPlayerHelper.play(url)
-                        },
-                        onStopVoiceNote = {
-                            AudioPlayerHelper.stop()
-                        },
-                    )
 
-                Screen.Email ->
-                    EmailScreen(
-                        state = state,
-                        messages = mailMessages,
-                        activeMailAccount = activeMailAccount,
-                        loading = mailLoading,
-                        errorMessage = mailError,
-                        onBack = onOpenHome,
-                        onOpenDrawer = onOpenDrawer,
-                        onRefresh = onRefreshEmail,
-                        onConvertToTask = onConvertMailToTask,
-                        onConnectEmail = onConnectEmailAccount,
-                        onStartOAuth = onStartMailOAuth,
-                        onConnectManual = onConnectManualMail,
-                        onOpenMessage = onOpenMailMessage,
-                        folders = mailFolders,
-                        selectedFolderId = selectedMailFolderId,
-                        onSelectFolder = onSelectMailFolder,
-                        onComposeMail = onComposeMail,
-                        onToggleRead = onToggleMailRead,
-                        onDeleteMail = onDeleteMailFromInbox,
-                    )
+                        EmailDetailScreen(
+                            mail = selectedMailMessage,
+                            senderContact = detailSenderContact,
+                            onBack = onBackToEmail,
+                            onOpenDrawer = onOpenDrawer,
+                            onConvertToTask = {
+                                selectedMailMessage?.let { detail ->
+                                    mailMessages
+                                        .firstOrNull { it.id == detail.id }
+                                        ?.let(onConvertMailToTask)
+                                }
+                            },
+                            onReply = {
+                                selectedMailMessage?.let(onReplyMail)
+                            },
+                            onReplyAll = {
+                                selectedMailMessage?.let(onReplyAllMail)
+                            },
+                            onForward = {
+                                selectedMailMessage?.let(onForwardMail)
+                            },
+                            onOpenThread = { threadId ->
+                                onOpenMailThread(threadId)
+                            },
+                            onOpenAttachment = onOpenMailAttachment,
+                            onCallSender = onCall,
+                            onChatSender = onOpenConversation,
+                            onViewSenderProfile = { contact ->
+                                // Optional: later open a profile screen for this contact
+                            },
+                            onViewSenderCompany = { companyId ->
+                                // Optional: later open a company profile screen
+                            },
+                            onAcceptCalendarInvite = onAcceptCalendarInvite,
+                            onTentativeCalendarInvite = onTentativeCalendarInvite,
+                            onDeclineCalendarInvite = onDeclineCalendarInvite,
+                        )
+                    }
 
-                Screen.EmailDetail -> {
-                    val detailSenderContact =
-                        selectedMailMessage?.fromEmail?.let { senderEmail ->
-                            contacts.firstOrNull { contact ->
-                                contact.email?.equals(senderEmail, ignoreCase = true) == true
-                            }
-                        }
+                    Screen.EmailCompose -> {
+                        EmailComposeScreen(
+                            activeMailAccount = activeMailAccount,
+                            mode = emailComposeMode,
+                            sourceMail = emailComposeSource,
+                            onBack = onBackToEmail,
+                            onSend = onSendMail,
 
-                    EmailDetailScreen(
-                        mail = selectedMailMessage,
-                        senderContact = detailSenderContact,
-                        onBack = onBackToEmail,
-                        onOpenDrawer = onOpenDrawer,
-                        onConvertToTask = {
-                            selectedMailMessage?.let { detail ->
+                            selectedAttachments = selectedEmailAttachments,
+
+                            onPickAttachments = {
+                                onPickEmailAttachments()
+                            },
+
+                            onRemoveAttachment = { attachment ->
+                                onRemoveEmailAttachment(attachment)
+                            },
+                            onSaveDraft = onSaveMailDraft,
+                            extensionNumber = state.extension
+                        )
+                    }
+
+                    Screen.EmailThread -> {
+                        EmailThreadScreen(
+                            threadId = selectedMailThreadId,
+                            messages = mailThreadMessages,
+                            loading = mailLoading,
+                            errorMessage = mailError,
+                            onBack = onBackToEmail,
+                            onOpenDrawer = onOpenDrawer,
+                            onReply = onReplyMail,
+                            onReplyAll = onReplyAllMail,
+                            onForward = onForwardMail,
+                            onConvertToTask = { detail ->
                                 mailMessages
                                     .firstOrNull { it.id == detail.id }
                                     ?.let(onConvertMailToTask)
-                            }
-                        },
-                        onReply = {
-                            selectedMailMessage?.let(onReplyMail)
-                        },
-                        onReplyAll = {
-                            selectedMailMessage?.let(onReplyAllMail)
-                        },
-                        onForward = {
-                            selectedMailMessage?.let(onForwardMail)
-                        },
-                        onOpenThread = { threadId ->
-                            onOpenMailThread(threadId)
-                        },
-                        onOpenAttachment = onOpenMailAttachment,
-                        onCallSender = onCall,
-                        onChatSender = onOpenConversation,
-                        onViewSenderProfile = { contact ->
-                            // Optional: later open a profile screen for this contact
-                        },
-                        onViewSenderCompany = { companyId ->
-                            // Optional: later open a company profile screen
-                        },
-                        onAcceptCalendarInvite = onAcceptCalendarInvite,
-                        onTentativeCalendarInvite = onTentativeCalendarInvite,
-                        onDeclineCalendarInvite = onDeclineCalendarInvite,
-                    )
+                            },
+                            folders = mailFolders,
+                            onDelete = onDeleteMail,
+                            onMove = onMoveMail,
+                            onCopy = onCopyMail,
+                            onOpenAttachment = onOpenMailAttachment,
+                            onConvertThreadToTask = {
+                                onConvertMailThreadToTask(mailThreadMessages)
+                            },
+                            contacts = contacts,
+                            onCallSender = onCall,
+                            onChatSender = onOpenConversation,
+                            onViewSenderProfile = { contact ->
+                                // later: open profile
+                            },
+                            onViewSenderCompany = { companyId ->
+                                // later: open company
+                            },
+                            emailAiLoading = emailAiLoading,
+                            emailAiSummary = emailAiSummary,
+                            emailAiActionItems = emailAiActionItems,
+                            emailAiSuggestedReply = emailAiSuggestedReply,
+                            emailAiMeetingDetected = emailAiMeetingDetected,
+                            emailAiMeetingTitle = emailAiMeetingTitle,
+                            emailAiMeetingTime = emailAiMeetingTime,
+                            onAnalyzeEmailThread = onAnalyzeEmailThread,
+                        )
+                    }
+
+                    Screen.EmailSearch -> Unit
+
+                    Screen.EmailAttachmentPreview -> {
+                        EmailAttachmentPreviewScreen(
+                            attachment = selectedMailAttachment,
+                            progress = attachmentDownloadProgress,
+                            localUri = attachmentLocalUri,
+                            errorMessage = attachmentPreviewError,
+                            onBack = onBackToEmail,
+                            onOpenDrawer = onOpenDrawer,
+                            onDownload = onDownloadMailAttachment,
+                            onOpenWith = onOpenMailAttachmentWith,
+                            onShare = onShareMailAttachment
+                        )
+                    }
+
+                    Screen.Profile ->
+                        ProfileScreen(
+                            state = state,
+                            onBack = onBackToDialPad,
+                            onLogout = onLogout,
+                            onOpenDrawer = onOpenDrawer,
+                            creators = workTaskCreators,
+                        )
+
+                    Screen.Settings -> {
+                        SettingsScreen(
+                            extension = state.extension,
+                            outboundNumber = state.outboundNumber,
+                            hasOutboundNumber = state.outboundNumber.isNotBlank(),
+                            voicemailEnabled = state.voicemailEnabled,
+                            callRecordingEnabled = state.callRecordingEnabled,
+                            isPremiumUser = state.isPremiumUser,
+                            onBack = onBackToDialPad,
+                            onChangePassword = onChangePassword,
+                            onOpenDrawer = onOpenDrawer
+                        )
+                    }
+
+                    Screen.WorkDesk,
+                    Screen.WorkDeskTask,
+                    Screen.WorkDeskCreateTask,
+                    Screen.WorkDeskApprovals,
+                    Screen.WorkDeskEditTask -> {
+
+                        WorkDeskHomeView(
+                            state = state,
+                            tasks = workTasks,
+                            loading = workDeskLoading,
+                            errorMessage = workDeskError,
+
+                            onBack = {
+                                onOpenHome()
+                            },
+                            onCreateTask = onCreateWorkDeskTask,
+                            onStartTask = onStartWorkDeskTask,
+                            onHoldTask = onHoldWorkDeskTask,
+                            onCompleteTask = onCompleteWorkDeskTask,
+
+                            onUploadAttachment = onUploadWorkDeskAttachment,
+
+                            onSendComment = onSendWorkDeskComment,
+                            contacts = contacts,
+                            templates = workTaskTemplates,
+                            creators = workTaskCreators,
+
+                            onApproveTask = onApproveWorkDeskTask,
+                            onRejectTask = onRejectWorkDeskTask,
+                            dashboard = workDeskDashboard,
+
+                            selectedTaskDetail = selectedWorkTaskDetail,
+                            onLoadTaskDetail = onLoadWorkDeskTaskDetail,
+
+                            onCallExtension = { extension ->
+                                onCall(extension)
+                            },
+
+                            onMessageExtension = { extension ->
+                                onOpenConversation(extension)
+                            },
+                            onToggleChecklistItem = onToggleWorkDeskChecklistItem,
+
+                            onSendWorkDeskReply = onSendWorkDeskReply,
+                            onOpenWorkDeskAttachment = onOpenWorkDeskAttachment,
+                            taskDetailsById = workDeskTaskDetailsById,
+                            onDownloadTaskReport = onDownloadTaskReport,
+                            isDownloadingTaskReport = isDownloadingTaskReport,
+                            selectedEditTask = selectedEditWorkTask,
+                            isEditingTask = isEditingWorkTask,
+                            editTaskError = editWorkTaskError,
+                            onEditTask = onEditWorkDeskTask,
+                            onUpdateTask = onUpdateWorkDeskTask,
+                            onRefreshTaskDetail = onRefreshWorkDeskTaskDetail,
+                        )
+                    }
+
+                    Screen.MeetingHome -> {
+                        MeetingHomeView(
+                            meetings = meetings,
+                            onCreateMeeting = onOpenMeetingCreate,
+                            onOpenMeeting = onOpenMeeting,
+                            onJoinMeeting = onJoinMeeting,
+                            onRefresh = onRefreshMeetings
+                        )
+                    }
+
+                    Screen.MeetingCreate -> {
+                        MeetingCreateView(
+                            contacts = contacts,
+                            currentExtension = state.extension,
+                            onBack = onBackToMeetingHome,
+                            onCreate = onCreateMeeting
+                        )
+                    }
+
+                    Screen.MeetingDetail -> {
+                        MeetingDetailView(
+                            meeting = selectedMeeting,
+                            meetingId = state.selectedMeetingId,
+                            conferenceNumber = state.selectedMeetingConferenceNumber,
+                            currentExtension = state.extension,
+                            onBack = onBackToMeetingHome,
+                            onJoin = onJoinMeeting,
+                            onStart = onStartMeeting,
+                            onEnd = onEndMeeting,
+                            onLock = onLockMeeting,
+                            onUnlock = onUnlockMeeting,
+                            onRefreshLive = onRefreshMeetingLive,
+                            liveMembersText = meetingLiveText
+                        )
+                    }
+
+                    Screen.Login -> Unit
                 }
 
-                Screen.EmailCompose -> {
-                    EmailComposeScreen(
-                        activeMailAccount = activeMailAccount,
-                        mode = emailComposeMode,
-                        sourceMail = emailComposeSource,
-                        onBack = onBackToEmail,
-                        onSend = onSendMail,
-
-                        selectedAttachments = selectedEmailAttachments,
-
-                        onPickAttachments = {
-                            onPickEmailAttachments()
-                        },
-
-                        onRemoveAttachment = { attachment ->
-                            onRemoveEmailAttachment(attachment)
-                        },
-                        onSaveDraft = onSaveMailDraft,
-                        extensionNumber = state.extension
-                    )
-                }
-
-                Screen.EmailThread -> {
-                    EmailThreadScreen(
-                        threadId = selectedMailThreadId,
-                        messages = mailThreadMessages,
-                        loading = mailLoading,
-                        errorMessage = mailError,
-                        onBack = onBackToEmail,
-                        onOpenDrawer = onOpenDrawer,
-                        onReply = onReplyMail,
-                        onReplyAll = onReplyAllMail,
-                        onForward = onForwardMail,
-                        onConvertToTask = { detail ->
-                            mailMessages
-                                .firstOrNull { it.id == detail.id }
-                                ?.let(onConvertMailToTask)
-                        },
-                        folders = mailFolders,
-                        onDelete = onDeleteMail,
-                        onMove = onMoveMail,
-                        onCopy = onCopyMail,
-                        onOpenAttachment = onOpenMailAttachment,
-                        onConvertThreadToTask = {
-                            onConvertMailThreadToTask(mailThreadMessages)
-                        },
-                        contacts = contacts,
-                        onCallSender = onCall,
-                        onChatSender = onOpenConversation,
-                        onViewSenderProfile = { contact ->
-                            // later: open profile
-                        },
-                        onViewSenderCompany = { companyId ->
-                            // later: open company
-                        },
-                        emailAiLoading = emailAiLoading,
-                        emailAiSummary = emailAiSummary,
-                        emailAiActionItems = emailAiActionItems,
-                        emailAiSuggestedReply = emailAiSuggestedReply,
-                        emailAiMeetingDetected = emailAiMeetingDetected,
-                        emailAiMeetingTitle = emailAiMeetingTitle,
-                        emailAiMeetingTime = emailAiMeetingTime,
-                        onAnalyzeEmailThread = onAnalyzeEmailThread,
-                    )
-                }
-
-                Screen.EmailSearch -> Unit
-
-                Screen.EmailAttachmentPreview -> {
-                    EmailAttachmentPreviewScreen(
-                        attachment = selectedMailAttachment,
-                        progress = attachmentDownloadProgress,
-                        localUri = attachmentLocalUri,
-                        errorMessage = attachmentPreviewError,
-                        onBack = onBackToEmail,
-                        onOpenDrawer = onOpenDrawer,
-                        onDownload = onDownloadMailAttachment,
-                        onOpenWith = onOpenMailAttachmentWith,
-                        onShare = onShareMailAttachment
-                    )
-                }
-
-                Screen.Profile ->
-                    ProfileScreen(
+                if (
+                    isCallActive &&
+                    state.currentScreen != Screen.ActiveCall &&
+                    state.currentScreen != Screen.IncomingCall &&
+                    state.currentScreen != Screen.Login
+                ) {
+                    MinimizedActiveCallBar(
                         state = state,
-                        onBack = onBackToDialPad,
-                        onLogout = onLogout,
-                        onOpenDrawer = onOpenDrawer,
-                        creators = workTaskCreators,
-                    )
-
-                Screen.Settings -> {
-                    SettingsScreen(
-                        extension = state.extension,
-                        outboundNumber = state.outboundNumber,
-                        hasOutboundNumber = state.outboundNumber.isNotBlank(),
-                        voicemailEnabled = state.voicemailEnabled,
-                        callRecordingEnabled = state.callRecordingEnabled,
-                        isPremiumUser = state.isPremiumUser,
-                        onBack = onBackToDialPad,
-                        onChangePassword = onChangePassword,
-                        onOpenDrawer = onOpenDrawer
+                        onRestore = onRestoreActiveCall,
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .statusBarsPadding()
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
-
-                Screen.WorkDesk,
-                Screen.WorkDeskTask,
-                Screen.WorkDeskCreateTask,
-                Screen.WorkDeskApprovals,
-                Screen.WorkDeskEditTask -> {
-
-                    WorkDeskHomeView(
-                        state = state,
-                        tasks = workTasks,
-                        loading = workDeskLoading,
-                        errorMessage = workDeskError,
-
-                        onBack = {
-                            onOpenHome()
-                        },
-                        onCreateTask = onCreateWorkDeskTask,
-                        onStartTask = onStartWorkDeskTask,
-                        onHoldTask = onHoldWorkDeskTask,
-                        onCompleteTask = onCompleteWorkDeskTask,
-
-                        onUploadAttachment = onUploadWorkDeskAttachment,
-
-                        onSendComment = onSendWorkDeskComment,
-                        contacts = contacts,
-                        templates = workTaskTemplates,
-                        creators = workTaskCreators,
-
-                        onApproveTask = onApproveWorkDeskTask,
-                        onRejectTask = onRejectWorkDeskTask,
-                        dashboard = workDeskDashboard,
-
-                        selectedTaskDetail = selectedWorkTaskDetail,
-                        onLoadTaskDetail = onLoadWorkDeskTaskDetail,
-
-                        onCallExtension = { extension ->
-                            onCall(extension)
-                        },
-
-                        onMessageExtension = { extension ->
-                            onOpenConversation(extension)
-                        },
-                        onToggleChecklistItem = onToggleWorkDeskChecklistItem,
-
-                        onSendWorkDeskReply = onSendWorkDeskReply,
-                        onOpenWorkDeskAttachment = onOpenWorkDeskAttachment,
-                        taskDetailsById = workDeskTaskDetailsById,
-                        onDownloadTaskReport = onDownloadTaskReport,
-                        isDownloadingTaskReport = isDownloadingTaskReport,
-                        selectedEditTask = selectedEditWorkTask,
-                        isEditingTask = isEditingWorkTask,
-                        editTaskError = editWorkTaskError,
-                        onEditTask = onEditWorkDeskTask,
-                        onUpdateTask = onUpdateWorkDeskTask,
-                        onRefreshTaskDetail = onRefreshWorkDeskTaskDetail,
-                    )
-                }
-
-                Screen.MeetingHome -> {
-                    MeetingHomeView(
-                        meetings = meetings,
-                        onCreateMeeting = onOpenMeetingCreate,
-                        onOpenMeeting = onOpenMeeting,
-                        onJoinMeeting = onJoinMeeting,
-                        onRefresh = onRefreshMeetings
-                    )
-                }
-
-                Screen.MeetingCreate -> {
-                    MeetingCreateView(
-                        contacts = contacts,
-                        currentExtension = state.extension,
-                        onBack = onBackToMeetingHome,
-                        onCreate = onCreateMeeting
-                    )
-                }
-
-                Screen.MeetingDetail -> {
-                    MeetingDetailView(
-                        meeting = selectedMeeting,
-                        meetingId = state.selectedMeetingId,
-                        conferenceNumber = state.selectedMeetingConferenceNumber,
-                        currentExtension = state.extension,
-                        onBack = onBackToMeetingHome,
-                        onJoin = onJoinMeeting,
-                        onStart = onStartMeeting,
-                        onEnd = onEndMeeting,
-                        onLock = onLockMeeting,
-                        onUnlock = onUnlockMeeting,
-                        onRefreshLive = onRefreshMeetingLive,
-                        liveMembersText = meetingLiveText
-                    )
-                }
-
-                Screen.Login -> Unit
             }
+        }
+    }
+}
+
+@Composable
+private fun MinimizedActiveCallBar(
+    state: SipUiState,
+    onRestore: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val displayName =
+        state.activeNumber
+            .substringBefore("(")
+            .trim()
+            .ifBlank { "Call in progress" }
+
+    Surface(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .shadow(
+                    elevation = 12.dp,
+                    shape = RoundedCornerShape(20.dp)
+                )
+                .clickable {
+                    onRestore()
+                },
+        shape = RoundedCornerShape(20.dp),
+        color = SIPCoreColors.DarkBlue,
+        tonalElevation = 8.dp
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(SIPCoreColors.Success.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Call,
+                    contentDescription = null,
+                    tint = SIPCoreColors.Success,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Spacer(Modifier.width(11.dp))
+
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = displayName,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Text(
+                    text =
+                        "${state.status.ifBlank { "Connected" }} • " +
+                                formatDuration(state.callDurationSeconds),
+                    color = Color.White.copy(alpha = 0.70f),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Text(
+                text = "Return",
+                color = SIPCoreColors.Success,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
+            )
+
+            Spacer(Modifier.width(4.dp))
+
+            Icon(
+                imageVector = Icons.Default.OpenInFull,
+                contentDescription = "Return to active call",
+                tint = SIPCoreColors.Success,
+                modifier = Modifier.size(19.dp)
+            )
         }
     }
 }
@@ -1827,278 +1985,274 @@ fun ActiveCallScreen(
     onSpeaker: (Boolean) -> Unit,
     onSendDtmf: (String) -> Unit,
     onAddConference: (String) -> Unit,
-    onRemoveConferenceParticipant: (String) -> Unit
+    onRemoveConferenceParticipant: (String) -> Unit,
+    onMinimize: () -> Unit
 ) {
     var muted by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf(false) }
     var speaker by remember { mutableStateOf(false) }
     var showDialpad by remember { mutableStateOf(false) }
-
     var showContactPicker by remember { mutableStateOf(false) }
     var searchContact by remember { mutableStateOf("") }
+    var participantsExpanded by remember { mutableStateOf(false) }
 
-    val filteredContacts = contacts.filter {
-        it.extension.contains(searchContact, true) ||
-                it.displayName.contains(searchContact, true)
-    }
+    val filteredContacts =
+        remember(contacts, searchContact, state.conferenceParticipants) {
+            contacts
+                .filter { contact ->
+                    contact.extension.contains(searchContact, ignoreCase = true) ||
+                            contact.displayName.contains(searchContact, ignoreCase = true) ||
+                            contact.companyName.contains(searchContact, ignoreCase = true)
+                }
+                .filterNot { contact ->
+                    state.conferenceParticipants.any { participant ->
+                        participant.contains(contact.extension, ignoreCase = true)
+                    }
+                }
+        }
 
     val activeName =
-        state.activeNumber.substringBefore("(").trim()
+        state.activeNumber
+            .substringBefore("(")
+            .trim()
+            .ifBlank { "Unknown Caller" }
 
     val activeExtension =
         state.activeNumber
-            .substringAfter("(")
-            .substringBefore(")")
+            .substringAfter("(", "")
+            .substringBefore(")", "")
             .trim()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SIPCoreColors.DarkBlue)
-            .navigationBarsPadding()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    val visibleParticipants =
+        if (participantsExpanded) {
+            state.conferenceParticipants
+        } else {
+            state.conferenceParticipants.take(4)
+        }
+
+    val hiddenParticipantCount =
+        (state.conferenceParticipants.size - visibleParticipants.size)
+            .coerceAtLeast(0)
+
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(SIPCoreColors.DarkBlue)
+                .statusBarsPadding()
+                .navigationBarsPadding()
     ) {
-
-        Spacer(Modifier.height(28.dp))
-
-        Text(
-            text = state.status,
-            color = Color.White.copy(alpha = 0.82f),
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Medium
-        )
-
-        Spacer(Modifier.height(26.dp))
-
-        Box(
-            modifier = Modifier
-                .size(122.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f)),
-            contentAlignment = Alignment.Center
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding =
+                PaddingValues(
+                    start = 18.dp,
+                    end = 18.dp,
+                    top = 10.dp,
+                    bottom = 128.dp
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Image(
-                painter = painterResource(R.drawable.sipcore_logo),
-                contentDescription = null,
-                modifier = Modifier.size(76.dp)
-            )
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        Text(
-            text = activeName.ifBlank { "Unknown Caller" },
-            color = Color.White,
-            fontSize = 32.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-        )
-
-        if (activeExtension.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
-
-            Text(
-                text = "($activeExtension)",
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 22.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        Text(
-            text = formatDuration(state.callDurationSeconds),
-            color = Color.White.copy(alpha = 0.82f),
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Medium
-        )
-
-        if (state.conferenceParticipants.isNotEmpty()) {
-            Spacer(Modifier.height(20.dp))
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = Color.White.copy(alpha = 0.10f)
+            item {
+                ActiveCallTopBar(
+                    status = state.status,
+                    duration = formatDuration(state.callDurationSeconds),
+                    onMinimize = onMinimize
                 )
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp)
+            }
+
+            item {
+                Spacer(Modifier.height(18.dp))
+
+                Box(
+                    modifier =
+                        Modifier
+                            .size(88.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.10f)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Conference Participants",
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
+                    Image(
+                        painter = painterResource(R.drawable.sipcore_logo),
+                        contentDescription = "SIPCore",
+                        modifier = Modifier.size(58.dp)
                     )
+                }
 
-                    Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
 
-                    state.conferenceParticipants.forEach { participant ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                Text(
+                    text = activeName,
+                    color = Color.White,
+                    fontSize = 27.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                )
+
+                if (activeExtension.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+
+                    Text(
+                        text = "Ext. $activeExtension",
+                        color = Color.White.copy(alpha = 0.68f),
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    text = formatDuration(state.callDurationSeconds),
+                    color = Color.White.copy(alpha = 0.86f),
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            if (state.conferenceParticipants.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(18.dp))
+
+                    ConferenceParticipantSection(
+                        participants = visibleParticipants,
+                        totalCount = state.conferenceParticipants.size,
+                        hiddenCount = hiddenParticipantCount,
+                        expanded = participantsExpanded,
+                        contacts = contacts,
+                        onToggleExpanded = {
+                            participantsExpanded = !participantsExpanded
+                        },
+                        onRemoveParticipant = onRemoveConferenceParticipant
+                    )
+                }
+            }
+
+            item {
+                Spacer(Modifier.height(20.dp))
+
+                ActiveCallControls(
+                    muted = muted,
+                    held = held,
+                    speaker = speaker,
+                    dialpadVisible = showDialpad,
+                    onToggleMute = {
+                        muted = !muted
+                        onMute(muted)
+                    },
+                    onToggleSpeaker = {
+                        speaker = !speaker
+                        onSpeaker(speaker)
+                    },
+                    onToggleHold = {
+                        held = !held
+                        onHold(held)
+                    },
+                    onToggleDialpad = {
+                        showDialpad = !showDialpad
+                    }
+                )
+            }
+
+            if (showDialpad) {
+                item {
+                    Spacer(Modifier.height(18.dp))
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor = Color.White.copy(alpha = 0.08f)
+                            )
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(SIPCoreColors.Success)
+                            DtmfDialpad(
+                                onDigitPressed = onSendDtmf
                             )
-
-                            Spacer(Modifier.width(10.dp))
-
-                            Text(
-                                text = participant,
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            IconButton(
-                                onClick = {
-                                    onRemoveConferenceParticipant(participant)
-                                },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.CallEnd,
-                                    contentDescription = "Remove participant",
-                                    tint = SIPCoreColors.Danger,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
                         }
-
-                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }
-        }
 
-        Spacer(Modifier.height(26.dp))
+            item {
+                Spacer(Modifier.height(18.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            CallControlButton(
-                icon = Icons.Default.MicOff,
-                label = if (muted) "Unmute" else "Mute",
-                active = muted
-            ) {
-                val newMuted = !muted
-                muted = newMuted
-                onMute(newMuted)
-            }
+                Button(
+                    onClick = {
+                        showContactPicker = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = SIPCoreColors.Primary
+                        )
+                ) {
+                    Icon(
+                        Icons.Default.PersonAdd,
+                        contentDescription = null,
+                        tint = Color.White
+                    )
 
-            CallControlButton(
-                icon = Icons.Default.VolumeUp,
-                label = if (speaker) "Speaker Off" else "Speaker",
-                active = speaker
-            ) {
-                val newSpeaker = !speaker
-                speaker = newSpeaker
-                onSpeaker(newSpeaker)
-            }
+                    Spacer(Modifier.width(8.dp))
 
-            CallControlButton(
-                icon = Icons.Default.Pause,
-                label = if (held) "Resume" else "Hold",
-                active = held
-            ) {
-                val newHeld = !held
-                held = newHeld
-                onHold(newHeld)
-            }
-
-            CallControlButton(
-                icon = Icons.Default.Dialpad,
-                label = "Keypad",
-                active = showDialpad
-            ) {
-                showDialpad = !showDialpad
-            }
-        }
-
-        if (showDialpad) {
-            Spacer(Modifier.height(20.dp))
-
-            DtmfDialpad(
-                onDigitPressed = { digit ->
-                    onSendDtmf(digit)
+                    Text(
+                        text = "Add conference participant",
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
-            )
+            }
         }
-
-        Spacer(Modifier.height(24.dp))
-
-        Button(
-            onClick = {
-                showContactPicker = true
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = SIPCoreColors.Primary
-            )
-        ) {
-            Icon(
-                Icons.Default.PersonAdd,
-                contentDescription = null,
-                tint = Color.White
-            )
-
-            Spacer(Modifier.width(8.dp))
-
-            Text(
-                text = "Add participant from contacts",
-                color = Color.White
-            )
-        }
-
-        Spacer(Modifier.weight(1f))
 
         Box(
-            modifier = Modifier
-                .size(84.dp)
-                .clip(CircleShape)
-                .background(SIPCoreColors.Danger)
-                .clickable {
-                    onHangup()
-                },
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(SIPCoreColors.DarkBlue)
+                    .padding(horizontal = 18.dp, vertical = 18.dp),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                Icons.Default.CallEnd,
-                contentDescription = "End call",
-                tint = Color.White,
-                modifier = Modifier.size(42.dp)
-            )
+            Surface(
+                modifier =
+                    Modifier
+                        .size(72.dp)
+                        .clickable {
+                            onHangup()
+                        },
+                shape = CircleShape,
+                color = SIPCoreColors.Danger
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Default.CallEnd,
+                        contentDescription = "End call",
+                        tint = Color.White,
+                        modifier = Modifier.size(34.dp)
+                    )
+                }
+            }
         }
-
-        Spacer(Modifier.height(22.dp))
     }
 
     if (showContactPicker) {
         AlertDialog(
             onDismissRequest = {
                 showContactPicker = false
+                searchContact = ""
             },
             title = {
                 Text("Add Conference Participant")
@@ -2111,84 +2265,89 @@ fun ActiveCallScreen(
                             searchContact = it
                         },
                         placeholder = {
-                            Text("Search contacts")
+                            Text("Search name, extension or company")
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = null
+                            )
+                        },
+                        trailingIcon = {
+                            if (searchContact.isNotBlank()) {
+                                IconButton(
+                                    onClick = {
+                                        searchContact = ""
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Clear search"
+                                    )
+                                }
+                            }
                         },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        textStyle = TextStyle(
-                            color = SIPCoreColors.TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = SIPCoreColors.TextPrimary,
-                            unfocusedTextColor = SIPCoreColors.TextPrimary,
-                            focusedPlaceholderColor = SIPCoreColors.TextSecondary,
-                            unfocusedPlaceholderColor = SIPCoreColors.TextSecondary,
-                            focusedBorderColor = SIPCoreColors.Primary,
-                            unfocusedBorderColor = SIPCoreColors.Border,
-                            cursorColor = SIPCoreColors.Primary
-                        )
+                        textStyle =
+                            TextStyle(
+                                color = SIPCoreColors.TextPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                        colors =
+                            OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = SIPCoreColors.TextPrimary,
+                                unfocusedTextColor = SIPCoreColors.TextPrimary,
+                                focusedPlaceholderColor = SIPCoreColors.TextSecondary,
+                                unfocusedPlaceholderColor = SIPCoreColors.TextSecondary,
+                                focusedBorderColor = SIPCoreColors.Primary,
+                                unfocusedBorderColor = SIPCoreColors.Border,
+                                cursorColor = SIPCoreColors.Primary
+                            )
                     )
 
                     Spacer(Modifier.height(12.dp))
 
                     LazyColumn(
-                        modifier = Modifier.heightIn(max = 360.dp)
+                        modifier = Modifier.heightIn(max = 380.dp)
                     ) {
                         if (filteredContacts.isEmpty()) {
                             item {
                                 Text(
-                                    text = "No contacts found.",
+                                    text = "No available contacts found.",
                                     color = SIPCoreColors.TextSecondary,
                                     modifier = Modifier.padding(12.dp)
                                 )
                             }
                         }
 
-                        items(filteredContacts) { contact ->
+                        items(
+                            items = filteredContacts,
+                            key = { contact ->
+                                "${contact.companyName}_${contact.extension}"
+                            }
+                        ) { contact ->
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onAddConference(contact.extension)
-                                        showContactPicker = false
-                                        searchContact = ""
-                                    }
-                                    .padding(vertical = 12.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            onAddConference(contact.extension)
+                                            showContactPicker = false
+                                            searchContact = ""
+                                        }
+                                        .padding(vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0xFFDCEBFF)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = contact.displayName
-                                                .take(1)
-                                                .uppercase(),
-                                            color = SIPCoreColors.DarkBlue,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .size(11.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (contact.isOnline)
-                                                    SIPCoreColors.Success
-                                                else
-                                                    Color.Gray
-                                            )
-                                    )
-                                }
+                                ParticipantAvatar(
+                                    name = contact.displayName.ifBlank {
+                                        contact.extension
+                                    },
+                                    online = contact.isOnline,
+                                    size = 44
+                                )
 
                                 Spacer(Modifier.width(12.dp))
 
@@ -2196,21 +2355,35 @@ fun ActiveCallScreen(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(
-                                        text = contact.displayName,
+                                        text =
+                                            contact.displayName.ifBlank {
+                                                contact.extension
+                                            },
                                         fontWeight = FontWeight.Bold,
-                                        color = SIPCoreColors.TextPrimary
+                                        color = SIPCoreColors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
 
                                     Text(
-                                        text = "Ext. ${contact.extension}",
+                                        text =
+                                            buildString {
+                                                append("Ext. ${contact.extension}")
+
+                                                if (contact.companyName.isNotBlank()) {
+                                                    append(" • ${contact.companyName}")
+                                                }
+                                            },
                                         color = SIPCoreColors.TextSecondary,
-                                        fontSize = 13.sp
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
 
                                 Icon(
                                     Icons.Default.Add,
-                                    contentDescription = null,
+                                    contentDescription = "Add participant",
                                     tint = SIPCoreColors.Primary
                                 )
                             }
@@ -2223,6 +2396,7 @@ fun ActiveCallScreen(
                 TextButton(
                     onClick = {
                         showContactPicker = false
+                        searchContact = ""
                     }
                 ) {
                     Text("Close")
@@ -2231,6 +2405,368 @@ fun ActiveCallScreen(
         )
     }
 }
+
+@Composable
+private fun ActiveCallTopBar(
+    status: String,
+    duration: String,
+    onMinimize: () -> Unit
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.White.copy(alpha = 0.08f))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = status.ifBlank { "Call in progress" },
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp
+            )
+
+            Text(
+                text = duration,
+                color = Color.White.copy(alpha = 0.68f),
+                fontSize = 12.sp
+            )
+        }
+
+        TextButton(
+            onClick = onMinimize
+        ) {
+            Icon(
+                Icons.Default.KeyboardArrowDown,
+                contentDescription = "Minimize call",
+                tint = Color.White
+            )
+
+            Spacer(Modifier.width(4.dp))
+
+            Text(
+                text = "Minimize",
+                color = Color.White
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActiveCallControls(
+    muted: Boolean,
+    held: Boolean,
+    speaker: Boolean,
+    dialpadVisible: Boolean,
+    onToggleMute: () -> Unit,
+    onToggleSpeaker: () -> Unit,
+    onToggleHold: () -> Unit,
+    onToggleDialpad: () -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            CallControlButton(
+                icon = Icons.Default.MicOff,
+                label = if (muted) "Unmute" else "Mute",
+                active = muted,
+                onClick = onToggleMute
+            )
+
+            CallControlButton(
+                icon = Icons.Default.VolumeUp,
+                label = if (speaker) "Speaker Off" else "Speaker",
+                active = speaker,
+                onClick = onToggleSpeaker
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            CallControlButton(
+                icon = Icons.Default.Pause,
+                label = if (held) "Resume" else "Hold",
+                active = held,
+                onClick = onToggleHold
+            )
+
+            CallControlButton(
+                icon = Icons.Default.Dialpad,
+                label = "Keypad",
+                active = dialpadVisible,
+                onClick = onToggleDialpad
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConferenceParticipantSection(
+    participants: List<String>,
+    totalCount: Int,
+    hiddenCount: Int,
+    expanded: Boolean,
+    contacts: List<ContactUi>,
+    onToggleExpanded: () -> Unit,
+    onRemoveParticipant: (String) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = Color.White.copy(alpha = 0.09f)
+            )
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "Conference",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        text = "$totalCount participant${if (totalCount == 1) "" else "s"}",
+                        color = Color.White.copy(alpha = 0.62f),
+                        fontSize = 12.sp
+                    )
+                }
+
+                if (totalCount > 4) {
+                    TextButton(
+                        onClick = onToggleExpanded
+                    ) {
+                        Text(
+                            text =
+                                if (expanded) {
+                                    "Show less"
+                                } else {
+                                    "+$hiddenCount more"
+                                },
+                            color = Color.White
+                        )
+
+                        Icon(
+                            imageVector =
+                                if (expanded) {
+                                    Icons.Default.ExpandLess
+                                } else {
+                                    Icons.Default.ExpandMore
+                                },
+                            contentDescription = null,
+                            tint = Color.White
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(
+                            min = 118.dp,
+                            max =
+                                if (expanded) {
+                                    360.dp
+                                } else {
+                                    250.dp
+                                }
+                        ),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                userScrollEnabled = expanded
+            ) {
+                items(
+                    items = participants,
+                    key = { participant -> participant }
+                ) { participant ->
+                    ConferenceParticipantCard(
+                        participant = participant,
+                        contact =
+                            contacts.firstOrNull { contact ->
+                                participant.contains(
+                                    contact.extension,
+                                    ignoreCase = true
+                                )
+                            },
+                        onRemove = {
+                            onRemoveParticipant(participant)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConferenceParticipantCard(
+    participant: String,
+    contact: ContactUi?,
+    onRemove: () -> Unit
+) {
+    val participantName =
+        contact?.displayName
+            ?.takeIf { it.isNotBlank() }
+            ?: participant.substringBefore("(").trim().ifBlank {
+                participant
+            }
+
+    val participantExtension =
+        contact?.extension
+            ?.takeIf { it.isNotBlank() }
+            ?: participant
+                .substringAfter("(", "")
+                .substringBefore(")", "")
+                .trim()
+
+    Surface(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1.18f),
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White.copy(alpha = 0.08f)
+    ) {
+        Box(
+            modifier = Modifier.padding(10.dp)
+        ) {
+            IconButton(
+                onClick = onRemove,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .size(30.dp)
+            ) {
+                Icon(
+                    Icons.Default.CallEnd,
+                    contentDescription = "Remove $participantName",
+                    tint = SIPCoreColors.Danger,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(top = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                ParticipantAvatar(
+                    name = participantName,
+                    online = true,
+                    size = 44
+                )
+
+                Spacer(Modifier.height(7.dp))
+
+                Text(
+                    text = participantName,
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (participantExtension.isNotBlank()) {
+                    Text(
+                        text = "Ext. $participantExtension",
+                        color = Color.White.copy(alpha = 0.60f),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Text(
+                    text = "Connected",
+                    color = SIPCoreColors.Success,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ParticipantAvatar(
+    name: String,
+    online: Boolean,
+    size: Int
+) {
+    Box {
+        Box(
+            modifier =
+                Modifier
+                    .size(size.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text =
+                    name
+                        .split(" ")
+                        .filter { it.isNotBlank() }
+                        .take(2)
+                        .joinToString("") {
+                            it.take(1).uppercase()
+                        }
+                        .ifBlank { "?" },
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = (size / 3).sp
+            )
+        }
+
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .size((size / 4).dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (online) {
+                            SIPCoreColors.Success
+                        } else {
+                            Color.Gray
+                        }
+                    )
+        )
+    }
+}
+
 
 @Composable
 fun DtmfDialpad(
@@ -3321,6 +3857,52 @@ fun ChatScreen(
         }
     }
 
+    /*
+     Use this for Copy and Share. messagePreview() is intentionally shortened
+     for the reply banner, so it must not be used when the user requests the
+     complete message.
+     */
+    fun fullMessageText(msg: ChatMessage): String {
+        if (msg.isDeleted) return "This message was deleted"
+
+        val body = visibleBody(msg.body)
+
+        return when {
+            isReplyMessage(body) ->
+                replyBody(body)
+
+            isMediaMessage(body) -> {
+                val type = mediaType(body)
+                val url = mediaUrl(body)
+                val fileName = cleanFileName(mediaFileName(body))
+
+                when (type.lowercase()) {
+                    "voice" ->
+                        if (url.isBlank()) "Voice note" else "Voice note\n$url"
+
+                    else ->
+                        buildString {
+                            append(fileName)
+
+                            if (url.isNotBlank()) {
+                                append("\n")
+                                append(url)
+                            }
+                        }
+                }
+            }
+
+            isVoiceNote(body) ->
+                voiceNotePath(body).ifBlank { "Voice note" }
+
+            isAttachment(body) ->
+                attachmentUri(body).ifBlank { "Attachment" }
+
+            else ->
+                body
+        }
+    }
+
     fun isProtocolMessage(body: String): Boolean {
         return body.startsWith("SIPCORE_DELIVERED|") ||
                 body.startsWith("SIPCORE_READ|") ||
@@ -4206,8 +4788,9 @@ fun ChatScreen(
                 .fillMaxWidth()
                 .background(Color.White)
                 .navigationBarsPadding()
-                .padding(14.dp),
-            verticalAlignment = Alignment.Bottom
+                .imePadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
                 onClick = {
@@ -4265,7 +4848,9 @@ fun ChatScreen(
                     text = it
                     onTyping(activeExtension)
                 },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 52.dp, max = 132.dp),
                 placeholder = {
                     Text(
                         if (activeExtension.isBlank())
@@ -4275,7 +4860,11 @@ fun ChatScreen(
                     )
                 },
                 shape = RoundedCornerShape(28.dp),
-                maxLines = 5,
+                minLines = 1,
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(
+                    imeAction = ImeAction.Default
+                ),
                 textStyle = TextStyle(
                     color = SIPCoreColors.TextPrimary,
                     fontSize = 16.sp,
@@ -4294,17 +4883,21 @@ fun ChatScreen(
 
             Spacer(Modifier.width(10.dp))
 
+            val canSend =
+                text.isNotBlank() &&
+                        activeExtension.isNotBlank()
+
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(52.dp)
                     .clip(CircleShape)
                     .background(
-                        if (activeExtension.isBlank())
-                            SIPCoreColors.TextSecondary
-                        else
+                        if (canSend)
                             SIPCoreColors.Primary
+                        else
+                            SIPCoreColors.TextSecondary.copy(alpha = 0.55f)
                     )
-                    .clickable {
+                    .clickable(enabled = canSend) {
                         val clean = text.trim()
 
                         if (clean.isNotBlank() && activeExtension.isNotBlank()) {
@@ -4438,7 +5031,7 @@ fun ChatScreen(
                     TextButton(
                         onClick = {
                             selectedMessage?.let {
-                                copyTextToClipboard(messagePreview(it))
+                                copyTextToClipboard(fullMessageText(it))
                             }
 
                             showMessageMenu = false
@@ -4452,7 +5045,7 @@ fun ChatScreen(
                     TextButton(
                         onClick = {
                             selectedMessage?.let {
-                                shareTextOut(messagePreview(it))
+                                shareTextOut(fullMessageText(it))
                             }
 
                             showMessageMenu = false

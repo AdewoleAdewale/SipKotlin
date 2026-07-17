@@ -44,7 +44,7 @@ fun WorkDeskEditTaskView(
         assignedExtensions: List<String>,
         teamLeadExtension: String,
         watcherExtensions: List<String>,
-        checklistItems: List<CreateWorkTaskChecklistItemRequest>
+        checklistItems: List<UpdateWorkTaskChecklistItemRequest>
     ) -> Unit
 ) {
     val taskDetail = detail?.task ?: task
@@ -95,12 +95,22 @@ fun WorkDeskEditTaskView(
     var checklistDescriptionInput by remember { mutableStateOf("") }
 
     var checklistItems by remember(task.taskId, detail) {
-        mutableStateOf<List<CreateWorkTaskChecklistItemRequest>>(
+        mutableStateOf<List<UpdateWorkTaskChecklistItemRequest>>(
             detail?.checklist
-                ?.map { checklist ->
-                    CreateWorkTaskChecklistItemRequest(
+                ?.mapIndexed { index, checklist ->
+                    UpdateWorkTaskChecklistItemRequest(
+                        checklistItemId =
+                            checklist.checklistItemId
+                                .ifBlank { null },
                         title = checklist.title,
-                        description = checklist.description.ifBlank { null }
+                        description =
+                            checklist.description
+                                .ifBlank { null },
+                        sortOrder =
+                            if (checklist.sortOrder > 0)
+                                checklist.sortOrder
+                            else
+                                index + 1
                     )
                 }
                 ?: emptyList()
@@ -376,9 +386,12 @@ fun WorkDeskEditTaskView(
                         if (cleanTitle.isNotBlank()) {
                             checklistItems =
                                 checklistItems +
-                                        CreateWorkTaskChecklistItemRequest(
+                                        UpdateWorkTaskChecklistItemRequest(
+                                            checklistItemId = null,
                                             title = cleanTitle,
-                                            description = cleanDescription.ifBlank { null }
+                                            description =
+                                                cleanDescription.ifBlank { null },
+                                            sortOrder = checklistItems.size + 1
                                         )
 
                             checklistInput = ""
