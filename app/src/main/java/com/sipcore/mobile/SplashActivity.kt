@@ -11,12 +11,18 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -29,9 +35,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.sipcore.mobile.ui.theme.SIPCoreTheme
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class SplashActivity : ComponentActivity() {
+
+    private var navigationJob: Job? = null
+    private var hasNavigated = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,57 +53,91 @@ class SplashActivity : ComponentActivity() {
             }
         }
 
-        navigate()
+        navigateOnce()
     }
 
-    private fun navigate() {
-
-        lifecycleScope.launchWhenStarted {
-
-            delay(2200)
-
-            startActivity(
-                Intent(this@SplashActivity, MainActivity::class.java)
-            )
-
-            finish()
+    private fun navigateOnce() {
+        if (hasNavigated || navigationJob?.isActive == true) {
+            return
         }
+
+        navigationJob =
+            lifecycleScope.launch {
+                delay(2200)
+
+                if (
+                    hasNavigated ||
+                    isFinishing ||
+                    isDestroyed
+                ) {
+                    return@launch
+                }
+
+                hasNavigated = true
+
+                val mainIntent =
+                    Intent(
+                        this@SplashActivity,
+                        MainActivity::class.java
+                    ).apply {
+                        flags =
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    }
+
+                startActivity(mainIntent)
+                finish()
+            }
+    }
+
+    override fun onDestroy() {
+        navigationJob?.cancel()
+        navigationJob = null
+        super.onDestroy()
     }
 }
 
 @Composable
 fun SplashScreen() {
-
-    val infinite = rememberInfiniteTransition(label = "pulse")
+    val infinite =
+        rememberInfiniteTransition(
+            label = "pulse"
+        )
 
     val alpha by infinite.animateFloat(
         initialValue = 0.55f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400),
-            repeatMode = RepeatMode.Reverse
-        ),
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(1400),
+                repeatMode = RepeatMode.Reverse
+            ),
         label = "alpha"
     )
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SIPCoreColors.DarkBlue),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(SIPCoreColors.DarkBlue),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-
         Box(
-            modifier = Modifier
-                .size(135.dp)
-                .clip(RoundedCornerShape(34.dp))
-                .background(Color.White.copy(alpha = 0.12f)),
+            modifier =
+                Modifier
+                    .size(135.dp)
+                    .clip(RoundedCornerShape(34.dp))
+                    .background(
+                        Color.White.copy(alpha = 0.12f)
+                    ),
             contentAlignment = Alignment.Center
         ) {
-
             Image(
-                painter = painterResource(id = R.drawable.sipcore_logo),
+                painter =
+                    painterResource(
+                        id = R.drawable.sipcore_logo
+                    ),
                 contentDescription = "SIPCore Logo",
                 modifier = Modifier.size(92.dp),
                 contentScale = ContentScale.Fit
@@ -113,41 +158,55 @@ fun SplashScreen() {
 
         Text(
             text = "Enterprise Secure Communications",
-            color = Color.White.copy(alpha = 0.78f),
+            color =
+                Color.White.copy(
+                    alpha = 0.78f
+                ),
             fontSize = 16.sp
         )
 
         Spacer(Modifier.height(60.dp))
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement =
+                Arrangement.spacedBy(10.dp),
+            verticalAlignment =
+                Alignment.CenterVertically
         ) {
-
             repeat(3) { index ->
-
                 val dotAlpha by infinite.animateFloat(
                     initialValue = 0.25f,
                     targetValue = 1f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(
-                            durationMillis = 600,
-                            delayMillis = index * 180
+                    animationSpec =
+                        infiniteRepeatable(
+                            animation =
+                                tween(
+                                    durationMillis = 600,
+                                    delayMillis = index * 180
+                                ),
+                            repeatMode = RepeatMode.Reverse
                         ),
-                        repeatMode = RepeatMode.Reverse
-                    ),
-                    label = "dot"
+                    label = "dot-$index"
                 )
 
                 Box(
-                    modifier = Modifier
-                        .size(
-                            if (index == 1) 14.dp else 10.dp
-                        )
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(
-                            Color.White.copy(alpha = dotAlpha)
-                        )
+                    modifier =
+                        Modifier
+                            .size(
+                                if (index == 1) {
+                                    14.dp
+                                } else {
+                                    10.dp
+                                }
+                            )
+                            .clip(
+                                RoundedCornerShape(100.dp)
+                            )
+                            .background(
+                                Color.White.copy(
+                                    alpha = dotAlpha
+                                )
+                            )
                 )
             }
         }
@@ -156,7 +215,10 @@ fun SplashScreen() {
 
         Text(
             text = "POWERED BY SOFTWORKS LLC",
-            color = Color.White.copy(alpha = 0.55f),
+            color =
+                Color.White.copy(
+                    alpha = 0.55f
+                ),
             fontSize = 12.sp,
             letterSpacing = 1.sp
         )

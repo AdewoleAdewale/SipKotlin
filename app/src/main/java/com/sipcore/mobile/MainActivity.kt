@@ -29,15 +29,11 @@ import java.util.UUID
 import retrofit2.http.Query
 import java.time.Instant
 import kotlin.math.abs
-import kotlinx.coroutines.delay
 import androidx.activity.result.contract.ActivityResultContracts
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
 import android.net.Uri
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.toRequestBody
-import androidx.core.net.toUri
 import android.content.ContentValues
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
@@ -115,6 +111,8 @@ class MainActivity : ComponentActivity(), SipEvents {
     private val conferenceMembers = mutableStateListOf<String>()
     private var workTaskTemplates by
     mutableStateOf<List<WorkTaskTemplateDto>>(emptyList())
+
+    private var autoRegistrationStarted = false
 
     var isDownloadingTaskReport by mutableStateOf(false)
 
@@ -1671,9 +1669,24 @@ class MainActivity : ComponentActivity(), SipEvents {
             SipCoreAppContext.appContext = applicationContext
             requestPermissions()
 
-            sipManager = SipCoreManager(this)
-            SipCoreHolder.manager = sipManager
-            dao = SipCoreDatabase.getDatabase(this).dao()
+            sipManager =
+                synchronized(SipCoreHolder) {
+                    SipCoreHolder.manager
+                        ?: SipCoreManager(this).also { manager ->
+                            SipCoreHolder.manager = manager
+                        }
+                }
+
+            sipManager.updateEventsListener(this)
+
+            if (sipManager.hasActiveSession()) {
+                println("MAIN ACTIVITY: active SIP session detected")
+            }
+
+            dao =
+                SipCoreDatabase
+                    .getDatabase(applicationContext)
+                    .dao()
         }
 
         requestBatteryOptimizationExemption()
@@ -2913,26 +2926,33 @@ class MainActivity : ComponentActivity(), SipEvents {
                     )
                 )
 
-                ContextCompat.startForegroundService(
-                    this@MainActivity,
-                    Intent(this@MainActivity, SipForegroundService::class.java)
-                )
+                if (
+                    sipManager.isStartingOrStarted() &&
+                    !sipManager.hasActiveSession()
+                ) {
+                    println("LOGIN: resetting incomplete SIP session")
+                    sipManager.stop()
+                    delay(300)
+                }
 
                 sipManager.start(
-                    cleanExt,
-                    cleanPass,
-                    cleanDomain
+                    extension = cleanExt,
+                    password = cleanPass,
+                    domain = cleanDomain
                 )
-
-            } catch (ex: Exception) {
+            } catch (ex: Throwable) {
                 ex.printStackTrace()
 
+                autoRegistrationStarted = false
                 isLoggingIn = false
 
                 uiState = uiState.copy(
                     currentScreen = Screen.Login,
                     registered = false,
-                    status = "Login failed"
+                    status =
+                        ex.message
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "Login failed"
                 )
             }
         }
@@ -3093,52 +3113,104 @@ class MainActivity : ComponentActivity(), SipEvents {
     }
 
     private fun tryAutoLogin() {
+        if (
+            autoRegistrationStarted ||
+            isLoggingIn ||
+            uiState.registered
+        ) {
+            println(
+                "AUTO REGISTER SKIPPED: " +
+                        "registered=${uiState.registered}, " +
+                        "loggingIn=$isLoggingIn, " +
+                        "activityStarted=$autoRegistrationStarted"
+            )
+            return
+        }
+
         lifecycleScope.launch {
-            safeRunSuspend("auto login") {
+            safeRunSuspend("auto register") {
                 val saved = dao.getCredentials()
 
-                if (saved != null) {
+                if (saved == null) {
+                    autoRegistrationStarted = false
+                    isLoggingIn = false
+
                     uiState = uiState.copy(
-                        status = "Auto registering...",
-                        extension = saved.extension,
-                        domain = saved.domain
+                        currentScreen = Screen.Login,
+                        registered = false,
+                        status = "Please log in"
                     )
 
-                    safeRun("start foreground service auto") {
-                        ContextCompat.startForegroundService(
-                            this@MainActivity,
-                            Intent(
-                                this@MainActivity,
-                                SipForegroundService::class.java
-                            )
-                        )
-                    }
+                    return@safeRunSuspend
+                }
 
-                    val savedPassword =
-                        SecureCredentialStore.getPassword(this@MainActivity)
+                val cleanExtension = saved.extension.trim()
+                val cleanDomain = saved.domain.trim()
+                val savedPassword =
+                    SecureCredentialStore
+                        .getPassword(this@MainActivity)
+                        ?.trim()
+                        .orEmpty()
 
-                    if (savedPassword.isNullOrBlank()) {
-                        uiState = uiState.copy(
-                            currentScreen = Screen.Login,
-                            status = "Saved login is incomplete. Please log in again."
-                        )
-                        return@safeRunSuspend
-                    }
+                if (
+                    cleanExtension.isBlank() ||
+                    cleanDomain.isBlank() ||
+                    savedPassword.isBlank()
+                ) {
+                    autoRegistrationStarted = false
+                    isLoggingIn = false
 
-                    try {
-                        sipManager.start(
-                            saved.extension,
-                            savedPassword,
-                            saved.domain
-                        )
-                    } catch (ex: Exception) {
-                        ex.printStackTrace()
+                    uiState = uiState.copy(
+                        currentScreen = Screen.Login,
+                        registered = false,
+                        extension = cleanExtension,
+                        domain = cleanDomain,
+                        status = "Saved login is incomplete. Please log in again."
+                    )
 
-                        uiState = uiState.copy(
-                            currentScreen = Screen.Login,
-                            status = "Auto login failed"
-                        )
-                    }
+                    return@safeRunSuspend
+                }
+
+                if (
+                    autoRegistrationStarted ||
+                    isLoggingIn ||
+                    uiState.registered
+                ) {
+                    println("AUTO REGISTER SKIPPED AFTER CREDENTIAL LOAD")
+                    return@safeRunSuspend
+                }
+
+                autoRegistrationStarted = true
+                isLoggingIn = true
+
+                uiState = uiState.copy(
+                    currentScreen = Screen.Home,
+                    registered = false,
+                    extension = cleanExtension,
+                    domain = cleanDomain,
+                    status = "Connecting..."
+                )
+
+                try {
+                    sipManager.start(
+                        extension = cleanExtension,
+                        password = savedPassword,
+                        domain = cleanDomain
+                    )
+                } catch (ex: Throwable) {
+                    ex.printStackTrace()
+
+                    autoRegistrationStarted = false
+                    isLoggingIn = false
+
+                    uiState = uiState.copy(
+                        currentScreen = Screen.Login,
+                        registered = false,
+                        status =
+                            ex.message
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "Unable to connect"
+                    )
                 }
             }
         }
@@ -3146,21 +3218,17 @@ class MainActivity : ComponentActivity(), SipEvents {
 
     private fun ensureSipReadyFromPush() {
         safeRun("ensure sip ready from push") {
-            ContextCompat.startForegroundService(
-                this,
-                Intent(this, SipForegroundService::class.java)
-            )
-
-            if (!uiState.registered) {
+            if (
+                !uiState.registered &&
+                !isLoggingIn &&
+                !autoRegistrationStarted &&
+                !sipManager.isStartingOrStarted()
+            ) {
                 tryAutoLogin()
             }
         }
     }
     private fun makeOutgoingCall(number: String) {
-        ContextCompat.startForegroundService(
-            this,
-            Intent(this, SipForegroundService::class.java)
-        )
         val cleanNumber = number.trim()
 
         if (cleanNumber.isBlank()) {
@@ -3572,27 +3640,40 @@ class MainActivity : ComponentActivity(), SipEvents {
         runOnUiThread {
             safeRun("registered callback") {
 
-                val wasAlreadyRegistered =
-                    uiState.registered
-
-                val shouldNavigateHome =
-                    !wasAlreadyRegistered &&
-                            uiState.currentScreen == Screen.Login
+                autoRegistrationStarted = false
+                isLoggingIn = false
 
                 uiState = uiState.copy(
                     registered = true,
                     status = "Registered"
                 )
 
-                if (shouldNavigateHome) {
+                if (uiState.currentScreen == Screen.Login) {
                     navigateSafely(Screen.Home)
                 }
+
+                /*
+                 * Start or refresh the foreground service.
+                 * The service must not initialize another PJSIP Endpoint.
+                 */
+                val serviceIntent =
+                    Intent(
+                        this,
+                        SipForegroundService::class.java
+                    ).apply {
+                        action =
+                            SipForegroundService.ACTION_START
+                    }
+
+                ContextCompat.startForegroundService(
+                    this,
+                    serviceIntent
+                )
 
                 loadConversations()
                 loadContacts()
                 startPresenceHeartbeat()
                 registerFirebaseToken()
-                isLoggingIn = false
 
                 lifecycleScope.launch {
                     delay(5000)
@@ -3604,12 +3685,23 @@ class MainActivity : ComponentActivity(), SipEvents {
 
     override fun onRegistrationFailed(reason: String) {
         runOnUiThread {
-            isLoggingIn = false
             safeRun("registration failed") {
+
+                autoRegistrationStarted = false
+                isLoggingIn = false
+
                 uiState = uiState.copy(
                     registered = false,
-                    status = reason,
-                    currentScreen = Screen.Login
+                    currentScreen =
+                        if (uiState.extension.isNotBlank()) {
+                            Screen.Home
+                        } else {
+                            Screen.Login
+                        },
+                    status =
+                        reason.ifBlank {
+                            "Unable to register"
+                        }
                 )
             }
         }
@@ -4023,46 +4115,55 @@ class MainActivity : ComponentActivity(), SipEvents {
         }
     }
     private fun logout() {
-        stopPresenceRefresh()
         lifecycleScope.launch {
+            stopPresenceRefresh()
+
             safeRunSuspend("clear credentials") {
                 dao.clearCredentials()
                 SecureCredentialStore.clear(this@MainActivity)
             }
-        }
 
-        safeRun("stop sip") {
-            sipManager.stop()
-        }
+            safeRun("stop sip") {
+                sipManager.stop()
+            }
 
-        safeRun("stop timer") {
-            stopCallTimer()
-        }
+            safeRun("stop timer") {
+                stopCallTimer()
+            }
 
-        safeRun("stop foreground service") {
-            stopService(
-                Intent(
-                    this,
-                    SipForegroundService::class.java
+            safeRun("stop foreground service") {
+                val stopIntent =
+                    Intent(
+                        this@MainActivity,
+                        SipForegroundService::class.java
+                    ).apply {
+                        action =
+                            SipForegroundService.ACTION_STOP
+                    }
+
+                startService(stopIntent)
+            }
+
+            SipCoreHolder.isCallActive = false
+            SipCoreHolder.activeNumber = ""
+            SipCoreHolder.callStatus = ""
+
+            autoRegistrationStarted = false
+            isLoggingIn = false
+
+            uiState =
+                SipUiState(
+                    currentScreen = Screen.Login,
+                    status = "Logged out",
+                    registered = false
                 )
-            )
+
+            conversations = emptyList()
+            selectedMessages = emptyList()
+            messages = emptyList()
+            callLogs = emptyList()
+            contacts = emptyList()
         }
-
-        SipCoreHolder.isCallActive = false
-        SipCoreHolder.activeNumber = ""
-        SipCoreHolder.callStatus = ""
-
-        uiState =
-            SipUiState(
-                currentScreen = Screen.Login,
-                status = "Logged out"
-            )
-
-        conversations = emptyList()
-        selectedMessages = emptyList()
-        messages = emptyList()
-        callLogs = emptyList()
-        contacts = emptyList()
     }
 
     override fun onDestroy() {
@@ -4078,14 +4179,7 @@ class MainActivity : ComponentActivity(), SipEvents {
 
         if (fromPush) {
             safeRun("wake sip from notification intent") {
-                ContextCompat.startForegroundService(
-                    this,
-                    Intent(this, SipForegroundService::class.java)
-                )
-
-                if (!uiState.registered) {
-                    tryAutoLogin()
-                }
+                ensureSipReadyFromPush()
             }
         }
 

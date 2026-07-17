@@ -8,10 +8,22 @@ data class SipCallerInfo(
 )
 
 class SipCoreManager(
-    private val events: SipEvents
+    events: SipEvents
 ) {
+    @Volatile
+    private var events: SipEvents = events
+
     companion object {
+        @Volatile
         private var libsLoaded = false
+
+        private val startStopLock = Any()
+
+        @Volatile
+        private var starting = false
+
+        @Volatile
+        private var started = false
 
         init {
             try {
@@ -23,6 +35,20 @@ class SipCoreManager(
             }
         }
     }
+
+    fun updateEventsListener(listener: SipEvents) {
+        events = listener
+    }
+
+    fun isStartingOrStarted(): Boolean =
+        synchronized(startStopLock) {
+            starting || started || endpoint != null || account != null
+        }
+
+    fun hasActiveSession(): Boolean =
+        synchronized(startStopLock) {
+            started && endpoint != null && account != null
+        }
 
     private var endpoint: Endpoint? = null
     private var account: SipAccount? = null
@@ -39,52 +65,199 @@ class SipCoreManager(
     private val conferenceCalls = mutableListOf<SipCall>()
     private val conferenceCallMap = mutableMapOf<String, SipCall>()
 
-    fun start(extension: String, password: String, domain: String) {
+    fun start(
+        extension: String,
+        password: String,
+        domain: String
+    ) {
+        val cleanExtension = extension.trim()
+        val cleanPassword = password.trim()
+        val cleanDomain = domain.trim()
+
         if (!libsLoaded) {
-            events.onRegistrationFailed("Native libraries not loaded for this device architecture")
+            events.onRegistrationFailed(
+                "Native libraries not loaded for this device architecture"
+            )
             return
         }
 
-        this.extension = extension
-        this.password = password
-        this.domain = domain
+        if (
+            cleanExtension.isBlank() ||
+            cleanPassword.isBlank() ||
+            cleanDomain.isBlank()
+        ) {
+            events.onRegistrationFailed(
+                "Extension, password, and domain are required"
+            )
+            return
+        }
 
-        endpoint = Endpoint()
-        endpoint!!.libCreate()
+        var restoreExistingSession = false
+        var staleSessionFound = false
 
-        val epConfig = EpConfig()
-        epConfig.uaConfig.userAgent = "SIPCore Android"
-        epConfig.uaConfig.maxCalls = 4
-        epConfig.uaConfig.stunServer.add("stun.l.google.com:19302")
+        synchronized(startStopLock) {
+            when {
+                started && endpoint != null && account != null -> {
+                    restoreExistingSession = true
+                }
 
-        endpoint!!.libInit(epConfig)
+                starting -> {
+                    println("SIP START SKIPPED: registration already in progress")
+                    return
+                }
 
-        val transportConfig = TransportConfig()
-        transportConfig.port = 5060
+                endpoint != null || account != null -> {
+                    staleSessionFound = true
+                    starting = true
+                    started = false
+                }
 
-        endpoint!!.transportCreate(
-            pjsip_transport_type_e.PJSIP_TRANSPORT_UDP,
-            transportConfig
-        )
+                else -> {
+                    starting = true
+                    started = false
+                }
+            }
+        }
 
-        endpoint!!.libStart()
+        if (restoreExistingSession) {
+            println("SIP START: restoring existing SIP session")
+            events.onRegistered()
+            return
+        }
 
-        val accConfig = AccountConfig()
-        accConfig.idUri = "sip:$extension@$domain"
-        accConfig.regConfig.registrarUri = "sip:$domain"
+        if (staleSessionFound) {
+            println("SIP START: stale SIP session found, cleaning up")
 
-        val cred = AuthCredInfo(
-            "digest",
-            "*",
-            extension,
-            0,
-            password
-        )
+            try {
+                account?.delete()
+            } catch (cleanupError: Throwable) {
+                cleanupError.printStackTrace()
+            } finally {
+                account = null
+            }
 
-        accConfig.sipConfig.authCreds.add(cred)
+            try {
+                endpoint?.libDestroy()
+            } catch (cleanupError: Throwable) {
+                cleanupError.printStackTrace()
+            }
 
-        account = SipAccount(this, events)
-        account!!.create(accConfig)
+            try {
+                endpoint?.delete()
+            } catch (cleanupError: Throwable) {
+                cleanupError.printStackTrace()
+            } finally {
+                endpoint = null
+            }
+        }
+
+        this.extension = cleanExtension
+        this.password = cleanPassword
+        this.domain = cleanDomain
+
+        var newEndpoint: Endpoint? = null
+        var newAccount: SipAccount? = null
+
+        try {
+            println("SIP START: constructing endpoint")
+
+            newEndpoint = Endpoint()
+            newEndpoint.libCreate()
+
+            val epConfig =
+                EpConfig().apply {
+                    uaConfig.userAgent = "SIPCore Android"
+                    uaConfig.maxCalls = 4
+                    uaConfig.stunServer.add(
+                        "stun.l.google.com:19302"
+                    )
+                }
+
+            newEndpoint.libInit(epConfig)
+
+            val transportConfig =
+                TransportConfig().apply {
+                    port = 5060
+                }
+
+            newEndpoint.transportCreate(
+                pjsip_transport_type_e.PJSIP_TRANSPORT_UDP,
+                transportConfig
+            )
+
+            newEndpoint.libStart()
+
+            val accountConfig =
+                AccountConfig().apply {
+                    idUri =
+                        "sip:$cleanExtension@$cleanDomain"
+
+                    regConfig.registrarUri =
+                        "sip:$cleanDomain"
+
+                    sipConfig.authCreds.add(
+                        AuthCredInfo(
+                            "digest",
+                            "*",
+                            cleanExtension,
+                            0,
+                            cleanPassword
+                        )
+                    )
+                }
+
+            newAccount =
+                SipAccount(
+                    this,
+                    events
+                )
+
+            newAccount.create(accountConfig)
+
+            endpoint = newEndpoint
+            account = newAccount
+
+            synchronized(startStopLock) {
+                starting = false
+                started = true
+            }
+
+            println("SIP START: initialization completed")
+        } catch (ex: Throwable) {
+            ex.printStackTrace()
+
+            try {
+                newAccount?.delete()
+            } catch (cleanupError: Throwable) {
+                cleanupError.printStackTrace()
+            }
+
+            try {
+                newEndpoint?.libDestroy()
+            } catch (cleanupError: Throwable) {
+                cleanupError.printStackTrace()
+            }
+
+            try {
+                newEndpoint?.delete()
+            } catch (cleanupError: Throwable) {
+                cleanupError.printStackTrace()
+            }
+
+            account = null
+            endpoint = null
+
+            synchronized(startStopLock) {
+                starting = false
+                started = false
+            }
+
+            events.onRegistrationFailed(
+                ex.message
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "Unable to initialize SIP"
+            )
+        }
     }
 
     fun makeCall(number: String) {
@@ -541,13 +714,59 @@ class SipCoreManager(
     }
 
     fun stop() {
+        synchronized(startStopLock) {
+            if (
+                !starting &&
+                !started &&
+                endpoint == null
+            ) {
+                println(
+                    "SIP STOP SKIPPED: already stopped"
+                )
+                return
+            }
+
+            starting = false
+            started = false
+        }
+
         try {
-            account?.delete()
+            conferenceCalls.clear()
+            conferenceCallMap.clear()
+
+            activeCall = null
+            incomingCall = null
+
+            try {
+                account?.delete()
+            } catch (ex: Throwable) {
+                ex.printStackTrace()
+            }
+
             account = null
 
-            endpoint?.libDestroy()
+            try {
+                endpoint?.libDestroy()
+            } catch (ex: Throwable) {
+                ex.printStackTrace()
+            }
+
+            try {
+                endpoint?.delete()
+            } catch (ex: Throwable) {
+                ex.printStackTrace()
+            }
+
             endpoint = null
-        } catch (_: Exception) {
+
+            println(
+                "SIP STOP: completed"
+            )
+        } finally {
+            synchronized(startStopLock) {
+                starting = false
+                started = false
+            }
         }
     }
 
@@ -580,15 +799,26 @@ class SipCoreManager(
         }
     }
 
-    fun ensureStartedFromPush(context: android.content.Context) {
+    fun ensureStartedFromPush(
+        @Suppress("UNUSED_PARAMETER")
+        context: android.content.Context
+    ) {
         try {
-            if (account != null && endpoint != null) {
-                println("PUSH WAKE: SIP already running")
+            if (isStartingOrStarted()) {
+                println(
+                    "PUSH WAKE: SIP already running or starting"
+                )
                 return
             }
 
-            if (extension.isBlank() || password.isBlank() || domain.isBlank()) {
-                println("PUSH WAKE: missing SIP credentials")
+            if (
+                extension.isBlank() ||
+                password.isBlank() ||
+                domain.isBlank()
+            ) {
+                println(
+                    "PUSH WAKE: missing SIP credentials"
+                )
                 return
             }
 
@@ -598,11 +828,15 @@ class SipCoreManager(
                 domain = domain
             )
 
-            println("PUSH WAKE: SIP restarted from push")
-
-        } catch (ex: Exception) {
+            println(
+                "PUSH WAKE: SIP start requested"
+            )
+        } catch (ex: Throwable) {
             ex.printStackTrace()
-            events.onRegistrationFailed("Push SIP restart failed")
+
+            events.onRegistrationFailed(
+                "Push SIP restart failed"
+            )
         }
     }
 }
