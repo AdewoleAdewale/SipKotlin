@@ -39,6 +39,8 @@ fun WorkDeskHomeView(
     tasks: List<WorkTaskDto>,
     loading: Boolean,
     errorMessage: String,
+    initialCreateDraft: WorkDeskCreateDraft? = null,
+    onCreateDraftConsumed: () -> Unit = {},
     onBack: () -> Unit,
     onCreateTask: (
         title: String,
@@ -104,6 +106,13 @@ fun WorkDeskHomeView(
 
     var selectedTask by remember {
         mutableStateOf<WorkTaskDto?>(null)
+    }
+
+    LaunchedEffect(initialCreateDraft?.draftId) {
+        if (initialCreateDraft != null) {
+            selectedTask = null
+            workDeskScreen = WorkDeskScreen.CreateTask
+        }
     }
 
     LaunchedEffect(
@@ -188,6 +197,7 @@ fun WorkDeskHomeView(
                         workDeskScreen = WorkDeskScreen.Approvals
                     },
                     onCreateTask = {
+                        onCreateDraftConsumed()
                         workDeskScreen = WorkDeskScreen.CreateTask
                     },
                     onOpenTeam = {
@@ -215,6 +225,7 @@ fun WorkDeskHomeView(
                     onLoadTaskDetail(task)
                 },
                 onCreateTask = {
+                    onCreateDraftConsumed()
                     workDeskScreen = WorkDeskScreen.CreateTask
                 },
                 onEditTask = { task ->
@@ -234,12 +245,24 @@ fun WorkDeskHomeView(
                 contacts = contacts,
                 templates = templates,
                 creators = creators,
+                initialDraft = initialCreateDraft,
                 creating = loading,
                 errorMessage = errorMessage,
                 onBack = {
+                    onCreateDraftConsumed()
                     workDeskScreen = WorkDeskScreen.Dashboard
                 },
-                onCreateTask = { title, description, priority, dueDate, requiresApproval, assignedExtensions, teamLeadExtension, watcherExtensions, checklistItems ->
+                onCreateTask = {
+                        title,
+                        description,
+                        priority,
+                        dueDate,
+                        requiresApproval,
+                        assignedExtensions,
+                        teamLeadExtension,
+                        watcherExtensions,
+                        checklistItems ->
+
                     onCreateTask(
                         title,
                         description,
@@ -252,6 +275,7 @@ fun WorkDeskHomeView(
                         checklistItems
                     )
 
+                    onCreateDraftConsumed()
                     workDeskScreen = WorkDeskScreen.Tasks
                 }
             )

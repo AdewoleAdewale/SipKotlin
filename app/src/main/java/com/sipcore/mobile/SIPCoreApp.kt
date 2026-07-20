@@ -277,7 +277,6 @@ fun SIPCoreApp(
     onOpenMailAttachment: (MailAttachmentDto) -> Unit,
     onToggleMailRead: (MailMessageDto) -> Unit,
     onDeleteMailFromInbox: (MailMessageDto) -> Unit,
-    onConvertMailThreadToTask: (List<MailMessageDetailDto>) -> Unit,
     selectedMailAttachment: MailAttachmentDto?,
     attachmentDownloadProgress: Int,
     attachmentLocalUri: String?,
@@ -296,7 +295,6 @@ fun SIPCoreApp(
     emailAiMeetingTitle: String,
     emailAiMeetingTime: String,
     onAnalyzeEmailThread: () -> Unit,
-    onCreateTasksFromAiActions: (List<String>) -> Unit,
     meetings: List<SipCoreMeetingDto>,
     selectedMeeting: SipCoreMeetingDto?,
     meetingLiveText: String,
@@ -312,6 +310,17 @@ fun SIPCoreApp(
     onUnlockMeeting: () -> Unit,
     onRefreshMeetingLive: () -> Unit,
     onOpenMeetings: () -> Unit,
+    emailComposeInitialBody: String,
+    pendingWorkDeskCreateDraft: WorkDeskCreateDraft?,
+    onWorkDeskCreateDraftConsumed: () -> Unit,
+    onCreateWorkDeskTaskFromAi: (
+        summary: String,
+        actionItems: List<String>
+    ) -> Unit,
+    onUseAiSuggestedReply: (
+        MailMessageDetailDto,
+        String
+    ) -> Unit,
 ) {
     if (state.currentScreen == Screen.Login) {
 
@@ -534,37 +543,53 @@ fun SIPCoreApp(
                             senderContact = detailSenderContact,
                             onBack = onBackToEmail,
                             onOpenDrawer = onOpenDrawer,
-                            onConvertToTask = {
-                                selectedMailMessage?.let { detail ->
-                                    mailMessages
-                                        .firstOrNull { it.id == detail.id }
-                                        ?.let(onConvertMailToTask)
-                                }
-                            },
+
                             onReply = {
-                                selectedMailMessage?.let(onReplyMail)
+                                selectedMailMessage?.let(
+                                    onReplyMail
+                                )
                             },
+
                             onReplyAll = {
-                                selectedMailMessage?.let(onReplyAllMail)
+                                selectedMailMessage?.let(
+                                    onReplyAllMail
+                                )
                             },
+
                             onForward = {
-                                selectedMailMessage?.let(onForwardMail)
+                                selectedMailMessage?.let(
+                                    onForwardMail
+                                )
                             },
+
                             onOpenThread = { threadId ->
                                 onOpenMailThread(threadId)
                             },
-                            onOpenAttachment = onOpenMailAttachment,
+
+                            onOpenAttachment =
+                                onOpenMailAttachment,
+
                             onCallSender = onCall,
-                            onChatSender = onOpenConversation,
-                            onViewSenderProfile = { contact ->
-                                // Optional: later open a profile screen for this contact
+
+                            onChatSender =
+                                onOpenConversation,
+
+                            onViewSenderProfile = {
+                                // Later: open profile
                             },
-                            onViewSenderCompany = { companyId ->
-                                // Optional: later open a company profile screen
+
+                            onViewSenderCompany = {
+                                // Later: open company
                             },
-                            onAcceptCalendarInvite = onAcceptCalendarInvite,
-                            onTentativeCalendarInvite = onTentativeCalendarInvite,
-                            onDeclineCalendarInvite = onDeclineCalendarInvite,
+
+                            onAcceptCalendarInvite =
+                                onAcceptCalendarInvite,
+
+                            onTentativeCalendarInvite =
+                                onTentativeCalendarInvite,
+
+                            onDeclineCalendarInvite =
+                                onDeclineCalendarInvite
                         )
                     }
 
@@ -573,6 +598,7 @@ fun SIPCoreApp(
                             activeMailAccount = activeMailAccount,
                             mode = emailComposeMode,
                             sourceMail = emailComposeSource,
+                            initialBody = emailComposeInitialBody,
                             onBack = onBackToEmail,
                             onSend = onSendMail,
 
@@ -591,47 +617,63 @@ fun SIPCoreApp(
                     }
 
                     Screen.EmailThread -> {
-                        EmailThreadScreen(
-                            threadId = selectedMailThreadId,
-                            messages = mailThreadMessages,
-                            loading = mailLoading,
-                            errorMessage = mailError,
-                            onBack = onBackToEmail,
-                            onOpenDrawer = onOpenDrawer,
-                            onReply = onReplyMail,
-                            onReplyAll = onReplyAllMail,
-                            onForward = onForwardMail,
-                            onConvertToTask = { detail ->
-                                mailMessages
-                                    .firstOrNull { it.id == detail.id }
-                                    ?.let(onConvertMailToTask)
-                            },
-                            folders = mailFolders,
-                            onDelete = onDeleteMail,
-                            onMove = onMoveMail,
-                            onCopy = onCopyMail,
-                            onOpenAttachment = onOpenMailAttachment,
-                            onConvertThreadToTask = {
-                                onConvertMailThreadToTask(mailThreadMessages)
-                            },
-                            contacts = contacts,
-                            onCallSender = onCall,
-                            onChatSender = onOpenConversation,
-                            onViewSenderProfile = { contact ->
-                                // later: open profile
-                            },
-                            onViewSenderCompany = { companyId ->
-                                // later: open company
-                            },
-                            emailAiLoading = emailAiLoading,
-                            emailAiSummary = emailAiSummary,
-                            emailAiActionItems = emailAiActionItems,
-                            emailAiSuggestedReply = emailAiSuggestedReply,
-                            emailAiMeetingDetected = emailAiMeetingDetected,
-                            emailAiMeetingTitle = emailAiMeetingTitle,
-                            emailAiMeetingTime = emailAiMeetingTime,
-                            onAnalyzeEmailThread = onAnalyzeEmailThread,
-                        )
+                        key(selectedMailThreadId) {
+                            EmailThreadScreen(
+                                threadId = selectedMailThreadId,
+                                messages = mailThreadMessages,
+                                loading = mailLoading,
+                                errorMessage = mailError,
+                                onBack = onBackToEmail,
+                                onOpenDrawer = onOpenDrawer,
+                                onReply = onReplyMail,
+                                onReplyAll = onReplyAllMail,
+                                onForward = onForwardMail,
+                                folders = mailFolders,
+                                onDelete = onDeleteMail,
+                                onMove = onMoveMail,
+                                onCopy = onCopyMail,
+                                onOpenAttachment =
+                                    onOpenMailAttachment,
+                                contacts = contacts,
+                                onCallSender = onCall,
+                                onChatSender =
+                                    onOpenConversation,
+                                emailAiLoading =
+                                    emailAiLoading,
+                                emailAiSummary =
+                                    emailAiSummary,
+                                emailAiActionItems =
+                                    emailAiActionItems,
+                                emailAiSuggestedReply =
+                                    emailAiSuggestedReply,
+                                emailAiMeetingDetected =
+                                    emailAiMeetingDetected,
+                                emailAiMeetingTitle =
+                                    emailAiMeetingTitle,
+                                emailAiMeetingTime =
+                                    emailAiMeetingTime,
+                                onAnalyzeEmailThread =
+                                    onAnalyzeEmailThread,
+                                onCreateWorkDeskTaskFromAi = {
+                                        summary,
+                                        actionItems ->
+
+                                    onCreateWorkDeskTaskFromAi(
+                                        summary,
+                                        actionItems
+                                    )
+                                },
+                                onUseAiSuggestedReply = {
+                                        mail,
+                                        suggestedReply ->
+
+                                    onUseAiSuggestedReply(
+                                        mail,
+                                        suggestedReply
+                                    )
+                                }
+                            )
+                        }
                     }
 
                     Screen.EmailSearch -> Unit
@@ -684,6 +726,8 @@ fun SIPCoreApp(
                             tasks = workTasks,
                             loading = workDeskLoading,
                             errorMessage = workDeskError,
+                            initialCreateDraft = pendingWorkDeskCreateDraft,
+                            onCreateDraftConsumed = onWorkDeskCreateDraftConsumed,
 
                             onBack = {
                                 onOpenHome()

@@ -32,13 +32,11 @@ fun EmailThreadScreen(
     onReply: (MailMessageDetailDto) -> Unit,
     onReplyAll: (MailMessageDetailDto) -> Unit,
     onForward: (MailMessageDetailDto) -> Unit,
-    onConvertToTask: (MailMessageDetailDto) -> Unit,
     folders: List<MailFolderDto>,
     onDelete: (MailMessageDetailDto) -> Unit,
     onMove: (MailMessageDetailDto, MailFolderDto) -> Unit,
     onCopy: (MailMessageDetailDto, MailFolderDto) -> Unit,
     onOpenAttachment: (MailAttachmentDto) -> Unit,
-    onConvertThreadToTask: () -> Unit,
     onAcceptCalendarInvite: (MailAttachmentDto) -> Unit = {},
     onTentativeCalendarInvite: (MailAttachmentDto) -> Unit = {},
     onDeclineCalendarInvite: (MailAttachmentDto) -> Unit = {},
@@ -55,15 +53,31 @@ fun EmailThreadScreen(
     emailAiMeetingTitle: String = "",
     emailAiMeetingTime: String = "",
     onAnalyzeEmailThread: () -> Unit = {},
-    onCreateTasksFromAiActions: (List<String>) -> Unit = {},
+    onCreateWorkDeskTaskFromAi: (String, List<String>) -> Unit = { _, _ -> },
+    onUseAiSuggestedReply: (MailMessageDetailDto, String) -> Unit = { _, _ -> }
 ) {
-    val latestMessageId = messages.maxByOrNull { it.receivedAtUtc ?: "" }?.id
-    val latestMail = messages.maxByOrNull { it.receivedAtUtc ?: "" }
+    val latestMessageId =
+        messages
+            .maxByOrNull {
+                it.receivedAtUtc ?: ""
+            }
+            ?.id
+
+    val latestMail =
+        messages.maxByOrNull {
+            it.receivedAtUtc ?: ""
+        }
+
     val conversationTitle =
-        messages.firstOrNull()
+        messages
+            .firstOrNull()
             ?.subject
-            ?.let { cleanMailText(it) }
-            ?.ifBlank { "Email conversation" }
+            ?.let {
+                cleanMailText(it)
+            }
+            ?.ifBlank {
+                "Email conversation"
+            }
             ?: "Email conversation"
 
     Column(
@@ -75,7 +89,6 @@ fun EmailThreadScreen(
     ) {
         EmailHeader(
             title = "Conversation",
-            //subtitle = messages.firstOrNull()?.subject?.ifBlank { "Email conversation" } ?: "Email conversation",
             subtitle = conversationTitle,
             onBack = onBack,
             onOpenDrawer = onOpenDrawer,
@@ -85,14 +98,21 @@ fun EmailThreadScreen(
 
         ThreadActionBar(
             enabled = messages.isNotEmpty(),
-            onReply = { latestMail?.let(onReply) },
-            onReplyAll = { latestMail?.let(onReplyAll) },
-            onForward = { latestMail?.let(onForward) },
-            onConvertThreadToTask = onConvertThreadToTask
+            onReply = {
+                latestMail?.let(onReply)
+            },
+            onReplyAll = {
+                latestMail?.let(onReplyAll)
+            },
+            onForward = {
+                latestMail?.let(onForward)
+            }
         )
 
         if (loading) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
         if (errorMessage.isNotBlank()) {
@@ -114,32 +134,33 @@ fun EmailThreadScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                ConversationSummaryCard(messages = messages)
+                ConversationSummaryCard(
+                    messages = messages
+                )
             }
 
-            // NEW AI CARD
             item {
                 EmailAiAssistantCard(
                     enabled = messages.isNotEmpty(),
                     loading = emailAiLoading,
                     summary = emailAiSummary,
                     actionItems = emailAiActionItems,
-                    suggestedReply = buildString {
-                        if (emailAiMeetingDetected) {
-                            appendLine("Meeting detected:")
-                            appendLine(emailAiMeetingTitle.ifBlank { "Untitled meeting" })
-                            if (emailAiMeetingTime.isNotBlank()) {
-                                appendLine(emailAiMeetingTime)
-                            }
-                            appendLine()
-                        }
-                        append(emailAiSuggestedReply)
-                    },
+                    suggestedReply = emailAiSuggestedReply,
+                    meetingDetected = emailAiMeetingDetected,
+                    meetingTitle = emailAiMeetingTitle,
+                    meetingTime = emailAiMeetingTime,
                     onSummarize = onAnalyzeEmailThread,
                     onExtractActionItems = onAnalyzeEmailThread,
                     onSuggestReply = onAnalyzeEmailThread,
                     onDetectMeeting = onAnalyzeEmailThread,
-                    onCreateTasksFromActions = onCreateTasksFromAiActions
+                    onCreateWorkDeskTask = { summary, actions ->
+                        onCreateWorkDeskTaskFromAi(summary, actions)
+                    },
+                    onUseSuggestedReply = { reply ->
+                        latestMail?.let { mail ->
+                            onUseAiSuggestedReply(mail, reply)
+                        }
+                    }
                 )
             }
 
@@ -148,7 +169,9 @@ fun EmailThreadScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White)
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color.White
+                        )
                     ) {
                         Text(
                             text = "No messages in this conversation.",
@@ -160,28 +183,48 @@ fun EmailThreadScreen(
             } else {
                 items(
                     items = messages,
-                    key = { mail -> mail.id }
+                    key = { mail ->
+                        mail.id
+                    }
                 ) { mail ->
                     ThreadMailCard(
                         mail = mail,
                         folders = folders,
-                        initiallyExpanded = mail.id == latestMessageId,
-                        onReply = { onReply(mail) },
-                        onReplyAll = { onReplyAll(mail) },
-                        onForward = { onForward(mail) },
-                        onConvertToTask = { onConvertToTask(mail) },
-                        onDelete = { onDelete(mail) },
-                        onMove = { folder -> onMove(mail, folder) },
-                        onCopy = { folder -> onCopy(mail, folder) },
-                        onOpenAttachment = onOpenAttachment,
-                        onAcceptCalendarInvite = onAcceptCalendarInvite,
-                        onTentativeCalendarInvite = onTentativeCalendarInvite,
-                        onDeclineCalendarInvite = onDeclineCalendarInvite,
+                        initiallyExpanded =
+                            mail.id == latestMessageId,
+                        onReply = {
+                            onReply(mail)
+                        },
+                        onReplyAll = {
+                            onReplyAll(mail)
+                        },
+                        onForward = {
+                            onForward(mail)
+                        },
+                        onDelete = {
+                            onDelete(mail)
+                        },
+                        onMove = { folder ->
+                            onMove(mail, folder)
+                        },
+                        onCopy = { folder ->
+                            onCopy(mail, folder)
+                        },
+                        onOpenAttachment =
+                            onOpenAttachment,
+                        onAcceptCalendarInvite =
+                            onAcceptCalendarInvite,
+                        onTentativeCalendarInvite =
+                            onTentativeCalendarInvite,
+                        onDeclineCalendarInvite =
+                            onDeclineCalendarInvite,
                         contacts = contacts,
                         onCallSender = onCallSender,
                         onChatSender = onChatSender,
-                        onViewSenderProfile = onViewSenderProfile,
-                        onViewSenderCompany = onViewSenderCompany
+                        onViewSenderProfile =
+                            onViewSenderProfile,
+                        onViewSenderCompany =
+                            onViewSenderCompany
                     )
                 }
             }
@@ -197,7 +240,6 @@ private fun ThreadMailCard(
     onReply: () -> Unit,
     onReplyAll: () -> Unit,
     onForward: () -> Unit,
-    onConvertToTask: () -> Unit,
     onDelete: () -> Unit,
     onMove: (MailFolderDto) -> Unit,
     onCopy: (MailFolderDto) -> Unit,
@@ -211,19 +253,34 @@ private fun ThreadMailCard(
     contacts: List<ContactUi>,
     onViewSenderProfile: (ContactUi) -> Unit
 ) {
-    var expanded by remember(mail.id) { mutableStateOf(initiallyExpanded) }
-    var menuOpen by remember { mutableStateOf(false) }
-    var moveDialog by remember { mutableStateOf(false) }
-    var copyDialog by remember { mutableStateOf(false) }
+    var expanded by remember(mail.id) {
+        mutableStateOf(initiallyExpanded)
+    }
+
+    var menuOpen by remember {
+        mutableStateOf(false)
+    }
+
+    var moveDialog by remember {
+        mutableStateOf(false)
+    }
+
+    var copyDialog by remember {
+        mutableStateOf(false)
+    }
 
     val senderName =
         mail.fromName.ifBlank {
-            mail.fromEmail.ifBlank { "Unknown sender" }
+            mail.fromEmail.ifBlank {
+                "Unknown sender"
+            }
         }
 
     val bodyText =
         cleanMailText(
-            mail.bodyText.ifBlank { mail.bodyHtml }
+            mail.bodyText.ifBlank {
+                mail.bodyHtml
+            }
         ).ifBlank {
             "No message body available."
         }
@@ -231,31 +288,51 @@ private fun ThreadMailCard(
     val previewText =
         bodyText
             .lineSequence()
-            .firstOrNull { it.isNotBlank() }
+            .firstOrNull {
+                it.isNotBlank()
+            }
             ?.take(120)
             ?: "No preview available."
 
-    val senderContact: ContactUi? =
-        contacts.firstOrNull {
-            it.email?.equals(mail.fromEmail, ignoreCase = true) == true
+    val senderContact =
+        contacts.firstOrNull { contact ->
+            contact.email?.equals(
+                mail.fromEmail,
+                ignoreCase = true
+            ) == true
         }
 
-    val calendarInvites = mail.attachments.filter { it.isCalendarInvite() }
-    val normalAttachments = mail.attachments.filterNot { it.isCalendarInvite() }
+    val calendarInvites =
+        mail.attachments.filter {
+            it.isCalendarInvite()
+        }
+
+    val normalAttachments =
+        mail.attachments.filterNot {
+            it.isCalendarInvite()
+        }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(
+            modifier = Modifier.padding(16.dp)
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded },
+                    .clickable {
+                        expanded = !expanded
+                    },
                 verticalAlignment = Alignment.Top
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f)
+                ) {
                     Text(
                         text = senderName,
                         color = SIPCoreColors.DarkBlue,
@@ -272,13 +349,18 @@ private fun ThreadMailCard(
                     )
 
                     Text(
-                        text = mail.receivedAtUtc ?: "No date",
+                        text =
+                            mail.receivedAtUtc
+                                ?: "No date",
                         color = SIPCoreColors.TextSecondary,
                         fontSize = 12.sp
                     )
 
                     if (!expanded) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(
+                            modifier = Modifier.height(8.dp)
+                        )
+
                         Text(
                             text = previewText,
                             color = SIPCoreColors.TextSecondary,
@@ -289,20 +371,36 @@ private fun ThreadMailCard(
                     }
                 }
 
-                IconButton(onClick = { expanded = !expanded }) {
+                IconButton(
+                    onClick = {
+                        expanded = !expanded
+                    }
+                ) {
                     Icon(
                         imageVector =
-                            if (expanded) Icons.Default.ExpandLess
-                            else Icons.Default.ExpandMore,
-                        contentDescription = if (expanded) "Collapse" else "Expand",
+                            if (expanded) {
+                                Icons.Default.ExpandLess
+                            } else {
+                                Icons.Default.ExpandMore
+                            },
+                        contentDescription =
+                            if (expanded) {
+                                "Collapse"
+                            } else {
+                                "Expand"
+                            },
                         tint = SIPCoreColors.DarkBlue
                     )
                 }
 
                 Box {
-                    IconButton(onClick = { menuOpen = true }) {
+                    IconButton(
+                        onClick = {
+                            menuOpen = true
+                        }
+                    ) {
                         Icon(
-                            Icons.Default.MoreVert,
+                            imageVector = Icons.Default.MoreVert,
                             contentDescription = "More",
                             tint = SIPCoreColors.DarkBlue
                         )
@@ -310,10 +408,14 @@ private fun ThreadMailCard(
 
                     DropdownMenu(
                         expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false }
+                        onDismissRequest = {
+                            menuOpen = false
+                        }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Reply") },
+                            text = {
+                                Text("Reply")
+                            },
                             onClick = {
                                 menuOpen = false
                                 onReply()
@@ -321,7 +423,9 @@ private fun ThreadMailCard(
                         )
 
                         DropdownMenuItem(
-                            text = { Text("Reply All") },
+                            text = {
+                                Text("Reply All")
+                            },
                             onClick = {
                                 menuOpen = false
                                 onReplyAll()
@@ -329,7 +433,9 @@ private fun ThreadMailCard(
                         )
 
                         DropdownMenuItem(
-                            text = { Text("Forward") },
+                            text = {
+                                Text("Forward")
+                            },
                             onClick = {
                                 menuOpen = false
                                 onForward()
@@ -339,7 +445,9 @@ private fun ThreadMailCard(
                         HorizontalDivider()
 
                         DropdownMenuItem(
-                            text = { Text("Move") },
+                            text = {
+                                Text("Move")
+                            },
                             onClick = {
                                 menuOpen = false
                                 moveDialog = true
@@ -347,7 +455,9 @@ private fun ThreadMailCard(
                         )
 
                         DropdownMenuItem(
-                            text = { Text("Copy") },
+                            text = {
+                                Text("Copy")
+                            },
                             onClick = {
                                 menuOpen = false
                                 copyDialog = true
@@ -366,34 +476,27 @@ private fun ThreadMailCard(
                                 onDelete()
                             }
                         )
-
-                        HorizontalDivider()
-
-                        DropdownMenuItem(
-                            text = { Text("Convert to Task") },
-                            onClick = {
-                                menuOpen = false
-                                onConvertToTask()
-                            }
-                        )
                     }
                 }
             }
 
             if (expanded) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(
+                    modifier = Modifier.height(12.dp)
+                )
 
                 EmailContactCard(
                     contact = senderContact,
                     fallbackEmail = mail.fromEmail,
                     onCall = onCallSender,
                     onChat = onChatSender,
-                    onCreateTask = onConvertToTask,
                     onViewProfile = onViewSenderProfile,
                     onViewCompany = onViewSenderCompany
                 )
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(
+                    modifier = Modifier.height(12.dp)
+                )
 
                 calendarInvites.forEach { invite ->
                     MeetingInvitationCard(
@@ -404,7 +507,9 @@ private fun ThreadMailCard(
                         onOpenAttachment = onOpenAttachment
                     )
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(
+                        modifier = Modifier.height(12.dp)
+                    )
                 }
 
                 LinkifiedText(
@@ -414,34 +519,56 @@ private fun ThreadMailCard(
                 )
 
                 if (normalAttachments.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(
+                        modifier = Modifier.height(16.dp)
+                    )
 
                     Text(
-                        text = "Attachments (${normalAttachments.size})",
+                        text =
+                            "Attachments (${normalAttachments.size})",
                         color = SIPCoreColors.DarkBlue,
                         fontWeight = FontWeight.Bold
                     )
 
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(
+                        modifier = Modifier.height(8.dp)
+                    )
 
                     normalAttachments.forEach { attachment ->
                         OutlinedButton(
-                            onClick = { onOpenAttachment(attachment) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp)
+                            onClick = {
+                                onOpenAttachment(attachment)
+                            },
+                            modifier =
+                                Modifier.fillMaxWidth(),
+                            shape =
+                                RoundedCornerShape(14.dp)
                         ) {
-                            Icon(Icons.Default.AttachFile, contentDescription = null)
+                            Icon(
+                                imageVector =
+                                    Icons.Default.AttachFile,
+                                contentDescription = null
+                            )
 
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(
+                                modifier =
+                                    Modifier.width(8.dp)
+                            )
 
                             Text(
-                                text = attachment.fileName.ifBlank { "Attachment" },
+                                text =
+                                    attachment.fileName.ifBlank {
+                                        "Attachment"
+                                    },
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow =
+                                    TextOverflow.Ellipsis
                             )
                         }
 
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(
+                            modifier = Modifier.height(6.dp)
+                        )
                     }
                 }
             }
@@ -452,7 +579,9 @@ private fun ThreadMailCard(
         MailFolderPickerDialog(
             title = "Move to folder",
             folders = folders,
-            onDismiss = { moveDialog = false },
+            onDismiss = {
+                moveDialog = false
+            },
             onSelected = { folder ->
                 moveDialog = false
                 onMove(folder)
@@ -464,7 +593,9 @@ private fun ThreadMailCard(
         MailFolderPickerDialog(
             title = "Copy to folder",
             folders = folders,
-            onDismiss = { copyDialog = false },
+            onDismiss = {
+                copyDialog = false
+            },
             onSelected = { folder ->
                 copyDialog = false
                 onCopy(folder)
@@ -493,8 +624,11 @@ private fun MailFolderPickerDialog(
             Column {
                 folders.forEach { folder ->
                     TextButton(
-                        onClick = { onSelected(folder) },
-                        modifier = Modifier.fillMaxWidth()
+                        onClick = {
+                            onSelected(folder)
+                        },
+                        modifier =
+                            Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = folder.name,
@@ -502,11 +636,23 @@ private fun MailFolderPickerDialog(
                         )
                     }
                 }
+
+                if (folders.isEmpty()) {
+                    Text(
+                        text = "No folders available.",
+                        color = SIPCoreColors.TextSecondary,
+                        modifier = Modifier.padding(
+                            vertical = 8.dp
+                        )
+                    )
+                }
             }
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss
+            ) {
                 Text("Cancel")
             }
         }
@@ -518,30 +664,36 @@ private fun ThreadActionBar(
     enabled: Boolean,
     onReply: () -> Unit,
     onReplyAll: () -> Unit,
-    onForward: () -> Unit,
-    onConvertThreadToTask: () -> Unit
+    onForward: () -> Unit
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp, 12.dp, 16.dp, 0.dp),
+            .padding(
+                start = 16.dp,
+                top = 12.dp,
+                end = 16.dp
+            ),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement =
+                Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement =
+                    Arrangement.spacedBy(10.dp)
             ) {
                 ThreadActionButton(
                     text = "Reply",
                     enabled = enabled,
-                    primary = false,
                     onClick = onReply,
                     modifier = Modifier.weight(1f)
                 )
@@ -549,32 +701,17 @@ private fun ThreadActionBar(
                 ThreadActionButton(
                     text = "Reply All",
                     enabled = enabled,
-                    primary = false,
                     onClick = onReplyAll,
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                ThreadActionButton(
-                    text = "Forward",
-                    enabled = enabled,
-                    primary = false,
-                    onClick = onForward,
-                    modifier = Modifier.weight(1f)
-                )
-
-                ThreadActionButton(
-                    text = "Task",
-                    enabled = enabled,
-                    primary = true,
-                    onClick = onConvertThreadToTask,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            ThreadActionButton(
+                text = "Forward",
+                enabled = enabled,
+                onClick = onForward,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
@@ -583,51 +720,38 @@ private fun ThreadActionBar(
 private fun ThreadActionButton(
     text: String,
     enabled: Boolean,
-    primary: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (primary) {
-        Button(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = modifier.height(46.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = SIPCoreColors.Primary,
-                contentColor = Color.White,
-                disabledContainerColor = Color(0xFFE0E0E0),
-                disabledContentColor = SIPCoreColors.TextSecondary
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(46.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = SIPCoreColors.DarkBlue,
+            disabledContentColor =
+                SIPCoreColors.TextSecondary,
+            containerColor = Color.White
+        ),
+        border =
+            ButtonDefaults.outlinedButtonBorder.copy(
+                brush =
+                    androidx.compose.ui.graphics.SolidColor(
+                        SIPCoreColors.Border
+                    )
             )
-        ) {
-            Text(
-                text = text,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
-            )
-        }
-    } else {
-        OutlinedButton(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = modifier.height(46.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = SIPCoreColors.DarkBlue,
-                disabledContentColor = SIPCoreColors.TextSecondary,
-                containerColor = Color.White
-            ),
-            border = ButtonDefaults.outlinedButtonBorder.copy(
-                brush = androidx.compose.ui.graphics.SolidColor(SIPCoreColors.Border)
-            )
-        ) {
-            Text(
-                text = text,
-                color = if (enabled) SIPCoreColors.DarkBlue else SIPCoreColors.TextSecondary,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
-            )
-        }
+    ) {
+        Text(
+            text = text,
+            color =
+                if (enabled) {
+                    SIPCoreColors.DarkBlue
+                } else {
+                    SIPCoreColors.TextSecondary
+                },
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
     }
 }

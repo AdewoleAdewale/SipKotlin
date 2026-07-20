@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import android.util.Log
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,7 +53,7 @@ fun WorkDeskEditTaskView(
     var title by remember(task.taskId) {
         mutableStateOf(taskDetail.title)
     }
-
+    val logTag = "WORKDESK_EDIT"
     var description by remember(task.taskId) {
         mutableStateOf(taskDetail.description.orEmpty())
     }
@@ -161,6 +162,36 @@ fun WorkDeskEditTaskView(
                 title.trim().isNotBlank() &&
                 finalAssignees.isNotEmpty() &&
                 !isSaving
+
+    LaunchedEffect(
+        task.taskId,
+        isCreator,
+        title,
+        finalAssignees,
+        finalTeamLead,
+        finalWatchers,
+        checklistItems,
+        isSaving,
+        canSubmit
+    ) {
+        Log.d(
+            "WORKDESK_EDIT",
+            """
+        Edit screen state:
+        taskId=${task.taskId}
+        taskCreator=${taskDetail.createdByExtension}
+        currentExtension=$extensionNumber
+        isCreator=$isCreator
+        titleBlank=${title.trim().isBlank()}
+        assignees=$finalAssignees
+        teamLead=$finalTeamLead
+        watchers=$finalWatchers
+        checklistCount=${checklistItems.size}
+        isSaving=$isSaving
+        canSubmit=$canSubmit
+        """.trimIndent()
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -525,18 +556,186 @@ fun WorkDeskEditTaskView(
 
             Button(
                 onClick = {
-                    onSave(
-                        task,
-                        title.trim(),
-                        description.trim(),
-                        priority,
-                        dueDate.trim().ifBlank { null },
-                        requiresApproval,
-                        finalAssignees,
-                        finalTeamLead,
-                        finalWatchers,
-                        checklistItems
+
+                    Log.d(logTag, "========================================")
+                    Log.d(logTag, "SAVE BUTTON CLICKED")
+                    Log.d(logTag, "Task ID: ${task.taskId}")
+                    Log.d(logTag, "Company ID parameter: $companyId")
+                    Log.d(logTag, "Task company ID: ${task.companyId}")
+                    Log.d(logTag, "Actor extension: $extensionNumber")
+                    Log.d(logTag, "Is creator: $isCreator")
+                    Log.d(logTag, "Can submit: $canSubmit")
+                    Log.d(logTag, "Is saving: $isSaving")
+
+                    val cleanTitle =
+                        title.trim()
+
+                    val cleanDescription =
+                        description.trim()
+
+                    val cleanPriority =
+                        priority.trim()
+                            .ifBlank { "Normal" }
+
+                    val cleanDueDate =
+                        dueDate.trim()
+                            .ifBlank { null }
+
+                    val cleanChecklistItems =
+                        checklistItems.mapIndexedNotNull { index, item ->
+
+                            val itemTitle =
+                                item.title.trim()
+
+                            if (itemTitle.isBlank()) {
+
+                                Log.w(
+                                    logTag,
+                                    "Ignoring empty checklist item at index $index"
+                                )
+
+                                null
+
+                            } else {
+
+                                UpdateWorkTaskChecklistItemRequest(
+                                    checklistItemId =
+                                        item.checklistItemId
+                                            ?.trim()
+                                            ?.ifBlank { null },
+
+                                    title =
+                                        itemTitle,
+
+                                    description =
+                                        item.description
+                                            ?.trim()
+                                            ?.ifBlank { null },
+
+                                    sortOrder =
+                                        if (item.sortOrder > 0) {
+                                            item.sortOrder
+                                        } else {
+                                            index + 1
+                                        }
+                                )
+                            }
+                        }
+
+                    Log.d(logTag, "Title: $cleanTitle")
+                    Log.d(logTag, "Description: $cleanDescription")
+                    Log.d(logTag, "Priority: $cleanPriority")
+                    Log.d(logTag, "Due date: $cleanDueDate")
+                    Log.d(logTag, "Requires approval: $requiresApproval")
+                    Log.d(logTag, "Assignees: $finalAssignees")
+                    Log.d(logTag, "Team lead: $finalTeamLead")
+                    Log.d(logTag, "Watchers: $finalWatchers")
+                    Log.d(
+                        logTag,
+                        "Checklist count: ${cleanChecklistItems.size}"
                     )
+
+                    cleanChecklistItems.forEachIndexed { index, item ->
+                        Log.d(
+                            logTag,
+                            """
+                Checklist[$index]:
+                id=${item.checklistItemId}
+                title=${item.title}
+                description=${item.description}
+                sortOrder=${item.sortOrder}
+                """.trimIndent()
+                        )
+                    }
+
+                    when {
+                        !isCreator -> {
+                            Log.e(
+                                logTag,
+                                "SAVE BLOCKED: Current extension is not task creator."
+                            )
+
+                            warningMessage =
+                                "Only the task creator can edit this task."
+                        }
+
+                        cleanTitle.isBlank() -> {
+                            Log.e(
+                                logTag,
+                                "SAVE BLOCKED: Task title is empty."
+                            )
+
+                            warningMessage =
+                                "Task title is required."
+                        }
+
+                        finalAssignees.isEmpty() -> {
+                            Log.e(
+                                logTag,
+                                "SAVE BLOCKED: No assignee selected."
+                            )
+
+                            warningMessage =
+                                "At least one assignee is required."
+                        }
+
+                        finalTeamLead.isBlank() -> {
+                            Log.e(
+                                logTag,
+                                "SAVE BLOCKED: Team lead is empty."
+                            )
+
+                            warningMessage =
+                                "A team lead is required."
+                        }
+
+                        isSaving -> {
+                            Log.w(
+                                logTag,
+                                "SAVE BLOCKED: Update already in progress."
+                            )
+                        }
+
+                        else -> {
+                            warningMessage = ""
+
+                            Log.d(
+                                logTag,
+                                "VALIDATION PASSED — CALLING onSave"
+                            )
+
+                            try {
+                                onSave(
+                                    task,
+                                    cleanTitle,
+                                    cleanDescription,
+                                    cleanPriority,
+                                    cleanDueDate,
+                                    requiresApproval,
+                                    finalAssignees,
+                                    finalTeamLead,
+                                    finalWatchers,
+                                    cleanChecklistItems
+                                )
+
+                                Log.d(
+                                    logTag,
+                                    "onSave CALLBACK INVOKED"
+                                )
+
+                            } catch (exception: Exception) {
+                                Log.e(
+                                    logTag,
+                                    "ERROR WHILE INVOKING onSave",
+                                    exception
+                                )
+
+                                warningMessage =
+                                    exception.message
+                                        ?: "Unable to start task update."
+                            }
+                        }
+                    }
                 },
                 enabled = canSubmit,
                 modifier = Modifier
@@ -545,7 +744,8 @@ fun WorkDeskEditTaskView(
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = SIPCoreColors.Primary,
-                    disabledContainerColor = Color.White.copy(alpha = 0.12f)
+                    disabledContainerColor =
+                        Color.White.copy(alpha = 0.12f)
                 )
             ) {
                 if (isSaving) {
@@ -555,9 +755,17 @@ fun WorkDeskEditTaskView(
                         modifier = Modifier.size(20.dp)
                     )
                 } else {
-                    Icon(Icons.Default.Save, contentDescription = null)
+                    Icon(
+                        Icons.Default.Save,
+                        contentDescription = null
+                    )
+
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Save Changes", fontWeight = FontWeight.Bold)
+
+                    Text(
+                        text = "Save Changes",
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
 

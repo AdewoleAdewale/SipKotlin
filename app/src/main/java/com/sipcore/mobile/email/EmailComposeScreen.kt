@@ -26,6 +26,7 @@ fun EmailComposeScreen(
     activeMailAccount: MailAccountDto?,
     mode: String,
     sourceMail: MailMessageDetailDto?,
+    initialBody: String = "",
     onBack: () -> Unit,
     onSend: (EmailComposeRequest) -> Unit,
     selectedAttachments: List<EmailComposeAttachment> = emptyList(),
@@ -87,24 +88,108 @@ fun EmailComposeScreen(
             containerColor = Color.White
         )
 
-    LaunchedEffect(mode, sourceMail?.id, activeMailAccount?.emailAddress) {
-        val myEmail = activeMailAccount?.emailAddress?.trim()?.lowercase() ?: ""
+    LaunchedEffect(
+        mode,
+        sourceMail?.id,
+        activeMailAccount?.emailAddress,
+        initialBody
+    ) {
+        val myEmail =
+            activeMailAccount
+                ?.emailAddress
+                ?.trim()
+                ?.lowercase()
+                .orEmpty()
+
+        val cleanInitialBody =
+            initialBody.trim()
+
+        val originalBody =
+            cleanMailText(
+                sourceMail
+                    ?.bodyText
+                    ?.ifBlank {
+                        sourceMail.bodyHtml
+                    }
+                    .orEmpty()
+            )
+
+        val originalMessage =
+            buildString {
+                if (sourceMail != null) {
+                    appendLine()
+                    appendLine()
+                    appendLine("---- Original Message ----")
+                    appendLine(
+                        "From: ${
+                            sourceMail.fromName.ifBlank {
+                                sourceMail.fromEmail
+                            }
+                        } <${sourceMail.fromEmail}>"
+                    )
+
+                    if (!sourceMail.receivedAtUtc.isNullOrBlank()) {
+                        appendLine(
+                            "Date: ${sourceMail.receivedAtUtc}"
+                        )
+                    }
+
+                    if (sourceMail.subject.isNotBlank()) {
+                        appendLine(
+                            "Subject: ${sourceMail.subject}"
+                        )
+                    }
+
+                    appendLine()
+
+                    if (originalBody.isNotBlank()) {
+                        append(originalBody)
+                    }
+                }
+            }
 
         when (mode) {
             "reply" -> {
-                to = sourceMail?.fromEmail ?: ""
+                to = sourceMail?.fromEmail.orEmpty()
                 cc = ""
                 bcc = ""
+                showCcBcc = false
+
                 subject =
-                    sourceMail?.subject?.let {
-                        if (it.startsWith("Re:", true)) it else "Re: $it"
-                    } ?: ""
-                body = "\n\n---- Original Message ----\n${sourceMail?.bodyText ?: ""}"
+                    sourceMail
+                        ?.subject
+                        ?.let {
+                            if (it.startsWith("Re:", true)) {
+                                it
+                            } else {
+                                "Re: $it"
+                            }
+                        }
+                        .orEmpty()
+
+                body =
+                    buildString {
+                        if (cleanInitialBody.isNotBlank()) {
+                            append(cleanInitialBody)
+                        }
+
+                        append(originalMessage)
+                    }
             }
 
             "replyAll" -> {
-                val allTo = buildReplyAllToList(sourceMail, myEmail)
-                val allCc = buildReplyAllCcList(sourceMail, myEmail, allTo)
+                val allTo =
+                    buildReplyAllToList(
+                        sourceMail,
+                        myEmail
+                    )
+
+                val allCc =
+                    buildReplyAllCcList(
+                        sourceMail,
+                        myEmail,
+                        allTo
+                    )
 
                 to = allTo.joinToString(", ")
                 cc = allCc.joinToString(", ")
@@ -112,24 +197,83 @@ fun EmailComposeScreen(
                 showCcBcc = allCc.isNotEmpty()
 
                 subject =
-                    sourceMail?.subject?.let {
-                        if (it.startsWith("Re:", true)) it else "Re: $it"
-                    } ?: ""
+                    sourceMail
+                        ?.subject
+                        ?.let {
+                            if (it.startsWith("Re:", true)) {
+                                it
+                            } else {
+                                "Re: $it"
+                            }
+                        }
+                        .orEmpty()
 
-                body = "\n\n---- Original Message ----\n${sourceMail?.bodyText ?: ""}"
+                body =
+                    buildString {
+                        if (cleanInitialBody.isNotBlank()) {
+                            append(cleanInitialBody)
+                        }
+
+                        append(originalMessage)
+                    }
             }
 
             "forward" -> {
                 to = ""
                 cc = ""
                 bcc = ""
+                showCcBcc = false
+
                 subject =
-                    sourceMail?.subject?.let {
-                        if (it.startsWith("Fwd:", true)) it else "Fwd: $it"
-                    } ?: ""
+                    sourceMail
+                        ?.subject
+                        ?.let {
+                            if (it.startsWith("Fwd:", true)) {
+                                it
+                            } else {
+                                "Fwd: $it"
+                            }
+                        }
+                        .orEmpty()
 
                 body =
-                    "\n\n---- Forwarded Message ----\nFrom: ${sourceMail?.fromEmail ?: ""}\n\n${sourceMail?.bodyText ?: ""}"
+                    buildString {
+                        if (cleanInitialBody.isNotBlank()) {
+                            append(cleanInitialBody)
+                            appendLine()
+                            appendLine()
+                        }
+
+                        appendLine("---- Forwarded Message ----")
+
+                        if (sourceMail != null) {
+                            appendLine(
+                                "From: ${
+                                    sourceMail.fromName.ifBlank {
+                                        sourceMail.fromEmail
+                                    }
+                                } <${sourceMail.fromEmail}>"
+                            )
+
+                            if (!sourceMail.receivedAtUtc.isNullOrBlank()) {
+                                appendLine(
+                                    "Date: ${sourceMail.receivedAtUtc}"
+                                )
+                            }
+
+                            if (sourceMail.subject.isNotBlank()) {
+                                appendLine(
+                                    "Subject: ${sourceMail.subject}"
+                                )
+                            }
+
+                            appendLine()
+
+                            if (originalBody.isNotBlank()) {
+                                append(originalBody)
+                            }
+                        }
+                    }
             }
 
             else -> {
@@ -137,9 +281,12 @@ fun EmailComposeScreen(
                 cc = ""
                 bcc = ""
                 subject = ""
-                body = ""
+                showCcBcc = false
+                body = cleanInitialBody
             }
         }
+
+        isSending = false
     }
 
     val htmlBody =
@@ -322,7 +469,15 @@ fun EmailComposeScreen(
                         OutlinedTextField(
                             value = body,
                             onValueChange = { body = it },
-                            label = { Text("Message") },
+                            label = {
+                                Text(
+                                    if (initialBody.isNotBlank()) {
+                                        "Message — AI draft loaded"
+                                    } else {
+                                        "Message"
+                                    }
+                                )
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(280.dp),

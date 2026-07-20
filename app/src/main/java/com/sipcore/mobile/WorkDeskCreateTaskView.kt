@@ -23,6 +23,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+data class WorkDeskCreateDraft(
+    val draftId: String = System.currentTimeMillis().toString(),
+    val title: String = "",
+    val description: String = "",
+    val priority: String = "Normal",
+    val dueDate: String = "",
+    val requiresApproval: Boolean = false,
+    val checklistItems: List<CreateWorkTaskChecklistItemRequest> = emptyList()
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkDeskCreateTaskView(
@@ -31,6 +41,7 @@ fun WorkDeskCreateTaskView(
     contacts: List<ContactUi>,
     templates: List<WorkTaskTemplateDto>,
     creators: List<WorkTaskCreatorDto>,
+    initialDraft: WorkDeskCreateDraft? = null,
     creating: Boolean = false,
     errorMessage: String = "",
     onBack: () -> Unit,
@@ -46,32 +57,47 @@ fun WorkDeskCreateTaskView(
         checklistItems: List<CreateWorkTaskChecklistItemRequest>
     ) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var priority by remember { mutableStateOf("Normal") }
-    var dueDate by remember { mutableStateOf("") }
-    var requiresApproval by remember { mutableStateOf(false) }
+    val draftKey = initialDraft?.draftId ?: "blank-task"
 
-    var assignToSelf by remember { mutableStateOf(true) }
+    var title by remember(draftKey) {
+        mutableStateOf(initialDraft?.title.orEmpty())
+    }
 
-    var selectedAssignees by remember {
+    var description by remember(draftKey) {
+        mutableStateOf(initialDraft?.description.orEmpty())
+    }
+
+    var priority by remember(draftKey) {
+        mutableStateOf(initialDraft?.priority?.ifBlank { "Normal" } ?: "Normal")
+    }
+
+    var dueDate by remember(draftKey) {
+        mutableStateOf(initialDraft?.dueDate.orEmpty())
+    }
+
+    var requiresApproval by remember(draftKey) {
+        mutableStateOf(initialDraft?.requiresApproval ?: false)
+    }
+
+    var assignToSelf by remember(draftKey) { mutableStateOf(true) }
+
+    var selectedAssignees by remember(draftKey) {
         mutableStateOf<List<String>>(listOf(extensionNumber))
     }
 
-    var selectedWatchers by remember {
+    var selectedWatchers by remember(draftKey) {
         mutableStateOf<List<String>>(emptyList())
     }
 
-    var checklistInput by remember { mutableStateOf("") }
-    var checklistDescriptionInput by remember { mutableStateOf("") }
+    var checklistInput by remember(draftKey) { mutableStateOf("") }
+    var checklistDescriptionInput by remember(draftKey) { mutableStateOf("") }
 
-    var checklistItems by remember {
-        mutableStateOf<List<CreateWorkTaskChecklistItemRequest>>(emptyList())
+    var checklistItems by remember(draftKey) {
+        mutableStateOf(initialDraft?.checklistItems.orEmpty())
     }
 
-    var warningMessage by remember { mutableStateOf("") }
-
-    var selectedTemplateId by remember { mutableStateOf("") }
+    var warningMessage by remember(draftKey) { mutableStateOf("") }
+    var selectedTemplateId by remember(draftKey) { mutableStateOf("") }
     var showAssigneePicker by remember { mutableStateOf(false) }
     var showWatcherPicker by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -154,6 +180,12 @@ fun WorkDeskCreateTaskView(
             Spacer(modifier = Modifier.height(18.dp))
 
             WorkDeskCreateHeroCard()
+
+            if (initialDraft != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+
+                WorkDeskAiDraftNoticeCard()
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -419,12 +451,38 @@ fun WorkDeskCreateTaskView(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                checklistItems.forEach { item ->
+                checklistItems.forEachIndexed { index, item ->
                     WorkDeskChecklistCreateRow(
                         title = item.title,
                         description = item.description.orEmpty(),
+                        onTitleChange = { updatedTitle ->
+                            checklistItems = checklistItems.mapIndexed { itemIndex, existing ->
+                                if (itemIndex == index) {
+                                    CreateWorkTaskChecklistItemRequest(
+                                        title = updatedTitle,
+                                        description = existing.description
+                                    )
+                                } else {
+                                    existing
+                                }
+                            }
+                        },
+                        onDescriptionChange = { updatedDescription ->
+                            checklistItems = checklistItems.mapIndexed { itemIndex, existing ->
+                                if (itemIndex == index) {
+                                    CreateWorkTaskChecklistItemRequest(
+                                        title = existing.title,
+                                        description = updatedDescription.ifBlank { null }
+                                    )
+                                } else {
+                                    existing
+                                }
+                            }
+                        },
                         onRemove = {
-                            checklistItems = checklistItems - item
+                            checklistItems = checklistItems.filterIndexed { itemIndex, _ ->
+                                itemIndex != index
+                            }
                         }
                     )
                 }
@@ -521,6 +579,22 @@ fun WorkDeskCreateTaskView(
 
             Button(
                 onClick = {
+                    val cleanChecklistItems =
+                        checklistItems.mapNotNull { item ->
+                            val cleanTitle = item.title.trim()
+
+                            if (cleanTitle.isBlank()) {
+                                null
+                            } else {
+                                CreateWorkTaskChecklistItemRequest(
+                                    title = cleanTitle,
+                                    description = item.description
+                                        ?.trim()
+                                        ?.ifBlank { null }
+                                )
+                            }
+                        }
+
                     onCreateTask(
                         title.trim(),
                         description.trim(),
@@ -530,7 +604,7 @@ fun WorkDeskCreateTaskView(
                         finalAssignees,
                         finalTeamLead,
                         finalWatchers,
-                        checklistItems
+                        cleanChecklistItems
                     )
                 },
                 enabled = canSubmit,
@@ -816,6 +890,44 @@ private fun WorkDeskCreateHeroCard() {
 }
 
 @Composable
+private fun WorkDeskAiDraftNoticeCard() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = SIPCoreColors.Primary.copy(alpha = 0.16f)
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = null,
+                tint = SIPCoreColors.Primary
+            )
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Prepared from Email AI",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Text(
+                    text = "Review and update the task details and checklist before creating it.",
+                    color = Color.White.copy(alpha = 0.68f),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun WorkDeskCreateSection(
     title: String,
     content: @Composable ColumnScope.() -> Unit
@@ -1032,56 +1144,72 @@ private fun WorkDeskInfoMiniRow(
 private fun WorkDeskChecklistCreateRow(
     title: String,
     description: String,
+    onTitleChange: (String) -> Unit,
+    onDescriptionChange: (String) -> Unit,
     onRemove: () -> Unit
 ) {
-    Row(
+    Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 5.dp)
-            .background(
-                Color.White.copy(alpha = 0.06f),
-                RoundedCornerShape(16.dp)
-            )
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            Icons.Default.CheckCircle,
-            contentDescription = null,
-            tint = SIPCoreColors.Primary,
-            modifier = Modifier.size(18.dp)
+            .padding(vertical = 5.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White.copy(alpha = 0.06f)
         )
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = null,
+                    tint = SIPCoreColors.Primary,
+                    modifier = Modifier.size(18.dp)
+                )
 
-        Spacer(modifier = Modifier.width(10.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = Color.White,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold
-            )
-
-            if (description.isNotBlank()) {
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
                 Text(
-                    text = description,
-                    color = Color.White.copy(alpha = 0.58f),
-                    style = MaterialTheme.typography.labelSmall
+                    text = "Checklist Item",
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
                 )
-            }
-        }
 
-        IconButton(
-            onClick = onRemove,
-            modifier = Modifier.size(34.dp)
-        ) {
-            Icon(
-                Icons.Default.Close,
-                contentDescription = "Remove",
-                tint = Color(0xFFEF4444),
-                modifier = Modifier.size(18.dp)
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Remove",
+                        tint = Color(0xFFEF4444),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            WorkDeskTextField(
+                value = title,
+                onValueChange = onTitleChange,
+                label = "Title",
+                placeholder = "Checklist item title",
+                leadingIcon = Icons.Default.Checklist
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            WorkDeskTextField(
+                value = description,
+                onValueChange = onDescriptionChange,
+                label = "Description",
+                placeholder = "Optional checklist details",
+                leadingIcon = Icons.Default.Description,
+                minLines = 2
             )
         }
     }

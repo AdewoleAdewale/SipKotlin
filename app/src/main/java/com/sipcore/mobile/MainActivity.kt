@@ -38,6 +38,7 @@ import android.content.ContentValues
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
+import android.util.Log
 
 
 class MainActivity : ComponentActivity(), SipEvents {
@@ -60,6 +61,7 @@ class MainActivity : ComponentActivity(), SipEvents {
     private var attachmentPreviewError by mutableStateOf("")
     private var emailComposeMode by mutableStateOf("new")
     private var emailComposeSource by mutableStateOf<MailMessageDetailDto?>(null)
+    private var emailComposeInitialBody by mutableStateOf("")
     private var workDeskTaskDetailsById by
     mutableStateOf<Map<String, WorkTaskDetailResponse>>(emptyMap())
     private var workDeskLoading by mutableStateOf(false)
@@ -72,6 +74,9 @@ class MainActivity : ComponentActivity(), SipEvents {
     private var isEditingWorkTask by mutableStateOf(false)
     private var editWorkTaskError by mutableStateOf("")
 
+    private var pendingWorkDeskCreateDraft by mutableStateOf<WorkDeskCreateDraft?>(
+        null
+    )
     private var callStartedAt = 0L
     private var callConnectedAt = 0L
     private var currentCallNumber = ""
@@ -206,13 +211,18 @@ class MainActivity : ComponentActivity(), SipEvents {
         )
     }
 
-    private fun openMailMessage(mail: MailMessageDto) {
+    private fun openMailMessage(
+        mail: MailMessageDto
+    ) {
+        clearEmailAiResults()
+
         lifecycleScope.launch {
             mailLoading = true
             mailError = ""
 
             safeRunSuspend("open mail") {
-                val extension = uiState.extension.trim()
+                val extension =
+                    uiState.extension.trim()
 
                 ApiClient.api.markMailRead(
                     messageId = mail.id,
@@ -221,14 +231,22 @@ class MainActivity : ComponentActivity(), SipEvents {
                 )
 
                 mailMessages =
-                    mailMessages.map {
-                        if (it.id == mail.id) it.copy(isRead = true) else it
+                    mailMessages.map { existingMail ->
+                        if (existingMail.id == mail.id) {
+                            existingMail.copy(
+                                isRead = true
+                            )
+                        } else {
+                            existingMail
+                        }
                     }
 
-                val threadId = mail.providerThreadId.trim()
+                val threadId =
+                    mail.providerThreadId.trim()
 
                 if (threadId.isNotBlank()) {
-                    selectedMailThreadId = threadId
+                    selectedMailThreadId =
+                        threadId
 
                     mailThreadMessages =
                         ApiClient.api.getMailThread(
@@ -237,26 +255,40 @@ class MainActivity : ComponentActivity(), SipEvents {
                         )
 
                     selectedMailMessage =
-                        mailThreadMessages.firstOrNull { it.id == mail.id }
-                            ?: mailThreadMessages.firstOrNull()
+                        mailThreadMessages
+                            .firstOrNull {
+                                it.id == mail.id
+                            }
+                            ?: mailThreadMessages
+                                .firstOrNull()
 
-                    uiState = uiState.copy(
-                        currentScreen = Screen.EmailThread,
-                        status = "Conversation opened"
-                    )
+                    uiState =
+                        uiState.copy(
+                            currentScreen =
+                                Screen.EmailThread,
+                            status =
+                                "Conversation opened"
+                        )
                 } else {
+                    selectedMailThreadId = ""
+                    mailThreadMessages = emptyList()
+
                     val detail =
                         ApiClient.api.getMailMessage(
                             messageId = mail.id,
                             extension = extension
                         )
 
-                    selectedMailMessage = detail
+                    selectedMailMessage =
+                        detail
 
-                    uiState = uiState.copy(
-                        currentScreen = Screen.EmailDetail,
-                        status = "Email opened"
-                    )
+                    uiState =
+                        uiState.copy(
+                            currentScreen =
+                                Screen.EmailDetail,
+                            status =
+                                "Email opened"
+                        )
                 }
             }
 
@@ -264,22 +296,43 @@ class MainActivity : ComponentActivity(), SipEvents {
         }
     }
 
-    private fun openMailThread(threadId: String) {
-        val cleanThreadId = threadId.trim()
+    private fun clearEmailAiResults() {
+        emailAiLoading = false
+        emailAiSummary = ""
+        emailAiActionItems = emptyList()
+        emailAiSuggestedReply = ""
+        emailAiMeetingDetected = false
+        emailAiMeetingTitle = ""
+        emailAiMeetingTime = ""
+    }
+
+    private fun openMailThread(
+        threadId: String
+    ) {
+        val cleanThreadId =
+            threadId.trim()
 
         if (cleanThreadId.isBlank()) {
-            mailError = "Conversation ID is missing."
+            mailError =
+                "Conversation ID is missing."
+
             return
         }
+
+        clearEmailAiResults()
 
         lifecycleScope.launch {
             mailLoading = true
             mailError = ""
 
-            safeRunSuspend("open mail thread") {
-                val extension = uiState.extension.trim()
+            safeRunSuspend(
+                "open mail thread"
+            ) {
+                val extension =
+                    uiState.extension.trim()
 
-                selectedMailThreadId = cleanThreadId
+                selectedMailThreadId =
+                    cleanThreadId
 
                 mailThreadMessages =
                     ApiClient.api.getMailThread(
@@ -287,12 +340,21 @@ class MainActivity : ComponentActivity(), SipEvents {
                         extension = extension
                     )
 
-                selectedMailMessage = mailThreadMessages.firstOrNull()
+                selectedMailMessage =
+                    mailThreadMessages
+                        .maxByOrNull {
+                            it.receivedAtUtc ?: ""
+                        }
+                        ?: mailThreadMessages
+                            .firstOrNull()
 
-                uiState = uiState.copy(
-                    currentScreen = Screen.EmailThread,
-                    status = "Conversation opened"
-                )
+                uiState =
+                    uiState.copy(
+                        currentScreen =
+                            Screen.EmailThread,
+                        status =
+                            "Conversation opened"
+                    )
             }
 
             mailLoading = false
@@ -338,6 +400,142 @@ class MainActivity : ComponentActivity(), SipEvents {
                 uiState = uiState.copy(status = "Attachment downloaded.")
             }
         }
+    }
+
+    private fun createWorkDeskTaskDraftFromAi(
+        summary: String,
+        actionItems: List<String>
+    ) {
+        val cleanActions =
+            actionItems
+                .map {
+                    it.trim()
+                }
+                .filter {
+                    it.isNotBlank()
+                }
+                .distinct()
+
+        if (cleanActions.isEmpty()) {
+            uiState = uiState.copy(
+                status = "No AI action items are available."
+            )
+
+            return
+        }
+
+        val latestMail =
+            mailThreadMessages.maxByOrNull {
+                it.receivedAtUtc ?: ""
+            }
+
+        val threadSubject =
+            latestMail
+                ?.subject
+                ?.let {
+                    cleanMailText(it)
+                }
+                ?.ifBlank {
+                    "Email Action Items"
+                }
+                ?: "Email Action Items"
+
+        val taskDescription =
+            buildString {
+                if (summary.isNotBlank()) {
+                    appendLine(summary.trim())
+                    appendLine()
+                }
+
+                appendLine(
+                    "Prepared from an email conversation using SIPCore AI."
+                )
+
+                if (selectedMailThreadId.isNotBlank()) {
+                    appendLine(
+                        "Email thread: $selectedMailThreadId"
+                    )
+                }
+            }.trim()
+
+        val checklistItems =
+            cleanActions.mapIndexed { index, action ->
+                val parts =
+                    action.split(
+                        ":",
+                        " - ",
+                        " — ",
+                        limit = 2
+                    )
+
+                val checklistTitle =
+                    parts
+                        .firstOrNull()
+                        ?.trim()
+                        ?.take(150)
+                        ?.ifBlank {
+                            "Action ${index + 1}"
+                        }
+                        ?: "Action ${index + 1}"
+
+                val checklistDescription =
+                    if (parts.size > 1) {
+                        parts[1]
+                            .trim()
+                            .ifBlank {
+                                action
+                            }
+                    } else {
+                        action
+                    }
+
+                CreateWorkTaskChecklistItemRequest(
+                    title = checklistTitle,
+                    description =
+                        checklistDescription
+                            .trim()
+                            .ifBlank { null }
+                )
+            }
+
+        pendingWorkDeskCreateDraft =
+            WorkDeskCreateDraft(
+                title = threadSubject,
+                description = taskDescription,
+                priority = "Normal",
+                checklistItems = checklistItems
+            )
+
+        uiState = uiState.copy(
+            currentScreen =
+                Screen.WorkDeskCreateTask,
+            status =
+                "Review the generated WorkDesk task before creating it."
+        )
+    }
+
+    private fun openAiSuggestedReply(
+        original: MailMessageDetailDto,
+        suggestedReply: String
+    ) {
+        val cleanReply = suggestedReply.trim()
+
+        if (cleanReply.isBlank()) {
+            uiState = uiState.copy(
+                status = "No suggested reply is available."
+            )
+            return
+        }
+
+        emailComposeMode = "reply"
+        emailComposeSource = original
+        emailComposeInitialBody = cleanReply
+        selectedEmailAttachments = emptyList()
+
+        uiState = uiState.copy(
+            currentScreen = Screen.EmailCompose,
+            status = "AI suggested reply added. Review before sending."
+        )
     }
 
     private fun openMailAttachmentWith(attachment: MailAttachmentDto) {
@@ -447,52 +645,12 @@ class MainActivity : ComponentActivity(), SipEvents {
         }
     }
 
-    private fun createWorkDeskTasksFromAiActions(actionItems: List<String>) {
-        if (actionItems.isEmpty()) {
-            uiState = uiState.copy(status = "No AI action items to convert.")
-            return
-        }
-
-        val threadTitle =
-            mailThreadMessages
-                .maxByOrNull { it.receivedAtUtc ?: "" }
-                ?.subject
-                ?.ifBlank { "Email AI Action Items" }
-                ?: "Email AI Action Items"
-
-        val description =
-            buildString {
-                appendLine("Created from SIPCore AI email analysis")
-                appendLine()
-                appendLine("Email Thread: $selectedMailThreadId")
-                appendLine("Subject: $threadTitle")
-                appendLine()
-                appendLine("AI Action Items:")
-                actionItems.forEachIndexed { index, item ->
-                    appendLine("${index + 1}. $item")
-                }
-            }
-
-        createWorkDeskTask(
-            title = threadTitle,
-            description = description,
-            priority = "Normal",
-            dueDate = "",
-            requiresApproval = false,
-            assignedExtensions = listOf(uiState.extension),
-            teamLeadExtension = uiState.extension,
-            watcherExtensions = emptyList(),
-            checklistItems =
-                actionItems.map {
-                    CreateWorkTaskChecklistItemRequest(
-                        title = it
-                    )
-                }
-        )
-
-        uiState = uiState.copy(
-            currentScreen = Screen.WorkDeskTask,
-            status = "AI action items converted to WorkDesk task."
+    private fun createWorkDeskTasksFromAiActions(
+        actionItems: List<String>
+    ) {
+        createWorkDeskTaskDraftFromAi(
+            summary = emailAiSummary,
+            actionItems = actionItems
         )
     }
 
@@ -508,50 +666,28 @@ class MainActivity : ComponentActivity(), SipEvents {
         watcherExtensions: List<String>,
         checklistItems: List<UpdateWorkTaskChecklistItemRequest>
     ) {
+        Log.d("WORKDESK_UPDATE", "========================================")
+        Log.d("WORKDESK_UPDATE", "updateWorkDeskTask ENTERED")
+        Log.d("WORKDESK_UPDATE", "Task ID: ${task.taskId}")
+        Log.d("WORKDESK_UPDATE", "Task company ID: ${task.companyId}")
+        Log.d("WORKDESK_UPDATE", "Current company ID: ${uiState.companyId}")
+        Log.d("WORKDESK_UPDATE", "Actor extension: ${uiState.extension}")
+
         lifecycleScope.launch {
+
             isEditingWorkTask = true
             editWorkTaskError = ""
 
             try {
-                val cleanActorExtension =
+                val actorExtension =
                     uiState.extension.trim()
 
-                val cleanTaskId =
-                    task.taskId.trim()
-
-                val targetCompanyId =
+                val effectiveCompanyId =
                     if (task.companyId > 0) {
                         task.companyId
                     } else {
                         uiState.companyId
                     }
-
-                if (targetCompanyId <= 0) {
-                    throw IllegalStateException(
-                        "A valid company ID is required."
-                    )
-                }
-
-                if (cleanTaskId.isBlank()) {
-                    throw IllegalStateException(
-                        "A valid task ID is required."
-                    )
-                }
-
-                if (cleanActorExtension.isBlank()) {
-                    throw IllegalStateException(
-                        "Your extension is required."
-                    )
-                }
-
-                val cleanTitle =
-                    title.trim()
-
-                if (cleanTitle.isBlank()) {
-                    throw IllegalStateException(
-                        "Task title is required."
-                    )
-                }
 
                 val cleanAssignees =
                     assignedExtensions
@@ -559,32 +695,12 @@ class MainActivity : ComponentActivity(), SipEvents {
                         .filter { it.isNotBlank() }
                         .distinctBy { it.lowercase() }
 
-                if (cleanAssignees.isEmpty()) {
-                    throw IllegalStateException(
-                        "At least one assignee is required."
-                    )
-                }
-
                 val cleanTeamLead =
                     teamLeadExtension
                         .trim()
                         .ifBlank {
-                            cleanAssignees.first()
+                            cleanAssignees.firstOrNull().orEmpty()
                         }
-
-                val teamLeadIsAssigned =
-                    cleanAssignees.any { assignee ->
-                        assignee.equals(
-                            cleanTeamLead,
-                            ignoreCase = true
-                        )
-                    }
-
-                if (!teamLeadIsAssigned) {
-                    throw IllegalStateException(
-                        "Team lead must be one of the task assignees."
-                    )
-                }
 
                 val cleanWatchers =
                     watcherExtensions
@@ -598,52 +714,83 @@ class MainActivity : ComponentActivity(), SipEvents {
                                 )
                             }
                         }
-                        .filterNot { watcher ->
-                            watcher.equals(
-                                task.createdByExtension.trim(),
-                                ignoreCase = true
-                            )
-                        }
                         .distinctBy { it.lowercase() }
 
                 val cleanChecklistItems =
-                    checklistItems
-                        .mapIndexedNotNull { index, item ->
-                            val cleanChecklistTitle =
-                                item.title.trim()
+                    checklistItems.mapIndexedNotNull { index, item ->
 
-                            if (cleanChecklistTitle.isBlank()) {
-                                null
-                            } else {
-                                UpdateWorkTaskChecklistItemRequest(
-                                    checklistItemId =
-                                        item.checklistItemId
-                                            ?.trim()
-                                            ?.ifBlank { null },
-                                    title =
-                                        cleanChecklistTitle,
-                                    description =
-                                        item.description
-                                            ?.trim()
-                                            ?.ifBlank { null },
-                                    sortOrder =
-                                        if (item.sortOrder > 0) {
-                                            item.sortOrder
-                                        } else {
-                                            index + 1
-                                        }
-                                )
-                            }
+                        val cleanTitle =
+                            item.title.trim()
+
+                        if (cleanTitle.isBlank()) {
+                            null
+                        } else {
+                            UpdateWorkTaskChecklistItemRequest(
+                                checklistItemId =
+                                    item.checklistItemId
+                                        ?.trim()
+                                        ?.ifBlank { null },
+
+                                title = cleanTitle,
+
+                                description =
+                                    item.description
+                                        ?.trim()
+                                        ?.ifBlank { null },
+
+                                sortOrder =
+                                    if (item.sortOrder > 0) {
+                                        item.sortOrder
+                                    } else {
+                                        index + 1
+                                    }
+                            )
                         }
+                    }
+
+                if (actorExtension.isBlank()) {
+                    throw IllegalStateException(
+                        "Actor extension is missing."
+                    )
+                }
+
+                if (effectiveCompanyId <= 0) {
+                    throw IllegalStateException(
+                        "Company ID is invalid."
+                    )
+                }
+
+                if (task.taskId.isBlank()) {
+                    throw IllegalStateException(
+                        "Task ID is missing."
+                    )
+                }
+
+                if (title.trim().isBlank()) {
+                    throw IllegalStateException(
+                        "Task title is required."
+                    )
+                }
+
+                if (cleanAssignees.isEmpty()) {
+                    throw IllegalStateException(
+                        "At least one assignee is required."
+                    )
+                }
+
+                if (cleanTeamLead.isBlank()) {
+                    throw IllegalStateException(
+                        "Team lead is required."
+                    )
+                }
 
                 val request =
                     UpdateWorkTaskRequest(
-                        actorExtension =
-                            cleanActorExtension,
-                        title =
-                            cleanTitle,
+                        actorExtension = actorExtension,
+                        title = title.trim(),
                         description =
-                            description.trim(),
+                            description.trim()
+                                .ifBlank { "" },
                         priority =
                             priority.trim()
                                 .ifBlank { "Normal" },
@@ -651,106 +798,148 @@ class MainActivity : ComponentActivity(), SipEvents {
                             dueDate
                                 ?.trim()
                                 ?.ifBlank { null },
-                        requiresApproval =
-                            requiresApproval,
-                        assignedExtensions =
-                            cleanAssignees,
-                        teamLeadExtension =
-                            cleanTeamLead,
-                        watcherExtensions =
-                            cleanWatchers,
-                        checklistItems =
-                            cleanChecklistItems
+                        requiresApproval = requiresApproval,
+                        assignedExtensions = cleanAssignees,
+                        teamLeadExtension = cleanTeamLead,
+                        watcherExtensions = cleanWatchers,
+                        checklistItems = cleanChecklistItems
                     )
+
+                Log.d(
+                    "WORKDESK_UPDATE",
+                    """
+                REQUEST READY
+                companyId=$effectiveCompanyId
+                taskId=${task.taskId}
+                actorExtension=${request.actorExtension}
+                title=${request.title}
+                description=${request.description}
+                priority=${request.priority}
+                dueDate=${request.dueDate}
+                requiresApproval=${request.requiresApproval}
+                assignedExtensions=${request.assignedExtensions}
+                teamLeadExtension=${request.teamLeadExtension}
+                watcherExtensions=${request.watcherExtensions}
+                checklistItems=${request.checklistItems}
+                """.trimIndent()
+                )
+
+                Log.d(
+                    "WORKDESK_UPDATE",
+                    "Calling Retrofit updateWorkTask..."
+                )
 
                 val response =
                     ApiClient.api.updateWorkTask(
-                        companyId = targetCompanyId,
-                        taskId = cleanTaskId,
+                        companyId = effectiveCompanyId,
+                        taskId = task.taskId.trim(),
                         request = request
                     )
 
+                Log.d(
+                    "WORKDESK_UPDATE",
+                    "Retrofit call returned"
+                )
+
+                val errorBody =
+                    response.errorBody()
+                        ?.string()
+                        .orEmpty()
+
+                Log.d(
+                    "WORKDESK_UPDATE",
+                    "HTTP code: ${response.code()}"
+                )
+
+                Log.d(
+                    "WORKDESK_UPDATE",
+                    "HTTP successful: ${response.isSuccessful}"
+                )
+
+                Log.d(
+                    "WORKDESK_UPDATE",
+                    "Response body: ${response.body()}"
+                )
+
+                Log.d(
+                    "WORKDESK_UPDATE",
+                    "Error body: $errorBody"
+                )
+
                 if (!response.isSuccessful) {
-                    val middlewareError =
-                        response.errorBody()
-                            ?.string()
-                            ?.trim()
-                            .orEmpty()
-
-                    val readableError =
-                        middlewareError
-                            .removeSurrounding("\"")
-                            .ifBlank {
-                                when (response.code()) {
-                                    400 ->
-                                        "The task update request is invalid."
-
-                                    403 ->
-                                        "You do not have permission to edit this task."
-
-                                    404 ->
-                                        "Task not found or you do not have access."
-
-                                    409 ->
-                                        "Another task already uses this title."
-
-                                    else ->
-                                        "Failed to update task. HTTP ${response.code()}."
-                                }
-                            }
-
                     throw IllegalStateException(
-                        readableError
+                        errorBody.ifBlank {
+                            "Update failed with HTTP ${response.code()}."
+                        }
                     )
                 }
 
                 val result =
                     response.body()
                         ?: throw IllegalStateException(
-                            "The middleware returned an empty response."
+                            "The server returned an empty response."
                         )
 
                 if (!result.success) {
                     throw IllegalStateException(
-                        result.message.ifBlank {
-                            "The task was not updated."
-                        }
+                        result.message
+                            ?: "The server rejected the task update."
                     )
                 }
+
+                Log.d(
+                    "WORKDESK_UPDATE",
+                    "TASK UPDATE SUCCESSFUL: ${result.message}"
+                )
 
                 selectedEditWorkTask = null
 
                 loadWorkDeskTasks()
                 loadWorkDeskDashboard()
+                loadWorkDeskTaskDetail(task)
 
                 uiState =
                     uiState.copy(
-                        currentScreen = Screen.WorkDeskTask,
                         status =
-                            result.message.ifBlank {
-                                "Task updated successfully"
-                            }
+                            result.message
+                                ?: "Task updated successfully"
                     )
 
-            } catch (ex: Exception) {
-                ex.printStackTrace()
+            } catch (exception: Exception) {
 
-                val error =
-                    ex.message
-                        ?.removeSurrounding("\"")
-                        ?.trim()
-                        ?.ifBlank { null }
-                        ?: "Failed to update task"
+                Log.e(
+                    "WORKDESK_UPDATE",
+                    "TASK UPDATE FAILED",
+                    exception
+                )
 
-                editWorkTaskError = error
+                Log.e(
+                    "WORKDESK_UPDATE",
+                    "Error type: ${exception::class.java.name}"
+                )
+
+                Log.e(
+                    "WORKDESK_UPDATE",
+                    "Error message: ${exception.message}"
+                )
+
+                editWorkTaskError =
+                    exception.message
+                        ?: "Failed to update task."
 
                 uiState =
                     uiState.copy(
-                        status = error
+                        status = editWorkTaskError
                     )
 
             } finally {
+
                 isEditingWorkTask = false
+
+                Log.d(
+                    "WORKDESK_UPDATE",
+                    "Update operation finished; isEditingWorkTask=false"
+                )
             }
         }
     }
@@ -1637,6 +1826,7 @@ class MainActivity : ComponentActivity(), SipEvents {
     private fun composeReplyAll(mail: MailMessageDetailDto) {
         emailComposeMode = "replyAll"
         emailComposeSource = mail
+        emailComposeInitialBody = ""
         selectedEmailAttachments = emptyList()
 
         uiState = uiState.copy(currentScreen = Screen.EmailCompose)
@@ -1712,6 +1902,7 @@ class MainActivity : ComponentActivity(), SipEvents {
 
                 emailComposeMode = "new"
                 emailComposeSource = null
+                emailComposeInitialBody = ""
                 selectedEmailAttachments = emptyList()
 
                 activeMailAccount?.id?.let { accountId ->
@@ -1804,6 +1995,7 @@ class MainActivity : ComponentActivity(), SipEvents {
 
                 emailComposeMode = "new"
                 emailComposeSource = null
+                emailComposeInitialBody = ""
                 selectedEmailAttachments = emptyList()
 
                 activeMailAccount?.id?.let { accountId ->
@@ -1945,8 +2137,19 @@ class MainActivity : ComponentActivity(), SipEvents {
                     onDeleteMailFromInbox = { mail -> deleteMailFromInbox(mail) },
 
                     onBackToEmail = {
-                        uiState = uiState.copy(currentScreen = Screen.Email)
+                        clearEmailAiResults()
+
+                        selectedMailThreadId = ""
+                        mailThreadMessages = emptyList()
+                        selectedMailMessage = null
+
+                        uiState =
+                            uiState.copy(
+                                currentScreen =
+                                    Screen.Email
+                            )
                     },
+
                     onConnectEmailAccount = {
                         uiState = uiState.copy(
                             status = "Choose a mail provider to connect your corporate email."
@@ -1972,8 +2175,22 @@ class MainActivity : ComponentActivity(), SipEvents {
                     selectedEditWorkTask = selectedEditWorkTask,
                     isEditingWorkTask = isEditingWorkTask,
                     editWorkTaskError = editWorkTaskError,
-                    onCreateTasksFromAiActions = { actions ->
-                        createWorkDeskTasksFromAiActions(actions)
+                    onCreateWorkDeskTaskFromAi = { summary, actionItems ->
+                        createWorkDeskTaskDraftFromAi(
+                            summary = summary,
+                            actionItems = actionItems
+                        )
+                    },
+
+                    onUseAiSuggestedReply = { mail, suggestedReply ->
+                        openAiSuggestedReply(
+                            original = mail,
+                            suggestedReply = suggestedReply
+                        )
+                    },
+                    pendingWorkDeskCreateDraft = pendingWorkDeskCreateDraft,
+                    onWorkDeskCreateDraftConsumed = {
+                        pendingWorkDeskCreateDraft = null
                     },
                     onEditWorkDeskTask = { task ->
                         selectedEditWorkTask = task
@@ -2770,12 +2987,14 @@ class MainActivity : ComponentActivity(), SipEvents {
                     onComposeMail = {
                         emailComposeMode = "new"
                         emailComposeSource = null
+                        emailComposeInitialBody = ""
                         uiState = uiState.copy(currentScreen = Screen.EmailCompose)
                     },
 
                     onReplyMail = { mail ->
                         emailComposeMode = "reply"
                         emailComposeSource = mail
+                        emailComposeInitialBody = ""
                         uiState = uiState.copy(currentScreen = Screen.EmailCompose)
                     },
 
@@ -2786,6 +3005,7 @@ class MainActivity : ComponentActivity(), SipEvents {
                     onForwardMail = { mail ->
                         emailComposeMode = "forward"
                         emailComposeSource = mail
+                        emailComposeInitialBody = ""
                         uiState = uiState.copy(currentScreen = Screen.EmailCompose)
                     },
 
@@ -2795,6 +3015,7 @@ class MainActivity : ComponentActivity(), SipEvents {
 
                     emailComposeMode = emailComposeMode,
                     emailComposeSource = emailComposeSource,
+                    emailComposeInitialBody = emailComposeInitialBody,
 
                     onBackToDialPad = {
                         safeRun("back to dialpad") {
@@ -3006,10 +3227,6 @@ class MainActivity : ComponentActivity(), SipEvents {
                         uiState = uiState.copy(
                             currentScreen = Screen.Settings
                         )
-                    },
-
-                    onConvertMailThreadToTask = { thread ->
-                        convertMailThreadToTask(thread)
                     },
 
                     selectedMailAttachment = selectedMailAttachment,
