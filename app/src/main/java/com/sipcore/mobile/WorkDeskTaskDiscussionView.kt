@@ -1256,14 +1256,13 @@ private fun WorkDeskCommentInput(
 ) {
     Surface(
         modifier = Modifier
-            .fillMaxWidth()
-            .imePadding(),
+            .fillMaxWidth(),
         color = Color.White.copy(alpha = 0.06f)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             replyingTo?.let { parent ->
                 val parentCompanyLine =
@@ -1370,11 +1369,11 @@ private fun WorkDeskCommentInput(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(
-                            min = 52.dp,
-                            max = 132.dp
+                            min = 50.dp,
+                            max = 104.dp
                         ),
                     minLines = 1,
-                    maxLines = 4,
+                    maxLines = 3,
                     keyboardOptions = KeyboardOptions(
                         imeAction = ImeAction.Default
                     ),

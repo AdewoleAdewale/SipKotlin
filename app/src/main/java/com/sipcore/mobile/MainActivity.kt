@@ -2104,7 +2104,6 @@ class MainActivity : ComponentActivity(), SipEvents {
                     selectedMessages = selectedMessages,
                     callLogs = callLogs,
                     contacts = contacts,
-                    groups = groups,
                     mailMessages = mailMessages,
                     mailFolders = mailFolders,
                     selectedMailFolderId = selectedMailFolderId,
@@ -2162,8 +2161,6 @@ class MainActivity : ComponentActivity(), SipEvents {
                         connectManualMailAccount(request)
                     },
 
-                    selectedGroupMembers = selectedGroupMembers,
-                    selectedGroupName = selectedGroupName,
                     workTasks = workTasks,
                     workDeskLoading = workDeskLoading,
                     workDeskError = workDeskError,
@@ -2251,19 +2248,6 @@ class MainActivity : ComponentActivity(), SipEvents {
                         loadContacts()
                     },
 
-                    onOpenGroups = {
-                        loadGroups()
-                        navigateSafely(Screen.Groups)
-                    },
-
-                    onOpenGroup = { id, name ->
-                        openGroup(id, name)
-                    },
-
-                    onCreateGroup = { name ->
-                        createGroup(name)
-                    },
-
                     onToggleWorkDeskChecklistItem = { task, item, completed ->
                         toggleWorkDeskChecklistItem(
                             task = task,
@@ -2337,42 +2321,6 @@ class MainActivity : ComponentActivity(), SipEvents {
                             safeRunSuspend("download task report") {
                                 downloadTaskReportPdf(task)
                             }
-                        }
-                    },
-
-
-                    onAddMemberToGroup = { ext ->
-                        val groupId = selectedGroupId
-
-                        if (groupId == null) {
-                            println("ADD MEMBER FAILED: selectedGroupId is null")
-                            return@SIPCoreApp
-                        }
-
-                        println("ADDING $ext TO GROUP $groupId")
-
-                        addContactToGroup(groupId, ext)
-                    },
-
-                    onRemoveMemberFromGroup = { ext ->
-                        selectedGroupId?.let { groupId ->
-                            removeContactFromGroup(groupId, ext)
-                        }
-                    },
-
-                    onCallGroup = {
-                        selectedGroupId?.let { groupId ->
-                            callGroup(groupId)
-                        }
-                    },
-
-                    onOpenGroupChat = {
-                        navigateSafely(Screen.GroupChat)
-                    },
-
-                    onSendGroupMessage = { text ->
-                        selectedGroupId?.let { groupId ->
-                            sendGroupMessage(groupId, text)
                         }
                     },
 
@@ -5254,9 +5202,6 @@ class MainActivity : ComponentActivity(), SipEvents {
                     )
                 }
 
-                uiState = uiState.copy(
-                    currentScreen = Screen.GroupDetails
-                )
             }
         }
     }
@@ -5278,9 +5223,6 @@ class MainActivity : ComponentActivity(), SipEvents {
 
                 loadGroups()
 
-                uiState = uiState.copy(
-                    currentScreen = Screen.Groups
-                )
             }
         }
     }

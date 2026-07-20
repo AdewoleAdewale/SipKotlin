@@ -44,9 +44,6 @@ enum class Screen {
     CallHistory,
     Contacts,
     Profile,
-    Groups,
-    GroupDetails,
-    GroupChat,
     Settings,
     Email,
 

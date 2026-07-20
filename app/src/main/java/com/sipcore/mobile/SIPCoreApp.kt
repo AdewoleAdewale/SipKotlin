@@ -14,6 +14,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -156,7 +157,6 @@ fun SIPCoreApp(
     onTyping: (String) -> Unit,
     onSendVoiceNote: (String, String) -> Unit,
     onSendAttachment: (String, String) -> Unit,
-    groups: List<GroupUi>,
     mailMessages: List<MailMessageDto> = emptyList(),
     mailLoading: Boolean = false,
     mailError: String = "",
@@ -166,16 +166,6 @@ fun SIPCoreApp(
     onConnectEmailAccount: () -> Unit = {},
     onStartMailOAuth: (String) -> Unit = {},
     onConnectManualMail: (ConnectMailAccountRequest) -> Unit = {},
-    selectedGroupMembers: List<GroupMemberUi>,
-    selectedGroupName: String,
-    onOpenGroups: () -> Unit,
-    onOpenGroup: (Long, String) -> Unit,
-    onCreateGroup: (String) -> Unit,
-    onAddMemberToGroup: (String) -> Unit,
-    onRemoveMemberFromGroup: (String) -> Unit,
-    onCallGroup: () -> Unit,
-    onOpenGroupChat: () -> Unit,
-    onSendGroupMessage: (String) -> Unit,
     onCreateContact: (String, String) -> Unit,
     onOpenHome: () -> Unit,
     onRemoveConferenceParticipant: (String) -> Unit,
@@ -340,7 +330,6 @@ fun SIPCoreApp(
             onOpenEmail = onOpenEmail,
             onOpenProfile = onOpenProfile,
             onOpenSettings = onOpenSettings,
-            onOpenGroups = onOpenGroups,
             onLogout = onLogout
         ) { onOpenDrawer ->
 
@@ -356,7 +345,6 @@ fun SIPCoreApp(
                             onOpenContacts = onOpenContacts,
                             onOpenMessages = onOpenMessages,
                             onOpenHistory = onOpenHistory,
-                            onOpenGroups = onOpenGroups,
                             onOpenProfile = onOpenProfile,
                             onOpenSettings = {},
                             onLogout = onLogout,
@@ -411,49 +399,9 @@ fun SIPCoreApp(
                             onOpenMessages = onOpenMessages,
                             onOpenHistory = onOpenHistory,
                             onOpenProfile = onOpenProfile,
-                            onOpenGroups = onOpenGroups,
                             onCallContact = onCallContact,
                             onMessageContact = onMessageContact,
                             onCreateContact = onCreateContact,
-                            onOpenDrawer = onOpenDrawer
-                        )
-
-                    Screen.Groups ->
-                        GroupsScreen(
-                            groups = groups,
-                            onOpenGroup = onOpenGroup,
-                            onCreateGroup = onCreateGroup,
-                            onBack = onBackToDialPad,
-                            onOpenContacts = onOpenContacts,
-                            onOpenMessages = onOpenMessages,
-                            onOpenHistory = onOpenHistory,
-                            onOpenDrawer = onOpenDrawer
-                        )
-
-                    Screen.GroupChat ->
-                        GroupChatScreen(
-                            groupName = selectedGroupName,
-                            members = selectedGroupMembers,
-                            onSendGroupMessage = onSendGroupMessage,
-                            onBack = {
-                                onOpenGroups()
-                            },
-                            onOpenContacts = onOpenContacts,
-                            onOpenMessages = onOpenMessages,
-                            onOpenHistory = onOpenHistory,
-                            onOpenDrawer = onOpenDrawer
-                        )
-
-                    Screen.GroupDetails ->
-                        GroupDetailsScreen(
-                            groupName = selectedGroupName,
-                            members = selectedGroupMembers,
-                            contacts = contacts,
-                            onBack = onOpenGroups,
-                            onAddMember = onAddMemberToGroup,
-                            onRemoveMember = onRemoveMemberFromGroup,
-                            onCallGroup = onCallGroup,
-                            onOpenGroupChat = onOpenGroupChat,
                             onOpenDrawer = onOpenDrawer
                         )
 
@@ -937,7 +885,6 @@ fun SIPCoreDrawer(
     onOpenEmail: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenGroups: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable (onOpenDrawer: () -> Unit) -> Unit
 ) {
@@ -1086,17 +1033,6 @@ fun SIPCoreDrawer(
                     onClick = {
                         closeThen {
                             onOpenHome()
-                        }
-                    }
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Groups") },
-                    icon = { Icon(Icons.Default.Groups, null) },
-                    selected = state.currentScreen == Screen.Groups,
-                    onClick = {
-                        closeThen {
-                            onOpenGroups()
                         }
                     }
                 )
@@ -1347,7 +1283,6 @@ fun HomeScreen(
     onOpenContacts: () -> Unit,
     onOpenMessages: () -> Unit,
     onOpenHistory: () -> Unit,
-    onOpenGroups: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenSettings: () -> Unit,
     onLogout: () -> Unit,
@@ -3625,7 +3560,6 @@ fun ConversationsScreen(
 }
 
 
-
 @Composable
 fun ChatScreen(
     state: SipUiState,
@@ -4832,9 +4766,8 @@ fun ChatScreen(
                 .fillMaxWidth()
                 .background(Color.White)
                 .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.Bottom
         ) {
             IconButton(
                 onClick = {
@@ -4894,7 +4827,7 @@ fun ChatScreen(
                 },
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 52.dp, max = 132.dp),
+                    .heightIn(min = 50.dp, max = 104.dp),
                 placeholder = {
                     Text(
                         if (activeExtension.isBlank())
@@ -4905,7 +4838,7 @@ fun ChatScreen(
                 },
                 shape = RoundedCornerShape(28.dp),
                 minLines = 1,
-                maxLines = 4,
+                maxLines = 3,
                 keyboardOptions = KeyboardOptions(
                     imeAction = ImeAction.Default
                 ),
@@ -5525,6 +5458,7 @@ fun ProfileInfoRow(
     }
 }
 
+
 @Composable
 fun ContactsScreen(
     contacts: List<ContactUi>,
@@ -5534,158 +5468,209 @@ fun ContactsScreen(
     onCallContact: (String) -> Unit,
     onMessageContact: (String) -> Unit,
     onOpenProfile: () -> Unit,
-    onOpenGroups: () -> Unit,
     onCreateContact: (String, String) -> Unit,
     onOpenDrawer: () -> Unit = {}
 ) {
-    var search by remember { mutableStateOf("") }
-    var showCreateContact by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf("") }
-    var newExtension by remember { mutableStateOf("") }
+    var search by remember {
+        mutableStateOf("")
+    }
+
+    var showCreateContact by remember {
+        mutableStateOf(false)
+    }
+
+    var newName by remember {
+        mutableStateOf("")
+    }
+
+    var newExtension by remember {
+        mutableStateOf("")
+    }
+
+    val cleanSearch =
+        search.trim()
 
     val filtered =
-        contacts.filter {
-            it.displayName.contains(search, true) ||
-                    it.extension.contains(search, true) ||
-                    it.companyName.contains(search, true) ||
-                    it.status.contains(search, true)
+        contacts.filter { contact ->
+            cleanSearch.isBlank() ||
+                    contact.displayName.contains(
+                        cleanSearch,
+                        ignoreCase = true
+                    ) ||
+                    contact.extension.contains(
+                        cleanSearch,
+                        ignoreCase = true
+                    ) ||
+                    contact.companyName.contains(
+                        cleanSearch,
+                        ignoreCase = true
+                    ) ||
+                    contact.status.contains(
+                        cleanSearch,
+                        ignoreCase = true
+                    )
         }
 
     val myCompanyContacts =
         filtered
-            .filter { !it.isExternal }
-            .sortedBy { it.displayName }
+            .filter { contact ->
+                !contact.isExternal
+            }
+            .sortedWith(
+                compareBy(
+                    { it.displayName.lowercase() },
+                    { it.extension.lowercase() }
+                )
+            )
 
     val externalContacts =
         filtered
-            .filter { it.isExternal }
-            .groupBy {
-                it.companyName.ifBlank { "External Company" }
+            .filter { contact ->
+                contact.isExternal
             }
-            .toSortedMap()
+            .groupBy { contact ->
+                contact.companyName
+                    .trim()
+                    .ifBlank {
+                        "External Company"
+                    }
+            }
+            .toSortedMap(
+                String.CASE_INSENSITIVE_ORDER
+            )
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(SIPCoreColors.Background)
-    ) {
-        SipCoreHeader(onOpenDrawer = onOpenDrawer)
-
-        Spacer(Modifier.height(18.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Contacts",
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SIPCoreColors.TextPrimary
-                )
-
-                Text(
-                    text = "Internal and related company contacts",
-                    color = SIPCoreColors.TextSecondary
-                )
-            }
-
-            FloatingActionButton(
-                onClick = { showCreateContact = true },
-                containerColor = SIPCoreColors.Primary,
-                modifier = Modifier.size(54.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.PersonAdd,
-                    contentDescription = null,
-                    tint = Color.White
-                )
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-
-        OutlinedTextField(
-            value = search,
-            onValueChange = { search = it },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            placeholder = {
-                Text("Search contacts, extensions, companies...")
-            },
-            leadingIcon = {
-                Icon(Icons.Default.Search, null)
-            },
-            shape = RoundedCornerShape(18.dp),
-            singleLine = true,
-            textStyle = TextStyle(
-                color = SIPCoreColors.TextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium
-            ),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = SIPCoreColors.TextPrimary,
-                unfocusedTextColor = SIPCoreColors.TextPrimary,
-                focusedPlaceholderColor = SIPCoreColors.TextSecondary,
-                unfocusedPlaceholderColor = SIPCoreColors.TextSecondary,
-                focusedBorderColor = SIPCoreColors.Primary,
-                unfocusedBorderColor = SIPCoreColors.Border,
-                cursorColor = SIPCoreColors.Primary
+            .background(
+                SIPCoreColors.Background
             )
+    ) {
+        SipCoreHeader(
+            onOpenDrawer = onOpenDrawer
         )
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(
+            modifier = Modifier.height(18.dp)
+        )
+
+        ContactsTitleSection(
+            contactCount = contacts.size,
+            onCreateContact = {
+                newName = ""
+                newExtension = ""
+                showCreateContact = true
+            }
+        )
+
+        Spacer(
+            modifier = Modifier.height(18.dp)
+        )
+
+        ContactsSearchField(
+            value = search,
+            onValueChange = {
+                search = it
+            }
+        )
+
+        Spacer(
+            modifier = Modifier.height(20.dp)
+        )
 
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                bottom = 20.dp
+            ),
+            verticalArrangement =
+                Arrangement.spacedBy(12.dp)
         ) {
             if (filtered.isEmpty()) {
                 item {
-                    Text(
-                        text = "No contacts found.",
-                        color = SIPCoreColors.TextSecondary,
-                        modifier = Modifier.padding(8.dp)
+                    EmptyContactsCard(
+                        searchText = cleanSearch
                     )
                 }
             }
 
             if (myCompanyContacts.isNotEmpty()) {
                 item {
-                    ContactSectionTitle("My Company")
+                    ContactSectionTitle(
+                        title = "My Company",
+                        contactCount =
+                            myCompanyContacts.size,
+                        isExternal = false
+                    )
                 }
 
-                items(myCompanyContacts) { contact ->
+                items(
+                    items = myCompanyContacts,
+                    key = { contact ->
+                        "internal-${contact.extension}"
+                    }
+                ) { contact ->
                     ContactCard(
                         contact = contact,
-                        onCallContact = onCallContact,
-                        onMessageContact = onMessageContact
+                        onCallContact =
+                            onCallContact,
+                        onMessageContact =
+                            onMessageContact
                     )
                 }
             }
 
-            externalContacts.forEach { (companyName, companyContacts) ->
-                item {
-                    ContactSectionTitle(companyName)
+            externalContacts.forEach {
+                    (
+                        companyName,
+                        companyContacts
+                    ) ->
+
+                item(
+                    key = "company-$companyName"
+                ) {
+                    ContactSectionTitle(
+                        title = companyName,
+                        contactCount =
+                            companyContacts.size,
+                        isExternal = true
+                    )
                 }
 
-                items(companyContacts.sortedBy { it.displayName }) { contact ->
+                items(
+                    items =
+                        companyContacts.sortedWith(
+                            compareBy(
+                                {
+                                    it.displayName
+                                        .lowercase()
+                                },
+                                {
+                                    it.extension
+                                        .lowercase()
+                                }
+                            )
+                        ),
+                    key = { contact ->
+                        "external-${companyName}-${contact.extension}"
+                    }
+                ) { contact ->
                     ContactCard(
                         contact = contact,
-                        onCallContact = onCallContact,
-                        onMessageContact = onMessageContact
+                        onCallContact =
+                            onCallContact,
+                        onMessageContact =
+                            onMessageContact
                     )
                 }
             }
 
             item {
-                Spacer(Modifier.height(80.dp))
+                Spacer(
+                    modifier = Modifier.height(70.dp)
+                )
             }
         }
 
@@ -5699,99 +5684,270 @@ fun ContactsScreen(
     }
 
     if (showCreateContact) {
-        AlertDialog(
-            onDismissRequest = { showCreateContact = false },
-            title = {
-                Text(
-                    text = "Create Contact",
-                    color = SIPCoreColors.TextPrimary,
-                    fontWeight = FontWeight.Bold
-                )
+        CreateContactDialog(
+            name = newName,
+            extension = newExtension,
+            onNameChange = {
+                newName = it
             },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = newName,
-                        onValueChange = { newName = it },
-                        label = { Text("Name") },
-                        placeholder = { Text("e.g. John Doe") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        textStyle = TextStyle(
-                            color = SIPCoreColors.TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+            onExtensionChange = {
+                newExtension = it
+            },
+            onConfirm = {
+                val cleanName =
+                    newName.trim()
+
+                val cleanExtension =
+                    newExtension.trim()
+
+                if (
+                    cleanName.isNotBlank() &&
+                    cleanExtension.isNotBlank()
+                ) {
+                    onCreateContact(
+                        cleanExtension,
+                        cleanName
                     )
 
-                    Spacer(Modifier.height(12.dp))
-
-                    OutlinedTextField(
-                        value = newExtension,
-                        onValueChange = { newExtension = it },
-                        label = { Text("Extension") },
-                        placeholder = { Text("e.g. 1001") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        textStyle = TextStyle(
-                            color = SIPCoreColors.TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    )
+                    newName = ""
+                    newExtension = ""
+                    showCreateContact = false
                 }
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val cleanName = newName.trim()
-                        val cleanExtension = newExtension.trim()
-
-                        if (
-                            cleanName.isNotBlank() &&
-                            cleanExtension.isNotBlank()
-                        ) {
-                            onCreateContact(
-                                cleanExtension,
-                                cleanName
-                            )
-
-                            newName = ""
-                            newExtension = ""
-                            showCreateContact = false
-                        }
-                    }
-                ) {
-                    Text("Save")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showCreateContact = false }
-                ) {
-                    Text("Cancel")
-                }
+            onDismiss = {
+                newName = ""
+                newExtension = ""
+                showCreateContact = false
             }
         )
     }
 }
 
 @Composable
-private fun ContactSectionTitle(
-    title: String
+private fun ContactsTitleSection(
+    contactCount: Int,
+    onCreateContact: () -> Unit
 ) {
-    Text(
-        text = title,
-        fontSize = 15.sp,
-        fontWeight = FontWeight.Bold,
-        color = SIPCoreColors.TextSecondary,
-        modifier = Modifier.padding(
-            top = 8.dp,
-            bottom = 2.dp
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        horizontalArrangement =
+            Arrangement.SpaceBetween,
+        verticalAlignment =
+            Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = "Contacts",
+                fontSize = 34.sp,
+                fontWeight = FontWeight.Bold,
+                color =
+                    SIPCoreColors.TextPrimary,
+                maxLines = 1,
+                overflow =
+                    TextOverflow.Ellipsis
+            )
+
+            Spacer(
+                modifier = Modifier.height(3.dp)
+            )
+
+            Text(
+                text =
+                    "$contactCount internal and related company contacts",
+                color =
+                    SIPCoreColors.TextSecondary,
+                fontSize = 14.sp,
+                maxLines = 2,
+                overflow =
+                    TextOverflow.Ellipsis
+            )
+        }
+
+        Spacer(
+            modifier = Modifier.width(14.dp)
         )
+
+        FloatingActionButton(
+            onClick = onCreateContact,
+            containerColor =
+                SIPCoreColors.Primary,
+            modifier = Modifier.size(54.dp),
+            shape = CircleShape
+        ) {
+            Icon(
+                imageVector =
+                    Icons.Default.PersonAdd,
+                contentDescription =
+                    "Create contact",
+                tint = Color.White
+            )
+        }
+    }
+}
+
+@Composable
+private fun ContactsSearchField(
+    value: String,
+    onValueChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        placeholder = {
+            Text(
+                text =
+                    "Search contacts, extensions or companies...",
+                maxLines = 1,
+                overflow =
+                    TextOverflow.Ellipsis
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector =
+                    Icons.Default.Search,
+                contentDescription = null
+            )
+        },
+        shape = RoundedCornerShape(18.dp),
+        singleLine = true,
+        textStyle = TextStyle(
+            color =
+                SIPCoreColors.TextPrimary,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium
+        ),
+        colors =
+            OutlinedTextFieldDefaults.colors(
+                focusedTextColor =
+                    SIPCoreColors.TextPrimary,
+                unfocusedTextColor =
+                    SIPCoreColors.TextPrimary,
+                focusedPlaceholderColor =
+                    SIPCoreColors.TextSecondary,
+                unfocusedPlaceholderColor =
+                    SIPCoreColors.TextSecondary,
+                focusedBorderColor =
+                    SIPCoreColors.Primary,
+                unfocusedBorderColor =
+                    SIPCoreColors.Border,
+                cursorColor =
+                    SIPCoreColors.Primary,
+                focusedLeadingIconColor =
+                    SIPCoreColors.Primary,
+                unfocusedLeadingIconColor =
+                    SIPCoreColors.TextSecondary
+            )
     )
+}
+
+@Composable
+private fun ContactSectionTitle(
+    title: String,
+    contactCount: Int,
+    isExternal: Boolean
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                top = 10.dp,
+                bottom = 2.dp
+            ),
+        verticalAlignment =
+            Alignment.CenterVertically
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color =
+                if (isExternal) {
+                    Color(0xFFEFF4FF)
+                } else {
+                    Color(0xFFE8F7EF)
+                }
+        ) {
+            Icon(
+                imageVector =
+                    if (isExternal) {
+                        Icons.Default.Apartment
+                    } else {
+                        Icons.Default.Business
+                    },
+                contentDescription = null,
+                tint =
+                    if (isExternal) {
+                        SIPCoreColors.Primary
+                    } else {
+                        Color(0xFF168653)
+                    },
+                modifier = Modifier
+                    .padding(9.dp)
+                    .size(18.dp)
+            )
+        }
+
+        Spacer(
+            modifier = Modifier.width(10.dp)
+        )
+
+        Column(
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = title,
+                color =
+                    SIPCoreColors.TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow =
+                    TextOverflow.Ellipsis
+            )
+
+            Text(
+                text =
+                    if (isExternal) {
+                        "Related company"
+                    } else {
+                        "Internal directory"
+                    },
+                color =
+                    SIPCoreColors.TextSecondary,
+                fontSize = 12.sp
+            )
+        }
+
+        Spacer(
+            modifier = Modifier.width(8.dp)
+        )
+
+        Surface(
+            shape = RoundedCornerShape(50),
+            color =
+                SIPCoreColors.Primary.copy(
+                    alpha = 0.10f
+                )
+        ) {
+            Text(
+                text = contactCount.toString(),
+                color =
+                    SIPCoreColors.Primary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(
+                    horizontal = 10.dp,
+                    vertical = 6.dp
+                )
+            )
+        }
+    }
 }
 
 @Composable
@@ -5800,712 +5956,665 @@ private fun ContactCard(
     onCallContact: (String) -> Unit,
     onMessageContact: (String) -> Unit
 ) {
+    val cleanDisplayName =
+        contact.displayName
+            .trim()
+            .ifBlank {
+                "Extension ${contact.extension}"
+            }
+
+    val cleanExtension =
+        contact.extension
+            .trim()
+            .ifBlank {
+                "Not available"
+            }
+
+    val cleanCompanyName =
+        contact.companyName
+            .trim()
+            .ifBlank {
+                if (contact.isExternal) {
+                    "External Company"
+                } else {
+                    "My Company"
+                }
+            }
+
+    val cleanStatus =
+        contact.status
+            .trim()
+            .ifBlank {
+                "Offline"
+            }
+
     val isOnline =
-        contact.canViewPresence &&
-                contact.isOnline
+        cleanStatus.equals(
+            "online",
+            ignoreCase = true
+        ) ||
+                cleanStatus.equals(
+                    "available",
+                    ignoreCase = true
+                ) ||
+                cleanStatus.equals(
+                    "registered",
+                    ignoreCase = true
+                )
 
     Card(
-        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
             containerColor = Color.White
         ),
-        elevation = CardDefaults.cardElevation(3.dp)
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 2.dp
+        )
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(16.dp)
         ) {
-            Box {
-                Box(
-                    modifier = Modifier
-                        .size(58.dp)
-                        .clip(CircleShape)
-                        .background(SIPCoreColors.Border),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = contactCleanName(contact).take(1).uppercase(),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 24.sp,
-                        color = SIPCoreColors.TextPrimary
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isOnline)
-                                SIPCoreColors.Success
-                            else
-                                Color.Gray
-                        )
-                )
-            }
-
-            Spacer(Modifier.width(16.dp))
-
-            Column(
-                modifier = Modifier.weight(1f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment =
+                    Alignment.Top
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
+                ContactAvatar(
+                    displayName = cleanDisplayName,
+                    isOnline = isOnline
+                )
+
+                Spacer(
+                    modifier = Modifier.width(12.dp)
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement =
+                        Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
-                        text = contactDisplayName(contact),
+                        text = cleanDisplayName,
+                        color =
+                            SIPCoreColors.TextPrimary,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = SIPCoreColors.TextPrimary,
+                        maxLines = 2,
+                        overflow =
+                            TextOverflow.Ellipsis,
+                        lineHeight = 21.sp
+                    )
+
+                    ContactInformationLine(
+                        icon = Icons.Default.Business,
+                        text = cleanCompanyName,
+                        maxLines = 2
+                    )
+
+                    ContactInformationLine(
+                        icon = Icons.Default.Person,
+                        text =
+                            "Extension: $cleanExtension",
                         maxLines = 1
                     )
-
-                    if (contact.isExternal) {
-                        Spacer(Modifier.width(8.dp))
-
-                        Text(
-                            text = "External",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            modifier = Modifier
-                                .background(
-                                    SIPCoreColors.Primary,
-                                    RoundedCornerShape(50)
-                                )
-                                .padding(
-                                    horizontal = 8.dp,
-                                    vertical = 3.dp
-                                )
-                        )
-                    }
                 }
 
-                Spacer(Modifier.height(4.dp))
+                Spacer(
+                    modifier = Modifier.width(8.dp)
+                )
 
-                if (contact.companyName.isNotBlank()) {
-                    Text(
-                        text =
-                            if (contact.isExternal) {
-                                "${contact.companyName} • External Company"
-                            } else {
-                                contact.companyName
-                            },
-                        color = SIPCoreColors.TextSecondary,
-                        fontSize = 13.sp
-                    )
-                }
-
-                Text(
-                    text =
-                        if (contact.canViewPresence) {
-                            if (isOnline) {
-                                contact.status.ifBlank { "Available" }
-                            } else {
-                                contact.status.ifBlank { "Offline" }
-                            }
-                        } else {
-                            "Presence hidden"
-                        },
-                    color =
-                        if (isOnline)
-                            SIPCoreColors.Success
-                        else
-                            Color.Gray,
-                    fontSize = 14.sp
+                ContactStatusBadge(
+                    status = cleanStatus,
+                    isOnline = isOnline
                 )
             }
 
-            if (contact.canCall) {
-                IconButton(
-                    onClick = {
-                        onCallContact(contact.extension)
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Call,
-                        contentDescription = "Call",
-                        tint = SIPCoreColors.Primary
-                    )
-                }
-            }
-
-            if (contact.canMessage) {
-                IconButton(
-                    onClick = {
-                        onMessageContact(contact.extension)
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ChatBubbleOutline,
-                        contentDescription = "Message",
-                        tint = SIPCoreColors.Primary
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun contactDisplayName(
-    contact: ContactUi
-): String {
-    val cleanExtension =
-        contact.extension.trim()
-
-    val cleanName =
-        contact.displayName
-            .replace("(${contact.extension})", "")
-            .replace("($cleanExtension)", "")
-            .trim()
-            .ifBlank { cleanExtension }
-
-    return "$cleanName ($cleanExtension)"
-}
-
-private fun contactCleanName(
-    contact: ContactUi
-): String {
-    val cleanExtension =
-        contact.extension.trim()
-
-    return contact.displayName
-        .replace("(${contact.extension})", "")
-        .replace("($cleanExtension)", "")
-        .trim()
-        .ifBlank { cleanExtension }
-}
-
-@Composable
-fun GroupsScreen(
-    groups: List<GroupUi>,
-    onOpenGroup: (Long, String) -> Unit,
-    onCreateGroup: (String) -> Unit,
-    onBack: () -> Unit,
-    onOpenContacts: () -> Unit,
-    onOpenMessages: () -> Unit,
-    onOpenHistory: () -> Unit,
-    onOpenDrawer: () -> Unit = {}
-) {
-    var showCreateDialog by remember { mutableStateOf(false) }
-    var groupName by remember { mutableStateOf("") }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SIPCoreColors.Background)
-    ) {
-        SipCoreHeader(onOpenDrawer = onOpenDrawer)
-
-        Spacer(Modifier.height(18.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    "Groups",
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SIPCoreColors.TextPrimary
-                )
-
-                Text(
-                    "Create teams for calls and messaging",
-                    color = SIPCoreColors.TextSecondary
-                )
-            }
-
-            FloatingActionButton(
-                onClick = { showCreateDialog = true },
-                containerColor = SIPCoreColors.Primary
-            ) {
-                Icon(Icons.Default.Add, null, tint = Color.White)
-            }
-        }
-
-        Spacer(Modifier.height(20.dp))
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            if (groups.isEmpty()) {
-                item {
-                    Text(
-                        "No groups yet. Tap + to create one.",
-                        color = SIPCoreColors.TextSecondary
-                    )
-                }
-            }
-
-            items(groups) { group ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenGroup(group.id, group.name) },
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    elevation = CardDefaults.cardElevation(3.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(18.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(58.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFDCEBFF)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.Groups,
-                                null,
-                                tint = SIPCoreColors.Primary
-                            )
-                        }
-
-                        Spacer(Modifier.width(16.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                group.name,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = SIPCoreColors.TextPrimary
-                            )
-
-                            Text(
-                                "${group.memberCount} members",
-                                color = SIPCoreColors.TextSecondary
-                            )
-                        }
-
-                        Icon(Icons.Default.ChevronRight, null)
-                    }
-                }
-            }
-
-            item {
-                Spacer(Modifier.height(80.dp))
-            }
-        }
-
-        SIPCoreBottomNav(
-            selected = Screen.Home,
-            onOpenDialer = onBack,
-            onOpenContacts = onOpenContacts,
-            onOpenMessages = onOpenMessages,
-            onOpenHistory = onOpenHistory
-        )
-    }
-
-    if (showCreateDialog) {
-        AlertDialog(
-            onDismissRequest = { showCreateDialog = false },
-            title = { Text("Create Group") },
-            text = {
-                OutlinedTextField(
-                    value = groupName,
-                    onValueChange = { groupName = it },
-                    label = { Text("Group name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (groupName.trim().isNotBlank()) {
-                            onCreateGroup(groupName.trim())
-                            groupName = ""
-                            showCreateDialog = false
-                        }
-                    }
-                ) {
-                    Text("Create")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCreateDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-}
-
-@Composable
-fun GroupDetailsScreen(
-    groupName: String,
-    members: List<GroupMemberUi>,
-    contacts: List<ContactUi>,
-    onBack: () -> Unit,
-    onAddMember: (String) -> Unit,
-    onRemoveMember: (String) -> Unit,
-    onCallGroup: () -> Unit,
-    onOpenGroupChat: () -> Unit,
-    onOpenDrawer: () -> Unit = {}
-) {
-    var showAddMember by remember { mutableStateOf(false) }
-    var search by remember { mutableStateOf("") }
-
-    val memberExtensions = members.map { it.extension }.toSet()
-
-    val availableContacts = contacts.filter {
-        it.extension !in memberExtensions &&
-                (
-                        it.extension.contains(search, true) ||
-                                it.displayName.contains(search, true)
-                        )
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SIPCoreColors.Background)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color.White)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, null)
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    groupName,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SIPCoreColors.DarkBlue
-                )
-
-                Text(
-                    "${members.size} members",
-                    color = SIPCoreColors.TextSecondary
-                )
-            }
-
-            IconButton(onClick = { showAddMember = true }) {
-                Icon(Icons.Default.PersonAdd, null, tint = SIPCoreColors.Primary)
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Button(
-                onClick = onCallGroup,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Icon(Icons.Default.Call, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Call Group")
-            }
-
-            OutlinedButton(
-                onClick = onOpenGroupChat,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = SIPCoreColors.Primary
-                ),
-                border = BorderStroke(
-                    1.dp,
-                    SIPCoreColors.Primary
-                )
-            ) {
-                Icon(
-                    Icons.Default.Chat,
-                    contentDescription = null,
-                    tint = SIPCoreColors.Primary
-                )
-
-                Spacer(Modifier.width(8.dp))
-
-                Text(
-                    text = "Group Chat",
-                    color = SIPCoreColors.Primary,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-
-        Spacer(Modifier.height(20.dp))
-
-        Text(
-            "Members",
-            modifier = Modifier.padding(horizontal = 20.dp),
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = SIPCoreColors.TextPrimary
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (members.isEmpty()) {
-                item {
-                    Text(
-                        "No members yet. Tap + to add contacts.",
-                        color = SIPCoreColors.TextSecondary
-                    )
-                }
-            }
-
-            items(members) { member ->
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(50.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFDCEBFF)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                member.displayName.take(1),
-                                fontWeight = FontWeight.Bold,
-                                color = SIPCoreColors.DarkBlue
-                            )
-                        }
-
-                        Spacer(Modifier.width(14.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                member.displayName,
-                                fontWeight = FontWeight.Bold,
-                                color = SIPCoreColors.TextPrimary
-                            )
-
-                            Text(
-                                "Ext. ${member.extension}",
-                                color = SIPCoreColors.TextSecondary
-                            )
-                        }
-
-                        IconButton(
-                            onClick = {
-                                onRemoveMember(member.extension)
-                            }
-                        ) {
-                            Icon(
-                                Icons.Default.RemoveCircle,
-                                null,
-                                tint = SIPCoreColors.Danger
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showAddMember) {
-        AlertDialog(
-            onDismissRequest = { showAddMember = false },
-            title = { Text("Add Member") },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = search,
-                        onValueChange = { search = it },
-                        placeholder = { Text("Search contacts") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(Modifier.height(12.dp))
-
-                    LazyColumn(
-                        modifier = Modifier.heightIn(max = 360.dp)
-                    ) {
-                        if (availableContacts.isEmpty()) {
-                            item {
-                                Text(
-                                    "No available contacts.",
-                                    color = SIPCoreColors.TextSecondary
-                                )
-                            }
-                        }
-
-                        items(availableContacts) { contact ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        println("ADDING MEMBER: ${contact.extension}")
-
-                                        onAddMember(contact.extension)
-
-                                        showAddMember = false
-                                        search = ""
-                                    }
-                                    .padding(vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Person, null)
-
-                                Spacer(Modifier.width(12.dp))
-
-                                Column {
-                                    Text(
-                                        contact.displayName,
-                                        fontWeight = FontWeight.Bold
-                                    )
-
-                                    Text(
-                                        "Ext. ${contact.extension}",
-                                        color = SIPCoreColors.TextSecondary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showAddMember = false }) {
-                    Text("Close")
-                }
-            }
-        )
-    }
-}
-
-@Composable
-fun GroupChatScreen(
-    groupName: String,
-    members: List<GroupMemberUi>,
-    onSendGroupMessage: (String) -> Unit,
-    onBack: () -> Unit,
-    onOpenContacts: () -> Unit,
-    onOpenMessages: () -> Unit,
-    onOpenHistory: () -> Unit,
-    onOpenDrawer: () -> Unit = {}
-) {
-    var text by remember { mutableStateOf("") }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SIPCoreColors.Background)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color.White)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, null)
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    groupName,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SIPCoreColors.DarkBlue
-                )
-
-                Text(
-                    "${members.size} members",
-                    color = SIPCoreColors.TextSecondary
-                )
-            }
-        }
-
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            item {
-                Text(
-                    "This group chat currently sends your message individually to all group members.",
-                    color = SIPCoreColors.TextSecondary
-                )
-            }
-
-            items(members) { member ->
-                Text(
-                    "• ${member.displayName} (${member.extension})",
-                    color = SIPCoreColors.TextPrimary
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color.White)
-                .navigationBarsPadding()
-                .padding(14.dp),
-            verticalAlignment = Alignment.Bottom
-        ) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Message group...") },
-                shape = RoundedCornerShape(28.dp),
-                maxLines = 5
+            Spacer(
+                modifier = Modifier.height(14.dp)
             )
 
-            Spacer(Modifier.width(10.dp))
+            HorizontalDivider(
+                color =
+                    SIPCoreColors.Border.copy(
+                        alpha = 0.7f
+                    )
+            )
 
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(SIPCoreColors.Primary)
-                    .clickable {
-                        val clean = text.trim()
+            Spacer(
+                modifier = Modifier.height(12.dp)
+            )
 
-                        if (clean.isNotBlank()) {
-                            onSendGroupMessage(clean)
-                            text = ""
-                        }
-                    },
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement =
+                    Arrangement.spacedBy(10.dp)
             ) {
-                Icon(Icons.Default.Send, null, tint = Color.White)
+                OutlinedButton(
+                    onClick = {
+                        onCallContact(
+                            contact.extension
+                        )
+                    },
+                    enabled = contact.canCall,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 46.dp),
+                    shape =
+                        RoundedCornerShape(15.dp),
+                    contentPadding =
+                        PaddingValues(
+                            horizontal = 10.dp,
+                            vertical = 10.dp
+                        ),
+                    colors =
+                        ButtonDefaults
+                            .outlinedButtonColors(
+                                contentColor =
+                                    SIPCoreColors.Primary,
+                                disabledContentColor =
+                                    SIPCoreColors.TextSecondary
+                                        .copy(
+                                            alpha = 0.45f
+                                        )
+                            )
+                ) {
+                    Icon(
+                        imageVector =
+                            Icons.Default.Phone,
+                        contentDescription = null,
+                        modifier =
+                            Modifier.size(18.dp)
+                    )
+
+                    Spacer(
+                        modifier =
+                            Modifier.width(7.dp)
+                    )
+
+                    Text(
+                        text = "Call",
+                        fontWeight =
+                            FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        onMessageContact(
+                            contact.extension
+                        )
+                    },
+                    enabled = contact.canMessage,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 46.dp),
+                    shape =
+                        RoundedCornerShape(15.dp),
+                    contentPadding =
+                        PaddingValues(
+                            horizontal = 10.dp,
+                            vertical = 10.dp
+                        ),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor =
+                                SIPCoreColors.Primary,
+                            contentColor =
+                                Color.White,
+                            disabledContainerColor =
+                                SIPCoreColors.Border,
+                            disabledContentColor =
+                                SIPCoreColors.TextSecondary
+                        )
+                ) {
+                    Icon(
+                        imageVector =
+                            Icons.Default.Chat,
+                        contentDescription = null,
+                        modifier =
+                            Modifier.size(18.dp)
+                    )
+
+                    Spacer(
+                        modifier =
+                            Modifier.width(7.dp)
+                    )
+
+                    Text(
+                        text = "Message",
+                        fontWeight =
+                            FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            if (
+                !contact.canCall ||
+                !contact.canMessage
+            ) {
+                Spacer(
+                    modifier = Modifier.height(8.dp)
+                )
+
+                Text(
+                    text = contactPermissionText(
+                        contact = contact
+                    ),
+                    color =
+                        SIPCoreColors.TextSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 2,
+                    overflow =
+                        TextOverflow.Ellipsis
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun ContactAvatar(
+    displayName: String,
+    isOnline: Boolean
+) {
+    Box(
+        modifier = Modifier.size(52.dp)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            shape = CircleShape,
+            color =
+                SIPCoreColors.Primary.copy(
+                    alpha = 0.12f
+                )
+        ) {
+            Box(
+                contentAlignment =
+                    Alignment.Center
+            ) {
+                Text(
+                    text =
+                        contactInitials(
+                            displayName
+                        ),
+                    color =
+                        SIPCoreColors.Primary,
+                    fontSize = 17.sp,
+                    fontWeight =
+                        FontWeight.Bold
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(15.dp)
+                .background(
+                    color =
+                        if (isOnline) {
+                            Color(0xFF21A366)
+                        } else {
+                            Color(0xFF9AA3AE)
+                        },
+                    shape = CircleShape
+                )
+                .border(
+                    width = 2.dp,
+                    color = Color.White,
+                    shape = CircleShape
+                )
+        )
+    }
+}
+
+@Composable
+private fun ContactInformationLine(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    maxLines: Int
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment =
+            Alignment.Top
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint =
+                SIPCoreColors.TextSecondary,
+            modifier = Modifier
+                .padding(top = 1.dp)
+                .size(15.dp)
+        )
+
+        Spacer(
+            modifier = Modifier.width(6.dp)
+        )
+
+        Text(
+            text = text,
+            modifier = Modifier.weight(1f),
+            color =
+                SIPCoreColors.TextSecondary,
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
+            maxLines = maxLines,
+            overflow =
+                TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun ContactStatusBadge(
+    status: String,
+    isOnline: Boolean
+) {
+    val backgroundColor =
+        if (isOnline) {
+            Color(0xFFE7F7EF)
+        } else {
+            Color(0xFFF1F3F6)
+        }
+
+    val contentColor =
+        if (isOnline) {
+            Color(0xFF168653)
+        } else {
+            SIPCoreColors.TextSecondary
+        }
+
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = backgroundColor
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = 9.dp,
+                vertical = 6.dp
+            ),
+            verticalAlignment =
+                Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .background(
+                        color = contentColor,
+                        shape = CircleShape
+                    )
+            )
+
+            Spacer(
+                modifier = Modifier.width(5.dp)
+            )
+
+            Text(
+                text = status,
+                color = contentColor,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow =
+                    TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(
+                    max = 70.dp
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyContactsCard(
+    searchText: String
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(28.dp),
+            horizontalAlignment =
+                Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector =
+                    Icons.Default.Search,
+                contentDescription = null,
+                tint =
+                    SIPCoreColors.TextSecondary,
+                modifier = Modifier.size(38.dp)
+            )
+
+            Spacer(
+                modifier = Modifier.height(12.dp)
+            )
+
+            Text(
+                text = "No contacts found",
+                color =
+                    SIPCoreColors.TextPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(
+                modifier = Modifier.height(5.dp)
+            )
+
+            Text(
+                text =
+                    if (searchText.isBlank()) {
+                        "No contacts are available in your company directory."
+                    } else {
+                        "No contact matches “$searchText”."
+                    },
+                color =
+                    SIPCoreColors.TextSecondary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun CreateContactDialog(
+    name: String,
+    extension: String,
+    onNameChange: (String) -> Unit,
+    onExtensionChange: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val canSave =
+        name.trim().isNotBlank() &&
+                extension.trim().isNotBlank()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = Color.White,
+        title = {
+            Text(
+                text = "Create Contact",
+                color =
+                    SIPCoreColors.TextPrimary,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = onNameChange,
+                    label = {
+                        Text("Name")
+                    },
+                    placeholder = {
+                        Text("e.g. John Doe")
+                    },
+                    singleLine = true,
+                    modifier =
+                        Modifier.fillMaxWidth(),
+                    shape =
+                        RoundedCornerShape(16.dp),
+                    textStyle = TextStyle(
+                        color =
+                            SIPCoreColors.TextPrimary,
+                        fontSize = 16.sp,
+                        fontWeight =
+                            FontWeight.Medium
+                    ),
+                    colors =
+                        OutlinedTextFieldDefaults
+                            .colors(
+                                focusedTextColor =
+                                    SIPCoreColors.TextPrimary,
+                                unfocusedTextColor =
+                                    SIPCoreColors.TextPrimary,
+                                focusedBorderColor =
+                                    SIPCoreColors.Primary,
+                                unfocusedBorderColor =
+                                    SIPCoreColors.Border,
+                                cursorColor =
+                                    SIPCoreColors.Primary
+                            )
+                )
+
+                Spacer(
+                    modifier =
+                        Modifier.height(12.dp)
+                )
+
+                OutlinedTextField(
+                    value = extension,
+                    onValueChange =
+                        onExtensionChange,
+                    label = {
+                        Text("Extension")
+                    },
+                    placeholder = {
+                        Text("e.g. 1001")
+                    },
+                    singleLine = true,
+                    modifier =
+                        Modifier.fillMaxWidth(),
+                    shape =
+                        RoundedCornerShape(16.dp),
+                    textStyle = TextStyle(
+                        color =
+                            SIPCoreColors.TextPrimary,
+                        fontSize = 16.sp,
+                        fontWeight =
+                            FontWeight.Medium
+                    ),
+                    colors =
+                        OutlinedTextFieldDefaults
+                            .colors(
+                                focusedTextColor =
+                                    SIPCoreColors.TextPrimary,
+                                unfocusedTextColor =
+                                    SIPCoreColors.TextPrimary,
+                                focusedBorderColor =
+                                    SIPCoreColors.Primary,
+                                unfocusedBorderColor =
+                                    SIPCoreColors.Border,
+                                cursorColor =
+                                    SIPCoreColors.Primary
+                            )
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = canSave,
+                shape =
+                    RoundedCornerShape(14.dp),
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor =
+                            SIPCoreColors.Primary,
+                        contentColor =
+                            Color.White
+                    )
+            ) {
+                Text(
+                    text = "Save",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss
+            ) {
+                Text(
+                    text = "Cancel",
+                    color =
+                        SIPCoreColors.TextSecondary
+                )
+            }
+        }
+    )
+}
+
+private fun contactInitials(
+    displayName: String
+): String {
+    val words =
+        displayName
+            .trim()
+            .split(
+                Regex("\\s+")
+            )
+            .filter {
+                it.isNotBlank()
+            }
+
+    return when {
+        words.isEmpty() -> "?"
+        words.size == 1 ->
+            words.first()
+                .take(2)
+                .uppercase()
+
+        else ->
+            "${words.first().first()}${words.last().first()}"
+                .uppercase()
+    }
+}
+
+private fun contactPermissionText(
+    contact: ContactUi
+): String {
+    return when {
+        !contact.canCall &&
+                !contact.canMessage ->
+            "Calling and messaging are not enabled for this contact."
+
+        !contact.canCall ->
+            "Calling is not enabled for this contact."
+
+        !contact.canMessage ->
+            "Messaging is not enabled for this contact."
+
+        else -> ""
     }
 }
 
