@@ -459,6 +459,78 @@ interface SipCoreApiService {
         @Path("meetingId") meetingId: String,
         @Body request: MeetingMemberActionRequest
     ): SimpleSuccessResponse
+
+    @GET("api/chat/all")
+    suspend fun getAllMessagesForExtension(
+        @Query("extension")
+        extension: String,
+
+        @Query("after")
+        after: String? = null,
+
+        @Query("take")
+        take: Int = 500
+    ): List<RemoteChatMessage>
+
+    @GET(
+        "api/companies/{companyId}/meetings/" +
+                "{meetingId}/participants"
+    )
+    suspend fun getMeetingParticipants(
+        @Path("companyId")
+        companyId: Int,
+
+        @Path("meetingId")
+        meetingId: String,
+
+        @Query("extension")
+        extension: String
+    ): MeetingParticipantsResponse
+
+    @GET(
+        "api/companies/{companyId}/meetings/" +
+                "{meetingId}/live"
+    )
+    suspend fun getLiveMeetingParticipants(
+        @Path("companyId")
+        companyId: Int,
+
+        @Path("meetingId")
+        meetingId: String,
+
+        @Query("extension")
+        extension: String
+    ): MeetingLiveResponse
+
+    @POST(
+        "api/companies/{companyId}/meetings/" +
+                "{meetingId}/participants/joined"
+    )
+    suspend fun markMeetingParticipantJoined(
+        @Path("companyId")
+        companyId: Int,
+
+        @Path("meetingId")
+        meetingId: String,
+
+        @Body
+        request: MeetingParticipantPresenceRequest
+    ): MeetingParticipantPresenceResponse
+
+    @POST(
+        "api/companies/{companyId}/meetings/" +
+                "{meetingId}/participants/left"
+    )
+    suspend fun markMeetingParticipantLeft(
+        @Path("companyId")
+        companyId: Int,
+
+        @Path("meetingId")
+        meetingId: String,
+
+        @Body
+        request: MeetingParticipantPresenceRequest
+    ): MeetingParticipantPresenceResponse
 }
 
 data class ApiSuccessResponse(
@@ -475,6 +547,71 @@ data class UpdateWorkTaskChecklistItemRequest(
     val title: String,
     val description: String? = null,
     val sortOrder: Int = 0
+)
+
+data class MeetingParticipantPresenceRequest(
+    val participantCompanyId: Int,
+    val extensionNumber: String
+)
+
+data class MeetingParticipantPresenceResponse(
+    val success: Boolean = false,
+    val message: String = "",
+    val meetingId: String = "",
+    val companyId: Int = 0,
+    val extensionNumber: String = "",
+    val joinedAt: String? = null,
+    val leftAt: String? = null,
+    val isLive: Boolean = false
+)
+
+data class MeetingParticipantDto(
+    val participantId: Long = 0L,
+    val memberId: String = "",
+    val meetingId: String = "",
+    val companyId: Int = 0,
+    val extensionNumber: String = "",
+    val displayName: String = "",
+    val role: String = "Participant",
+    val isInvited: Boolean = false,
+    val isMuted: Boolean = false,
+    val isKicked: Boolean = false,
+    val joinedAt: String? = null,
+    val leftAt: String? = null,
+    val isLive: Boolean = false
+)
+
+data class MeetingParticipantsResponse(
+    val success: Boolean = false,
+    val meetingId: String = "",
+    val title: String = "",
+    val conferenceNumber: String = "",
+    val participantCount: Int = 0,
+    val participants: List<MeetingParticipantDto> = emptyList()
+)
+
+data class MeetingLiveMemberDto(
+    val memberId: String = "",
+    val participantId: Long = 0L,
+    val companyId: Int = 0,
+    val extensionNumber: String = "",
+    val displayName: String = "",
+    val role: String = "Participant",
+    val isInvited: Boolean = false,
+    val isMuted: Boolean = false,
+    val isKicked: Boolean = false,
+    val joinedAt: String? = null,
+    val leftAt: String? = null,
+    val isLive: Boolean = false
+)
+
+data class MeetingLiveResponse(
+    val success: Boolean = false,
+    val meetingId: String = "",
+    val title: String = "",
+    val conferenceNumber: String = "",
+    val memberCount: Int = 0,
+    val liveMembers: List<MeetingLiveMemberDto> = emptyList()
 )
 
 data class UpdateWorkTaskRequest(
@@ -558,17 +695,18 @@ data class SaveChatMessageRequest(
 )
 
 data class RemoteChatMessage(
-    val messageId: String,
-    val conversationId: String,
-    val senderExtension: String,
-    val receiverExtension: String,
-    val body: String,
-    val status: String,
-    val isDeleted: Boolean,
-    val reaction: String?,
-    val replyToId: String?,
-    val replyPreview: String?,
-    val sentAt: String
+    val id: Long? = null,
+    val messageId: String = "",
+    val conversationId: String = "",
+    val senderExtension: String = "",
+    val receiverExtension: String = "",
+    val body: String = "",
+    val status: String = "",
+    val isDeleted: Boolean = false,
+    val reaction: String? = null,
+    val replyToId: String? = null,
+    val replyPreview: String? = null,
+    val sentAt: String = ""
 )
 
 data class MessageActionRequest(
@@ -825,11 +963,3 @@ data class MeetingControlResponse(
     val message: String? = null
 )
 
-data class MeetingLiveResponse(
-    val success: Boolean = false,
-    val meetingId: String = "",
-    val title: String = "",
-    val conferenceNumber: String = "",
-    val live: String = "",
-    val message: String? = null
-)

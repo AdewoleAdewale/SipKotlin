@@ -285,13 +285,28 @@ fun SIPCoreApp(
     emailAiMeetingTitle: String,
     emailAiMeetingTime: String,
     onAnalyzeEmailThread: () -> Unit,
+    onOpenMeetings: () -> Unit,
     meetings: List<SipCoreMeetingDto>,
     selectedMeeting: SipCoreMeetingDto?,
-    meetingLiveText: String,
+    meetingLiveMembers: List<MeetingLiveMemberDto>,
+    meetingsLoading: Boolean,
+    meetingLiveLoading: Boolean,
+    meetingActionLoading: Boolean,
+    meetingActiveAction: String?,
+    meetingsError: String,
+
     onOpenMeetingCreate: () -> Unit,
     onBackToMeetingHome: () -> Unit,
     onRefreshMeetings: () -> Unit,
-    onCreateMeeting: (String, String, List<String>, Boolean, Boolean) -> Unit,
+
+    onCreateMeeting: (
+        title: String,
+        description: String,
+        participants: List<String>,
+        isInstant: Boolean,
+        isRecorded: Boolean
+    ) -> Unit,
+
     onOpenMeeting: (SipCoreMeetingDto) -> Unit,
     onJoinMeeting: (String) -> Unit,
     onStartMeeting: () -> Unit,
@@ -299,7 +314,10 @@ fun SIPCoreApp(
     onLockMeeting: () -> Unit,
     onUnlockMeeting: () -> Unit,
     onRefreshMeetingLive: () -> Unit,
-    onOpenMeetings: () -> Unit,
+
+    onMuteMeetingMember: (MeetingLiveMemberDto) -> Unit,
+    onUnmuteMeetingMember: (MeetingLiveMemberDto) -> Unit,
+    onKickMeetingMember: (MeetingLiveMemberDto) -> Unit,
     emailComposeInitialBody: String,
     pendingWorkDeskCreateDraft: WorkDeskCreateDraft?,
     onWorkDeskCreateDraftConsumed: () -> Unit,
@@ -311,6 +329,9 @@ fun SIPCoreApp(
         MailMessageDetailDto,
         String
     ) -> Unit,
+    conversationsLoading: Boolean,
+    conversationsError: String,
+    onRefreshConversations: () -> Unit,
 ) {
     if (state.currentScreen == Screen.Login) {
 
@@ -364,19 +385,23 @@ fun SIPCoreApp(
                             onOpenDrawer = onOpenDrawer
                         )
 
-                    Screen.Conversations ->
+                    Screen.Conversations -> {
                         ConversationsScreen(
                             conversations = conversations,
                             contacts = contacts,
+                            isLoading = conversationsLoading,
+                            errorMessage = conversationsError,
                             onOpenConversation = onOpenConversation,
                             onNewMessage = onNewMessage,
+                            onRefresh = onRefreshConversations,
                             onBack = onBackToDialPad,
-                            onOpenDialer = onBackToDialPad,
                             onOpenContacts = onOpenContacts,
                             onOpenHistory = onOpenHistory,
                             onOpenProfile = onOpenProfile,
+                            onOpenDialer = onBackToDialPad,
                             onOpenDrawer = onOpenDrawer
                         )
+                    }
 
                     Screen.CallHistory ->
                         CallHistoryScreen(
@@ -725,6 +750,7 @@ fun SIPCoreApp(
                     Screen.MeetingHome -> {
                         MeetingHomeView(
                             meetings = meetings,
+                            isLoading = meetingsLoading,
                             onCreateMeeting = onOpenMeetingCreate,
                             onOpenMeeting = onOpenMeeting,
                             onJoinMeeting = onJoinMeeting,
@@ -736,6 +762,9 @@ fun SIPCoreApp(
                         MeetingCreateView(
                             contacts = contacts,
                             currentExtension = state.extension,
+                            isCreating =
+                                meetingActionLoading &&
+                                        meetingActiveAction == "create",
                             onBack = onBackToMeetingHome,
                             onCreate = onCreateMeeting
                         )
@@ -745,16 +774,24 @@ fun SIPCoreApp(
                         MeetingDetailView(
                             meeting = selectedMeeting,
                             meetingId = state.selectedMeetingId,
-                            conferenceNumber = state.selectedMeetingConferenceNumber,
+                            conferenceNumber =
+                                state.selectedMeetingConferenceNumber,
                             currentExtension = state.extension,
+                            isLoadingMeeting = meetingsLoading,
+                            isLoadingLiveMembers = meetingLiveLoading,
+                            activeAction = meetingActiveAction,
+                            liveMembers = meetingLiveMembers,
                             onBack = onBackToMeetingHome,
                             onJoin = onJoinMeeting,
                             onStart = onStartMeeting,
                             onEnd = onEndMeeting,
                             onLock = onLockMeeting,
                             onUnlock = onUnlockMeeting,
+                            onRefreshMeeting = onRefreshMeetings,
                             onRefreshLive = onRefreshMeetingLive,
-                            liveMembersText = meetingLiveText
+                            onMuteMember = onMuteMeetingMember,
+                            onUnmuteMember = onUnmuteMeetingMember,
+                            onKickMember = onKickMeetingMember
                         )
                     }
 
@@ -3304,8 +3341,11 @@ fun SipCoreHeader(
 fun ConversationsScreen(
     conversations: List<ConversationUi>,
     contacts: List<ContactUi>,
+    isLoading: Boolean = false,
+    errorMessage: String = "",
     onOpenConversation: (String) -> Unit,
     onNewMessage: () -> Unit,
+    onRefresh: () -> Unit,
     onBack: () -> Unit,
     onOpenContacts: () -> Unit,
     onOpenHistory: () -> Unit,
@@ -3313,24 +3353,48 @@ fun ConversationsScreen(
     onOpenDialer: () -> Unit,
     onOpenDrawer: () -> Unit = {}
 ) {
-    var search by remember { mutableStateOf("") }
+    var search by remember {
+        mutableStateOf("")
+    }
 
-    fun displayName(ext: String): String {
-        val contact = contacts.firstOrNull { it.extension == ext }
+    fun displayName(
+        extension: String
+    ): String {
+        val contact =
+            contacts.firstOrNull {
+                it.extension.equals(
+                    extension,
+                    ignoreCase = true
+                )
+            }
 
-        return if (contact != null && contact.displayName.isNotBlank()) {
-            "${contact.displayName} ($ext)"
+        return if (
+            contact != null &&
+            contact.displayName.isNotBlank()
+        ) {
+            "${contact.displayName} ($extension)"
         } else {
-            ext
+            extension
         }
     }
 
-    fun isAvailable(ext: String): Boolean {
-        return contacts.firstOrNull { it.extension == ext }?.isOnline == true
+    fun isAvailable(
+        extension: String
+    ): Boolean {
+        return contacts.firstOrNull {
+            it.extension.equals(
+                extension,
+                ignoreCase = true
+            )
+        }?.isOnline == true
     }
 
-    fun normalizedConversationTime(raw: Long): Long {
-        if (raw <= 0L) return 0L
+    fun normalizedConversationTime(
+        raw: Long
+    ): Long {
+        if (raw <= 0L) {
+            return 0L
+        }
 
         return if (raw < 10_000_000_000L) {
             raw * 1000L
@@ -3339,223 +3403,758 @@ fun ConversationsScreen(
         }
     }
 
-    val filtered = conversations
-        .filter {
-            val name = displayName(it.extension)
+    fun formatConversationTime(
+        raw: Long
+    ): String {
+        val normalized =
+            normalizedConversationTime(raw)
 
-            it.extension.contains(search, true) ||
-                    it.lastMessage.contains(search, true) ||
-                    name.contains(search, true)
+        if (normalized <= 0L) {
+            return ""
         }
-        .sortedByDescending {
-            normalizedConversationTime(it.lastMessageAt)
+
+        val messageDate =
+            java.time.Instant
+                .ofEpochMilli(normalized)
+                .atZone(
+                    java.time.ZoneId.systemDefault()
+                )
+                .toLocalDate()
+
+        val today =
+            java.time.LocalDate.now()
+
+        val formatter =
+            when {
+                messageDate == today ->
+                    java.time.format.DateTimeFormatter
+                        .ofPattern("HH:mm")
+
+                messageDate ==
+                        today.minusDays(1) ->
+                    null
+
+                messageDate.year ==
+                        today.year ->
+                    java.time.format.DateTimeFormatter
+                        .ofPattern("dd MMM")
+
+                else ->
+                    java.time.format.DateTimeFormatter
+                        .ofPattern("dd MMM yyyy")
+            }
+
+        return when {
+            messageDate ==
+                    today.minusDays(1) ->
+                "Yesterday"
+
+            formatter != null ->
+                java.time.Instant
+                    .ofEpochMilli(normalized)
+                    .atZone(
+                        java.time.ZoneId.systemDefault()
+                    )
+                    .format(formatter)
+
+            else -> ""
+        }
+    }
+
+    val filtered =
+        remember(
+            conversations,
+            contacts,
+            search
+        ) {
+            conversations
+                .filter { conversation ->
+                    val name =
+                        displayName(
+                            conversation.extension
+                        )
+
+                    conversation.extension.contains(
+                        search,
+                        ignoreCase = true
+                    ) ||
+                            conversation.lastMessage.contains(
+                                search,
+                                ignoreCase = true
+                            ) ||
+                            name.contains(
+                                search,
+                                ignoreCase = true
+                            )
+                }
+                .distinctBy {
+                    it.extension.lowercase()
+                }
+                .sortedByDescending {
+                    normalizedConversationTime(
+                        it.lastMessageAt
+                    )
+                }
         }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(SIPCoreColors.Background)
+            .background(
+                SIPCoreColors.Background
+            )
     ) {
-        SipCoreHeader(onOpenDrawer = onOpenDrawer)
+        SipCoreHeader(
+            onOpenDrawer = onOpenDrawer
+        )
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(
+            Modifier.height(18.dp)
+        )
 
         OutlinedTextField(
             value = search,
-            onValueChange = { search = it },
+            onValueChange = {
+                search = it
+            },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            placeholder = { Text("Search conversations...") },
-            leadingIcon = { Icon(Icons.Default.Search, null) },
-            shape = RoundedCornerShape(18.dp),
+                .padding(
+                    horizontal = 20.dp
+                ),
+            placeholder = {
+                Text(
+                    "Search conversations..."
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    Icons.Default.Search,
+                    contentDescription = null
+                )
+            },
+            trailingIcon = {
+                Row(
+                    verticalAlignment =
+                        Alignment.CenterVertically
+                ) {
+                    if (search.isNotBlank()) {
+                        IconButton(
+                            onClick = {
+                                search = ""
+                            }
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription =
+                                    "Clear search"
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onRefresh,
+                        enabled = !isLoading
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                modifier =
+                                    Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color =
+                                    SIPCoreColors.Primary
+                            )
+                        } else {
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription =
+                                    "Refresh conversations",
+                                tint =
+                                    SIPCoreColors.Primary
+                            )
+                        }
+                    }
+                }
+            },
+            shape =
+                RoundedCornerShape(18.dp),
             singleLine = true,
             textStyle = TextStyle(
-                color = SIPCoreColors.TextPrimary,
+                color =
+                    SIPCoreColors.TextPrimary,
                 fontSize = 16.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight =
+                    FontWeight.Medium
             ),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = SIPCoreColors.TextPrimary,
-                unfocusedTextColor = SIPCoreColors.TextPrimary,
-                focusedPlaceholderColor = SIPCoreColors.TextSecondary,
-                unfocusedPlaceholderColor = SIPCoreColors.TextSecondary,
-                focusedBorderColor = SIPCoreColors.Primary,
-                unfocusedBorderColor = SIPCoreColors.Border,
-                cursorColor = SIPCoreColors.Primary
-            )
+            colors =
+                OutlinedTextFieldDefaults.colors(
+                    focusedTextColor =
+                        SIPCoreColors.TextPrimary,
+                    unfocusedTextColor =
+                        SIPCoreColors.TextPrimary,
+                    focusedPlaceholderColor =
+                        SIPCoreColors.TextSecondary,
+                    unfocusedPlaceholderColor =
+                        SIPCoreColors.TextSecondary,
+                    focusedBorderColor =
+                        SIPCoreColors.Primary,
+                    unfocusedBorderColor =
+                        SIPCoreColors.Border,
+                    cursorColor =
+                        SIPCoreColors.Primary
+                )
         )
 
-        Spacer(Modifier.height(28.dp))
-
-        Text(
-            text = "Recent Chats",
-            fontSize = 34.sp,
-            fontWeight = FontWeight.Bold,
-            color = SIPCoreColors.TextPrimary,
-            modifier = Modifier.padding(horizontal = 20.dp)
+        Spacer(
+            Modifier.height(24.dp)
         )
 
-        Spacer(Modifier.height(18.dp))
-
-        Box(modifier = Modifier.weight(1f)) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = 20.dp
+                ),
+            verticalAlignment =
+                Alignment.CenterVertically
+        ) {
+            Column(
+                modifier =
+                    Modifier.weight(1f)
             ) {
-                if (filtered.isEmpty()) {
-                    item {
-                        Text(
-                            "No conversations yet. Tap compose to start.",
-                            color = SIPCoreColors.TextSecondary
-                        )
+                Text(
+                    text = "Recent Chats",
+                    fontSize = 30.sp,
+                    fontWeight =
+                        FontWeight.Bold,
+                    color =
+                        SIPCoreColors.TextPrimary
+                )
+
+                Text(
+                    text =
+                        "${conversations.size} conversation" +
+                                if (conversations.size == 1) {
+                                    ""
+                                } else {
+                                    "s"
+                                },
+                    fontSize = 13.sp,
+                    color =
+                        SIPCoreColors.TextSecondary
+                )
+            }
+
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier =
+                        Modifier.size(24.dp),
+                    strokeWidth = 2.dp,
+                    color =
+                        SIPCoreColors.Primary
+                )
+            }
+        }
+
+        Spacer(
+            Modifier.height(14.dp)
+        )
+
+        if (errorMessage.isNotBlank()) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = 20.dp
+                    ),
+                shape =
+                    RoundedCornerShape(14.dp),
+                colors =
+                    CardDefaults.cardColors(
+                        containerColor =
+                            SIPCoreColors.Danger
+                                .copy(alpha = 0.08f)
+                    )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment =
+                        Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector =
+                            Icons.Default.Warning,
+                        contentDescription = null,
+                        tint =
+                            SIPCoreColors.Danger
+                    )
+
+                    Spacer(
+                        Modifier.width(8.dp)
+                    )
+
+                    Text(
+                        text = errorMessage,
+                        color =
+                            SIPCoreColors.Danger,
+                        fontSize = 13.sp,
+                        modifier =
+                            Modifier.weight(1f)
+                    )
+
+                    TextButton(
+                        onClick = onRefresh
+                    ) {
+                        Text("Retry")
+                    }
+                }
+            }
+
+            Spacer(
+                Modifier.height(10.dp)
+            )
+        }
+
+        Box(
+            modifier =
+                Modifier.weight(1f)
+        ) {
+            when {
+                isLoading &&
+                        conversations.isEmpty() -> {
+                    Box(
+                        modifier =
+                            Modifier.fillMaxSize(),
+                        contentAlignment =
+                            Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment =
+                                Alignment.CenterHorizontally
+                        ) {
+                            CircularProgressIndicator(
+                                color =
+                                    SIPCoreColors.Primary
+                            )
+
+                            Spacer(
+                                Modifier.height(12.dp)
+                            )
+
+                            Text(
+                                text =
+                                    "Loading all messages...",
+                                color =
+                                    SIPCoreColors.TextSecondary
+                            )
+                        }
                     }
                 }
 
-                items(filtered) { convo ->
-                    val available = isAvailable(convo.extension)
-
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenConversation(convo.extension) },
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        elevation = CardDefaults.cardElevation(3.dp)
+                filtered.isEmpty() -> {
+                    Box(
+                        modifier =
+                            Modifier.fillMaxSize(),
+                        contentAlignment =
+                            Alignment.Center
                     ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            horizontalAlignment =
+                                Alignment.CenterHorizontally,
+                            modifier =
+                                Modifier.padding(28.dp)
                         ) {
-                            Box {
-                                Box(
-                                    modifier = Modifier
-                                        .size(58.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFDCEBFF)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = convo.extension.takeLast(2),
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 20.sp,
-                                        color = SIPCoreColors.DarkBlue
-                                    )
-                                }
+                            Icon(
+                                imageVector =
+                                    Icons.Default.ChatBubbleOutline,
+                                contentDescription = null,
+                                tint =
+                                    SIPCoreColors.Primary,
+                                modifier =
+                                    Modifier.size(48.dp)
+                            )
 
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .size(14.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (available)
-                                                SIPCoreColors.Success
-                                            else
-                                                Color.Gray
+                            Spacer(
+                                Modifier.height(12.dp)
+                            )
+
+                            Text(
+                                text =
+                                    if (search.isBlank()) {
+                                        "No conversations yet"
+                                    } else {
+                                        "No conversation found"
+                                    },
+                                color =
+                                    SIPCoreColors.TextPrimary,
+                                fontWeight =
+                                    FontWeight.Bold,
+                                fontSize = 18.sp
+                            )
+
+                            Spacer(
+                                Modifier.height(6.dp)
+                            )
+
+                            Text(
+                                text =
+                                    if (search.isBlank()) {
+                                        "Tap compose to start a new conversation."
+                                    } else {
+                                        "Try another name, extension or message."
+                                    },
+                                color =
+                                    SIPCoreColors.TextSecondary,
+                                textAlign =
+                                    TextAlign.Center
+                            )
+                        }
+                    }
+                }
+
+                else -> {
+                    LazyColumn(
+                        modifier =
+                            Modifier.fillMaxSize(),
+                        contentPadding =
+                            PaddingValues(
+                                start = 20.dp,
+                                end = 20.dp,
+                                bottom = 100.dp
+                            ),
+                        verticalArrangement =
+                            Arrangement.spacedBy(
+                                12.dp
+                            )
+                    ) {
+                        items(
+                            items = filtered,
+                            key = {
+                                it.extension
+                            }
+                        ) { conversation ->
+                            val available =
+                                isAvailable(
+                                    conversation.extension
+                                )
+
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onOpenConversation(
+                                            conversation.extension
                                         )
-                                )
-                            }
-
-                            Spacer(Modifier.width(14.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = displayName(convo.extension),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
-                                    color = SIPCoreColors.TextPrimary,
-                                    maxLines = 1
-                                )
-
+                                    },
+                                shape =
+                                    RoundedCornerShape(
+                                        20.dp
+                                    ),
+                                colors =
+                                    CardDefaults.cardColors(
+                                        containerColor =
+                                            Color.White
+                                    ),
+                                elevation =
+                                    CardDefaults.cardElevation(
+                                        defaultElevation =
+                                            3.dp
+                                    )
+                            ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically
+                                    modifier =
+                                        Modifier.padding(
+                                            16.dp
+                                        ),
+                                    verticalAlignment =
+                                        Alignment.CenterVertically
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (available)
-                                                    SIPCoreColors.Success
-                                                else
-                                                    Color.Gray
+                                    Box {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(58.dp)
+                                                .clip(
+                                                    CircleShape
+                                                )
+                                                .background(
+                                                    Color(
+                                                        0xFFDCEBFF
+                                                    )
+                                                ),
+                                            contentAlignment =
+                                                Alignment.Center
+                                        ) {
+                                            Text(
+                                                text =
+                                                    conversation
+                                                        .extension
+                                                        .takeLast(
+                                                            2
+                                                        )
+                                                        .uppercase(),
+                                                fontWeight =
+                                                    FontWeight.Bold,
+                                                fontSize = 20.sp,
+                                                color =
+                                                    SIPCoreColors.DarkBlue
                                             )
+                                        }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .align(
+                                                    Alignment.BottomEnd
+                                                )
+                                                .size(14.dp)
+                                                .clip(
+                                                    CircleShape
+                                                )
+                                                .background(
+                                                    if (available) {
+                                                        SIPCoreColors.Success
+                                                    } else {
+                                                        Color.Gray
+                                                    }
+                                                )
+                                        )
+                                    }
+
+                                    Spacer(
+                                        Modifier.width(14.dp)
                                     )
 
-                                    Spacer(Modifier.width(6.dp))
+                                    Column(
+                                        modifier =
+                                            Modifier.weight(1f)
+                                    ) {
+                                        Row(
+                                            verticalAlignment =
+                                                Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text =
+                                                    displayName(
+                                                        conversation.extension
+                                                    ),
+                                                fontWeight =
+                                                    FontWeight.Bold,
+                                                fontSize = 17.sp,
+                                                color =
+                                                    SIPCoreColors.TextPrimary,
+                                                maxLines = 1,
+                                                overflow =
+                                                    TextOverflow.Ellipsis,
+                                                modifier =
+                                                    Modifier.weight(
+                                                        1f
+                                                    )
+                                            )
 
-                                    Text(
-                                        text =
-                                            if (available)
-                                                "Available"
-                                            else
-                                                "Offline",
-                                        color =
-                                            if (available)
-                                                SIPCoreColors.Success
-                                            else
-                                                Color.Gray,
-                                        fontSize = 12.sp
-                                    )
-                                }
+                                            Text(
+                                                text =
+                                                    formatConversationTime(
+                                                        conversation.lastMessageAt
+                                                    ),
+                                                color =
+                                                    SIPCoreColors.TextSecondary,
+                                                fontSize = 11.sp
+                                            )
+                                        }
 
-                                Spacer(Modifier.height(4.dp))
+                                        Spacer(
+                                            Modifier.height(3.dp)
+                                        )
 
-                                Text(
-                                    text = convo.lastMessage,
-                                    color = SIPCoreColors.TextSecondary,
-                                    maxLines = 1
-                                )
-                            }
+                                        Row(
+                                            verticalAlignment =
+                                                Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(
+                                                        CircleShape
+                                                    )
+                                                    .background(
+                                                        if (available) {
+                                                            SIPCoreColors.Success
+                                                        } else {
+                                                            Color.Gray
+                                                        }
+                                                    )
+                                            )
 
-                            if (convo.unreadCount > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(SIPCoreColors.Primary),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        convo.unreadCount.toString(),
-                                        color = Color.White,
-                                        fontSize = 12.sp
-                                    )
+                                            Spacer(
+                                                Modifier.width(5.dp)
+                                            )
+
+                                            Text(
+                                                text =
+                                                    if (available) {
+                                                        "Available"
+                                                    } else {
+                                                        "Offline"
+                                                    },
+                                                color =
+                                                    if (available) {
+                                                        SIPCoreColors.Success
+                                                    } else {
+                                                        Color.Gray
+                                                    },
+                                                fontSize = 11.sp
+                                            )
+                                        }
+
+                                        Spacer(
+                                            Modifier.height(6.dp)
+                                        )
+
+                                        Row(
+                                            verticalAlignment =
+                                                Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text =
+                                                    conversation.lastMessage
+                                                        .ifBlank {
+                                                            "New message"
+                                                        },
+                                                color =
+                                                    if (
+                                                        conversation
+                                                            .unreadCount >
+                                                        0
+                                                    ) {
+                                                        SIPCoreColors.TextPrimary
+                                                    } else {
+                                                        SIPCoreColors.TextSecondary
+                                                    },
+                                                fontWeight =
+                                                    if (
+                                                        conversation
+                                                            .unreadCount >
+                                                        0
+                                                    ) {
+                                                        FontWeight.SemiBold
+                                                    } else {
+                                                        FontWeight.Normal
+                                                    },
+                                                maxLines = 1,
+                                                overflow =
+                                                    TextOverflow.Ellipsis,
+                                                modifier =
+                                                    Modifier.weight(
+                                                        1f
+                                                    )
+                                            )
+
+                                            if (
+                                                conversation
+                                                    .unreadCount >
+                                                0
+                                            ) {
+                                                Spacer(
+                                                    Modifier.width(
+                                                        8.dp
+                                                    )
+                                                )
+
+                                                Box(
+                                                    modifier =
+                                                        Modifier
+                                                            .defaultMinSize(
+                                                                minWidth =
+                                                                    28.dp,
+                                                                minHeight =
+                                                                    28.dp
+                                                            )
+                                                            .clip(
+                                                                CircleShape
+                                                            )
+                                                            .background(
+                                                                SIPCoreColors.Primary
+                                                            )
+                                                            .padding(
+                                                                horizontal =
+                                                                    8.dp,
+                                                                vertical =
+                                                                    4.dp
+                                                            ),
+                                                    contentAlignment =
+                                                        Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text =
+                                                            if (
+                                                                conversation
+                                                                    .unreadCount >
+                                                                99
+                                                            ) {
+                                                                "99+"
+                                                            } else {
+                                                                conversation
+                                                                    .unreadCount
+                                                                    .toString()
+                                                            },
+                                                        color =
+                                                            Color.White,
+                                                        fontSize =
+                                                            11.sp,
+                                                        fontWeight =
+                                                            FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-
-                item {
-                    Spacer(Modifier.height(90.dp))
-                }
             }
 
             FloatingActionButton(
                 onClick = onNewMessage,
-                containerColor = SIPCoreColors.Primary,
+                containerColor =
+                    SIPCoreColors.Primary,
+                contentColor =
+                    Color.White,
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 28.dp, bottom = 20.dp)
+                    .align(
+                        Alignment.BottomEnd
+                    )
+                    .padding(
+                        end = 28.dp,
+                        bottom = 20.dp
+                    )
             ) {
                 Icon(
-                    Icons.Default.Edit,
-                    contentDescription = null,
-                    tint = Color.White
+                    imageVector =
+                        Icons.Default.Edit,
+                    contentDescription =
+                        "New message"
                 )
             }
         }
 
         SIPCoreBottomNav(
-            selected = Screen.Conversations,
-            onOpenDialer = onOpenDialer,
-            onOpenContacts = onOpenContacts,
+            selected =
+                Screen.Conversations,
+            onOpenDialer =
+                onOpenDialer,
+            onOpenContacts =
+                onOpenContacts,
             onOpenMessages = {},
-            onOpenHistory = onOpenHistory
+            onOpenHistory =
+                onOpenHistory
         )
+    }
+
+    LaunchedEffect(Unit) {
+        onRefresh()
     }
 }
 
@@ -5723,6 +6322,532 @@ fun ContactsScreen(
     }
 }
 
+
+@Composable
+private fun ContactCard(
+    contact: ContactUi,
+    onCallContact: (String) -> Unit,
+    onMessageContact: (String) -> Unit
+) {
+    val cleanDisplayName =
+        contact.displayName
+            .trim()
+            .ifBlank {
+                "Extension ${contact.extension}"
+            }
+
+    val cleanExtension =
+        contact.extension
+            .trim()
+            .ifBlank {
+                "Not available"
+            }
+
+    val cleanCompanyName =
+        contact.companyName
+            .trim()
+            .ifBlank {
+                if (contact.isExternal) {
+                    "External Company"
+                } else {
+                    "My Company"
+                }
+            }
+
+    /*
+     * Use the same presence value used by ConversationsScreen.
+     *
+     * Do not infer presence from status values such as:
+     * Registered, Active or Available.
+     */
+    val isOnline =
+        contact.canViewPresence &&
+                contact.isOnline
+
+    val presenceStatus =
+        when {
+            !contact.canViewPresence ->
+                "Presence hidden"
+
+            isOnline ->
+                "Online"
+
+            else ->
+                "Offline"
+        }
+
+    Card(
+        modifier =
+            Modifier.fillMaxWidth(),
+        shape =
+            RoundedCornerShape(22.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = Color.White
+            ),
+        elevation =
+            CardDefaults.cardElevation(
+                defaultElevation = 2.dp
+            )
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+        ) {
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth(),
+                verticalAlignment =
+                    Alignment.Top
+            ) {
+                ContactAvatar(
+                    displayName =
+                        cleanDisplayName,
+                    isOnline =
+                        isOnline
+                )
+
+                Spacer(
+                    modifier =
+                        Modifier.width(12.dp)
+                )
+
+                Column(
+                    modifier =
+                        Modifier.weight(1f),
+                    verticalArrangement =
+                        Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text =
+                            cleanDisplayName,
+                        color =
+                            SIPCoreColors.TextPrimary,
+                        fontSize =
+                            17.sp,
+                        fontWeight =
+                            FontWeight.Bold,
+                        maxLines =
+                            2,
+                        overflow =
+                            TextOverflow.Ellipsis,
+                        lineHeight =
+                            21.sp
+                    )
+
+                    ContactInformationLine(
+                        icon =
+                            Icons.Default.Business,
+                        text =
+                            cleanCompanyName,
+                        maxLines =
+                            2
+                    )
+
+                    ContactInformationLine(
+                        icon =
+                            Icons.Default.Person,
+                        text =
+                            "Extension: $cleanExtension",
+                        maxLines =
+                            1
+                    )
+                }
+
+                Spacer(
+                    modifier =
+                        Modifier.width(8.dp)
+                )
+
+                ContactStatusBadge(
+                    status =
+                        presenceStatus,
+                    isOnline =
+                        isOnline
+                )
+            }
+
+            Spacer(
+                modifier =
+                    Modifier.height(14.dp)
+            )
+
+            HorizontalDivider(
+                color =
+                    SIPCoreColors.Border.copy(
+                        alpha = 0.7f
+                    )
+            )
+
+            Spacer(
+                modifier =
+                    Modifier.height(12.dp)
+            )
+
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth(),
+                horizontalArrangement =
+                    Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        onCallContact(
+                            contact.extension
+                        )
+                    },
+                    enabled =
+                        contact.canCall,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(
+                                min = 46.dp
+                            ),
+                    shape =
+                        RoundedCornerShape(15.dp),
+                    contentPadding =
+                        PaddingValues(
+                            horizontal = 10.dp,
+                            vertical = 10.dp
+                        ),
+                    colors =
+                        ButtonDefaults
+                            .outlinedButtonColors(
+                                contentColor =
+                                    SIPCoreColors.Primary,
+                                disabledContentColor =
+                                    SIPCoreColors
+                                        .TextSecondary
+                                        .copy(
+                                            alpha = 0.45f
+                                        )
+                            )
+                ) {
+                    Icon(
+                        imageVector =
+                            Icons.Default.Phone,
+                        contentDescription =
+                            null,
+                        modifier =
+                            Modifier.size(18.dp)
+                    )
+
+                    Spacer(
+                        modifier =
+                            Modifier.width(7.dp)
+                    )
+
+                    Text(
+                        text =
+                            "Call",
+                        fontWeight =
+                            FontWeight.SemiBold,
+                        maxLines =
+                            1
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        onMessageContact(
+                            contact.extension
+                        )
+                    },
+                    enabled =
+                        contact.canMessage,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(
+                                min = 46.dp
+                            ),
+                    shape =
+                        RoundedCornerShape(15.dp),
+                    contentPadding =
+                        PaddingValues(
+                            horizontal = 10.dp,
+                            vertical = 10.dp
+                        ),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor =
+                                SIPCoreColors.Primary,
+                            contentColor =
+                                Color.White,
+                            disabledContainerColor =
+                                SIPCoreColors.Border,
+                            disabledContentColor =
+                                SIPCoreColors.TextSecondary
+                        )
+                ) {
+                    Icon(
+                        imageVector =
+                            Icons.Default.Chat,
+                        contentDescription =
+                            null,
+                        modifier =
+                            Modifier.size(18.dp)
+                    )
+
+                    Spacer(
+                        modifier =
+                            Modifier.width(7.dp)
+                    )
+
+                    Text(
+                        text =
+                            "Message",
+                        fontWeight =
+                            FontWeight.SemiBold,
+                        maxLines =
+                            1
+                    )
+                }
+            }
+
+            if (
+                !contact.canCall ||
+                !contact.canMessage
+            ) {
+                Spacer(
+                    modifier =
+                        Modifier.height(8.dp)
+                )
+
+                Text(
+                    text =
+                        contactPermissionText(
+                            contact = contact
+                        ),
+                    color =
+                        SIPCoreColors.TextSecondary,
+                    fontSize =
+                        11.sp,
+                    lineHeight =
+                        15.sp,
+                    maxLines =
+                        2,
+                    overflow =
+                        TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContactAvatar(
+    displayName: String,
+    isOnline: Boolean
+) {
+    val initials =
+        displayName
+            .trim()
+            .split(
+                Regex("\\s+")
+            )
+            .filter {
+                it.isNotBlank()
+            }
+            .take(2)
+            .joinToString("") {
+                it.take(1)
+                    .uppercase()
+            }
+            .ifBlank {
+                "?"
+            }
+
+    Box {
+        Box(
+            modifier =
+                Modifier
+                    .size(54.dp)
+                    .clip(CircleShape)
+                    .background(
+                        SIPCoreColors.Primary.copy(
+                            alpha = 0.12f
+                        )
+                    ),
+            contentAlignment =
+                Alignment.Center
+        ) {
+            Text(
+                text =
+                    initials,
+                color =
+                    SIPCoreColors.Primary,
+                fontWeight =
+                    FontWeight.Bold,
+                fontSize =
+                    17.sp
+            )
+        }
+
+        Box(
+            modifier =
+                Modifier
+                    .align(
+                        Alignment.BottomEnd
+                    )
+                    .size(15.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .padding(2.dp)
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(
+                            if (isOnline) {
+                                SIPCoreColors.Success
+                            } else {
+                                Color.Gray
+                            }
+                        )
+            )
+        }
+    }
+}
+
+@Composable
+private fun ContactStatusBadge(
+    status: String,
+    isOnline: Boolean
+) {
+    val statusColor =
+        if (isOnline) {
+            SIPCoreColors.Success
+        } else {
+            Color.Gray
+        }
+
+    val backgroundColor =
+        if (isOnline) {
+            SIPCoreColors.Success.copy(
+                alpha = 0.12f
+            )
+        } else {
+            Color.Gray.copy(
+                alpha = 0.12f
+            )
+        }
+
+    Surface(
+        shape =
+            RoundedCornerShape(50),
+        color =
+            backgroundColor
+    ) {
+        Row(
+            modifier =
+                Modifier.padding(
+                    horizontal = 9.dp,
+                    vertical = 6.dp
+                ),
+            verticalAlignment =
+                Alignment.CenterVertically,
+            horizontalArrangement =
+                Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(
+                            statusColor
+                        )
+            )
+
+            Text(
+                text =
+                    status,
+                color =
+                    statusColor,
+                fontSize =
+                    11.sp,
+                fontWeight =
+                    FontWeight.SemiBold,
+                maxLines =
+                    1
+            )
+        }
+    }
+}
+
+@Composable
+private fun ContactInformationLine(
+    icon: ImageVector,
+    text: String,
+    maxLines: Int
+) {
+    Row(
+        verticalAlignment =
+            Alignment.Top
+    ) {
+        Icon(
+            imageVector =
+                icon,
+            contentDescription =
+                null,
+            tint =
+                SIPCoreColors.TextSecondary,
+            modifier =
+                Modifier
+                    .padding(
+                        top = 1.dp
+                    )
+                    .size(15.dp)
+        )
+
+        Spacer(
+            modifier =
+                Modifier.width(6.dp)
+        )
+
+        Text(
+            text =
+                text,
+            color =
+                SIPCoreColors.TextSecondary,
+            fontSize =
+                13.sp,
+            lineHeight =
+                17.sp,
+            maxLines =
+                maxLines,
+            overflow =
+                TextOverflow.Ellipsis
+        )
+    }
+}
+
+private fun contactPermissionText(
+    contact: ContactUi
+): String {
+    return when {
+        !contact.canCall &&
+                !contact.canMessage ->
+            "Calling and messaging are not enabled for this contact."
+
+        !contact.canCall ->
+            "Calling is not enabled for this contact."
+
+        !contact.canMessage ->
+            "Messaging is not enabled for this contact."
+
+        else ->
+            ""
+    }
+}
+
+
 @Composable
 private fun ContactsTitleSection(
     contactCount: Int,
@@ -5950,428 +7075,7 @@ private fun ContactSectionTitle(
     }
 }
 
-@Composable
-private fun ContactCard(
-    contact: ContactUi,
-    onCallContact: (String) -> Unit,
-    onMessageContact: (String) -> Unit
-) {
-    val cleanDisplayName =
-        contact.displayName
-            .trim()
-            .ifBlank {
-                "Extension ${contact.extension}"
-            }
 
-    val cleanExtension =
-        contact.extension
-            .trim()
-            .ifBlank {
-                "Not available"
-            }
-
-    val cleanCompanyName =
-        contact.companyName
-            .trim()
-            .ifBlank {
-                if (contact.isExternal) {
-                    "External Company"
-                } else {
-                    "My Company"
-                }
-            }
-
-    val cleanStatus =
-        contact.status
-            .trim()
-            .ifBlank {
-                "Offline"
-            }
-
-    val isOnline =
-        cleanStatus.equals(
-            "online",
-            ignoreCase = true
-        ) ||
-                cleanStatus.equals(
-                    "available",
-                    ignoreCase = true
-                ) ||
-                cleanStatus.equals(
-                    "registered",
-                    ignoreCase = true
-                )
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 2.dp
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment =
-                    Alignment.Top
-            ) {
-                ContactAvatar(
-                    displayName = cleanDisplayName,
-                    isOnline = isOnline
-                )
-
-                Spacer(
-                    modifier = Modifier.width(12.dp)
-                )
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement =
-                        Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = cleanDisplayName,
-                        color =
-                            SIPCoreColors.TextPrimary,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow =
-                            TextOverflow.Ellipsis,
-                        lineHeight = 21.sp
-                    )
-
-                    ContactInformationLine(
-                        icon = Icons.Default.Business,
-                        text = cleanCompanyName,
-                        maxLines = 2
-                    )
-
-                    ContactInformationLine(
-                        icon = Icons.Default.Person,
-                        text =
-                            "Extension: $cleanExtension",
-                        maxLines = 1
-                    )
-                }
-
-                Spacer(
-                    modifier = Modifier.width(8.dp)
-                )
-
-                ContactStatusBadge(
-                    status = cleanStatus,
-                    isOnline = isOnline
-                )
-            }
-
-            Spacer(
-                modifier = Modifier.height(14.dp)
-            )
-
-            HorizontalDivider(
-                color =
-                    SIPCoreColors.Border.copy(
-                        alpha = 0.7f
-                    )
-            )
-
-            Spacer(
-                modifier = Modifier.height(12.dp)
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement =
-                    Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        onCallContact(
-                            contact.extension
-                        )
-                    },
-                    enabled = contact.canCall,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 46.dp),
-                    shape =
-                        RoundedCornerShape(15.dp),
-                    contentPadding =
-                        PaddingValues(
-                            horizontal = 10.dp,
-                            vertical = 10.dp
-                        ),
-                    colors =
-                        ButtonDefaults
-                            .outlinedButtonColors(
-                                contentColor =
-                                    SIPCoreColors.Primary,
-                                disabledContentColor =
-                                    SIPCoreColors.TextSecondary
-                                        .copy(
-                                            alpha = 0.45f
-                                        )
-                            )
-                ) {
-                    Icon(
-                        imageVector =
-                            Icons.Default.Phone,
-                        contentDescription = null,
-                        modifier =
-                            Modifier.size(18.dp)
-                    )
-
-                    Spacer(
-                        modifier =
-                            Modifier.width(7.dp)
-                    )
-
-                    Text(
-                        text = "Call",
-                        fontWeight =
-                            FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
-
-                Button(
-                    onClick = {
-                        onMessageContact(
-                            contact.extension
-                        )
-                    },
-                    enabled = contact.canMessage,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 46.dp),
-                    shape =
-                        RoundedCornerShape(15.dp),
-                    contentPadding =
-                        PaddingValues(
-                            horizontal = 10.dp,
-                            vertical = 10.dp
-                        ),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor =
-                                SIPCoreColors.Primary,
-                            contentColor =
-                                Color.White,
-                            disabledContainerColor =
-                                SIPCoreColors.Border,
-                            disabledContentColor =
-                                SIPCoreColors.TextSecondary
-                        )
-                ) {
-                    Icon(
-                        imageVector =
-                            Icons.Default.Chat,
-                        contentDescription = null,
-                        modifier =
-                            Modifier.size(18.dp)
-                    )
-
-                    Spacer(
-                        modifier =
-                            Modifier.width(7.dp)
-                    )
-
-                    Text(
-                        text = "Message",
-                        fontWeight =
-                            FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
-            }
-
-            if (
-                !contact.canCall ||
-                !contact.canMessage
-            ) {
-                Spacer(
-                    modifier = Modifier.height(8.dp)
-                )
-
-                Text(
-                    text = contactPermissionText(
-                        contact = contact
-                    ),
-                    color =
-                        SIPCoreColors.TextSecondary,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    maxLines = 2,
-                    overflow =
-                        TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContactAvatar(
-    displayName: String,
-    isOnline: Boolean
-) {
-    Box(
-        modifier = Modifier.size(52.dp)
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            shape = CircleShape,
-            color =
-                SIPCoreColors.Primary.copy(
-                    alpha = 0.12f
-                )
-        ) {
-            Box(
-                contentAlignment =
-                    Alignment.Center
-            ) {
-                Text(
-                    text =
-                        contactInitials(
-                            displayName
-                        ),
-                    color =
-                        SIPCoreColors.Primary,
-                    fontSize = 17.sp,
-                    fontWeight =
-                        FontWeight.Bold
-                )
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .size(15.dp)
-                .background(
-                    color =
-                        if (isOnline) {
-                            Color(0xFF21A366)
-                        } else {
-                            Color(0xFF9AA3AE)
-                        },
-                    shape = CircleShape
-                )
-                .border(
-                    width = 2.dp,
-                    color = Color.White,
-                    shape = CircleShape
-                )
-        )
-    }
-}
-
-@Composable
-private fun ContactInformationLine(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    text: String,
-    maxLines: Int
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment =
-            Alignment.Top
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint =
-                SIPCoreColors.TextSecondary,
-            modifier = Modifier
-                .padding(top = 1.dp)
-                .size(15.dp)
-        )
-
-        Spacer(
-            modifier = Modifier.width(6.dp)
-        )
-
-        Text(
-            text = text,
-            modifier = Modifier.weight(1f),
-            color =
-                SIPCoreColors.TextSecondary,
-            fontSize = 13.sp,
-            lineHeight = 17.sp,
-            maxLines = maxLines,
-            overflow =
-                TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun ContactStatusBadge(
-    status: String,
-    isOnline: Boolean
-) {
-    val backgroundColor =
-        if (isOnline) {
-            Color(0xFFE7F7EF)
-        } else {
-            Color(0xFFF1F3F6)
-        }
-
-    val contentColor =
-        if (isOnline) {
-            Color(0xFF168653)
-        } else {
-            SIPCoreColors.TextSecondary
-        }
-
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = backgroundColor
-    ) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = 9.dp,
-                vertical = 6.dp
-            ),
-            verticalAlignment =
-                Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .background(
-                        color = contentColor,
-                        shape = CircleShape
-                    )
-            )
-
-            Spacer(
-                modifier = Modifier.width(5.dp)
-            )
-
-            Text(
-                text = status,
-                color = contentColor,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow =
-                    TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(
-                    max = 70.dp
-                )
-            )
-        }
-    }
-}
 
 @Composable
 private fun EmptyContactsCard(
@@ -6600,23 +7304,6 @@ private fun contactInitials(
     }
 }
 
-private fun contactPermissionText(
-    contact: ContactUi
-): String {
-    return when {
-        !contact.canCall &&
-                !contact.canMessage ->
-            "Calling and messaging are not enabled for this contact."
-
-        !contact.canCall ->
-            "Calling is not enabled for this contact."
-
-        !contact.canMessage ->
-            "Messaging is not enabled for this contact."
-
-        else -> ""
-    }
-}
 
 @Composable
 fun SettingsScreen(
