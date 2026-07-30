@@ -1,5 +1,7 @@
 package com.sipcore.mobile
 
+import com.google.gson.annotations.SerializedName
+
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -86,8 +88,22 @@ interface SipCoreApiService {
     @GET("api/chat/conversation")
     suspend fun getConversation(
         @Query("userA") userA: String,
-        @Query("userB") userB: String
-    ): List<RemoteChatMessage>
+        @Query("userB") userB: String,
+        @Query("recentDays") recentDays: Int = 3,
+        @Query("take") take: Int = 100,
+        @Query("beforeSentAt") beforeSentAt: String? = null,
+        @Query("beforeMessageId") beforeMessageId: String? = null
+    ): ChatMessagePageResponse
+
+    @GET("api/chat/search")
+    suspend fun searchChatMessages(
+        @Query("extension") extension: String,
+        @Query("query") query: String,
+        @Query("otherExtension") otherExtension: String? = null,
+        @Query("beforeSentAt") beforeSentAt: String? = null,
+        @Query("beforeMessageId") beforeMessageId: String? = null,
+        @Query("take") take: Int = 50
+    ): ChatMessageSearchResponse
 
     @POST("api/chat/delete")
     suspend fun deleteMessage(
@@ -114,6 +130,15 @@ interface SipCoreApiService {
         @Query("extension") extension: String
     ): List<ExtensionDto>
 
+    @GET("api/extensions/resolve")
+    suspend fun resolveExtension(
+        @Query("requesterExtension")
+        requesterExtension: String,
+
+        @Query("targetExtension")
+        targetExtension: String
+    ): ResolveExtensionResponse
+
     @POST("api/extensions/presence")
     suspend fun updatePresence(
         @Body request: PresenceRequest
@@ -139,8 +164,30 @@ interface SipCoreApiService {
     @GET("api/companies/{companyId}/worktasks/{taskId}")
     suspend fun getWorkTask(
         @Path("companyId") companyId: Int,
-        @Path("taskId") taskId: String
+        @Path("taskId") taskId: String,
+        @Query("extension") extension: String
     ): WorkTaskDetailResponse
+
+    @GET("api/companies/{companyId}/worktasks/{taskId}/discussion")
+    suspend fun getWorkTaskDiscussion(
+        @Path("companyId") companyId: Int,
+        @Path("taskId") taskId: String,
+        @Query("extension") extension: String,
+        @Query("beforeCreatedAt") beforeCreatedAt: String? = null,
+        @Query("beforeCommentId") beforeCommentId: String? = null,
+        @Query("take") take: Int = 50
+    ): WorkTaskDiscussionPageResponse
+
+    @GET("api/companies/{companyId}/worktasks/{taskId}/discussion/search")
+    suspend fun searchWorkTaskDiscussion(
+        @Path("companyId") companyId: Int,
+        @Path("taskId") taskId: String,
+        @Query("extension") extension: String,
+        @Query("query") query: String,
+        @Query("beforeCreatedAt") beforeCreatedAt: String? = null,
+        @Query("beforeCommentId") beforeCommentId: String? = null,
+        @Query("take") take: Int = 50
+    ): WorkTaskDiscussionSearchResponse
 
     @POST("api/companies/{companyId}/worktasks/{taskId}/comment")
     suspend fun addWorkTaskComment(
@@ -531,6 +578,13 @@ interface SipCoreApiService {
         @Body
         request: MeetingParticipantPresenceRequest
     ): MeetingParticipantPresenceResponse
+
+    @POST("api/companies/{companyId}/meetings/{meetingId}/media-token")
+    suspend fun getMeetingMediaToken(
+        @Path("companyId") companyId: Int,
+        @Path("meetingId") meetingId: String,
+        @Body request: MeetingMediaTokenRequest
+    ): MeetingMediaTokenResponse
 }
 
 data class ApiSuccessResponse(
@@ -666,6 +720,27 @@ data class PresenceRequest(
     val extension: String
 )
 
+data class ResolveExtensionResponse(
+    val success: Boolean = false,
+    val exists: Boolean = false,
+    val extension: String = "",
+    val number: String = "",
+    val name: String = "",
+    val companyId: Int = 0,
+    val companyName: String = "",
+    val status: String = "",
+    val isSameCompany: Boolean = false,
+    val isFederated: Boolean = false,
+    val relationshipStatus: String = "",
+    val canCall: Boolean = false,
+    val canMessage: Boolean = false,
+    val canViewPresence: Boolean = false,
+    val canUseWorkDesk: Boolean = false,
+    val isOnline: Boolean = false,
+    val lastSeenUtc: String? = null,
+    val message: String = ""
+)
+
 data class FirebaseTokenRequest(
     val extension: String,
     val token: String,
@@ -706,7 +781,44 @@ data class RemoteChatMessage(
     val reaction: String? = null,
     val replyToId: String? = null,
     val replyPreview: String? = null,
+    @SerializedName(
+        value = "sentAtUtc",
+        alternate = ["sentAt"]
+    )
     val sentAt: String = ""
+)
+
+
+data class ChatMessagePageResponse(
+    val success: Boolean = false,
+    val message: String = "",
+    val conversationId: String = "",
+    val userA: String = "",
+    val userB: String = "",
+    val items: List<RemoteChatMessage> = emptyList(),
+    val hasMoreOlder: Boolean = false,
+    val oldestSentAtUtc: String? = null,
+    val oldestMessageId: String = "",
+    val returned: Int = 0
+)
+
+data class ChatMessageSearchResultDto(
+    val message: RemoteChatMessage = RemoteChatMessage(),
+    val otherExtension: String = "",
+    val isMine: Boolean = false
+)
+
+data class ChatMessageSearchResponse(
+    val success: Boolean = false,
+    val message: String = "",
+    val query: String = "",
+    val extension: String = "",
+    val otherExtension: String = "",
+    val items: List<ChatMessageSearchResultDto> = emptyList(),
+    val hasMore: Boolean = false,
+    val nextBeforeSentAtUtc: String? = null,
+    val nextBeforeMessageId: String = "",
+    val returned: Int = 0
 )
 
 data class MessageActionRequest(
@@ -773,6 +885,38 @@ data class WorkTaskCommentDto(
     val createdAt: String,
     val parentCommentId: String? = null,
     val replies: List<WorkTaskCommentDto> = emptyList()
+)
+
+
+data class WorkTaskDiscussionPageResponse(
+    val success: Boolean = false,
+    val message: String = "",
+    val companyId: String = "",
+    val taskId: String = "",
+    val items: List<WorkTaskCommentDto> = emptyList(),
+    val hasMoreOlder: Boolean = false,
+    val oldestCreatedAtUtc: String? = null,
+    val oldestCommentId: String = "",
+    val returned: Int = 0
+)
+
+data class WorkTaskDiscussionSearchResultDto(
+    val comment: WorkTaskCommentDto,
+    val isReply: Boolean = false,
+    val parentCommentId: String = ""
+)
+
+data class WorkTaskDiscussionSearchResponse(
+    val success: Boolean = false,
+    val message: String = "",
+    val companyId: String = "",
+    val taskId: String = "",
+    val query: String = "",
+    val items: List<WorkTaskDiscussionSearchResultDto> = emptyList(),
+    val hasMore: Boolean = false,
+    val nextBeforeCreatedAtUtc: String? = null,
+    val nextBeforeCommentId: String = "",
+    val returned: Int = 0
 )
 
 
@@ -963,3 +1107,22 @@ data class MeetingControlResponse(
     val message: String? = null
 )
 
+
+
+data class MeetingMediaTokenRequest(
+    val actorExtension: String
+)
+
+data class MeetingMediaTokenResponse(
+    val success: Boolean = false,
+    val message: String? = null,
+    val serverUrl: String = "",
+    val token: String = "",
+    val participantIdentity: String = "",
+    val participantName: String = "",
+    val canPublish: Boolean = false,
+    val canPublishScreenShare: Boolean = false,
+    val canSubscribe: Boolean = true,
+    val roomName: String = "",
+    val expiresAtUtc: String? = null
+)

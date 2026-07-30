@@ -50,8 +50,28 @@ class MainActivity : ComponentActivity(), SipEvents {
     private var messages by mutableStateOf<List<ChatMessage>>(emptyList())
     private var conversations by mutableStateOf<List<ConversationUi>>(emptyList())
     private var selectedMessages by mutableStateOf<List<ChatMessage>>(emptyList())
+    private var conversationInitialLoading by mutableStateOf(false)
+    private var conversationOlderLoading by mutableStateOf(false)
+    private var conversationHasMoreOlder by mutableStateOf(false)
+    private var conversationOldestSentAtUtc by mutableStateOf<String?>(null)
+    private var conversationOldestMessageId by mutableStateOf("")
+    private var conversationLoadError by mutableStateOf("")
+
+    private var chatSearchQuery by mutableStateOf("")
+    private var chatSearchLoading by mutableStateOf(false)
+    private var chatSearchResults by mutableStateOf<List<ChatMessageSearchResultDto>>(emptyList())
+    private var chatSearchError by mutableStateOf("")
+    private var chatSearchHasMore by mutableStateOf(false)
+    private var chatSearchNextSentAtUtc by mutableStateOf<String?>(null)
+    private var chatSearchNextMessageId by mutableStateOf("")
+    private var chatSearchJob: Job? = null
     private var callLogs by mutableStateOf<List<CallLogUi>>(emptyList())
     private var contacts by mutableStateOf<List<ContactUi>>(emptyList())
+    private var resolvedExtensions by
+    mutableStateOf<Map<String, ResolveExtensionResponse>>(emptyMap())
+
+    private val resolvingExtensions =
+        mutableSetOf<String>()
     private var selectedWorkTaskDetail by mutableStateOf<WorkTaskDetailResponse?>(null)
     private var workTasks by mutableStateOf<List<WorkTaskDto>>(emptyList())
     private var mailAccounts by mutableStateOf<List<MailAccountDto>>(emptyList())
@@ -1014,7 +1034,8 @@ class MainActivity : ComponentActivity(), SipEvents {
                 val detail =
                     ApiClient.api.getWorkTask(
                         companyId = effectiveCompanyId,
-                        taskId = cleanTaskId
+                        taskId = cleanTaskId,
+                        extension = uiState.extension
                     )
 
                 selectedWorkTaskDetail = detail
@@ -1413,13 +1434,10 @@ class MainActivity : ComponentActivity(), SipEvents {
     }
 
     private fun joinMeeting(
-        conferenceNumber: String
+        meeting: SipCoreMeetingDto
     ) {
         val number =
-            conferenceNumber.trim()
-
-        val meeting =
-            selectedMeeting
+            meeting.conferenceNumber.trim()
 
         val currentExtension =
             uiState.extension.trim()
@@ -1427,116 +1445,84 @@ class MainActivity : ComponentActivity(), SipEvents {
         val participantCompanyId =
             uiState.companyId
 
-        if (meeting == null) {
-            uiState =
-                uiState.copy(
-                    status =
-                        "Open the meeting before joining."
-                )
+        selectedMeeting = meeting
 
+        Log.d(
+            "SIPCORE_MEETING_VOICE",
+            """
+            Voice-only join requested
+            meetingId=${meeting.meetingId}
+            companyId=${meeting.companyId}
+            conferenceNumber=$number
+            extension=$currentExtension
+            status=${meeting.status}
+            locked=${meeting.isLocked}
+            registered=${uiState.registered}
+            """.trimIndent()
+        )
+
+        if (!uiState.registered) {
+            uiState = uiState.copy(
+                status =
+                    "Your SIP extension is not registered. Reconnect before joining."
+            )
             return
         }
 
         if (number.isBlank()) {
-            uiState =
-                uiState.copy(
-                    status =
-                        "Conference number is empty."
-                )
-
+            uiState = uiState.copy(
+                status = "Conference number is empty."
+            )
             return
         }
 
         if (meeting.meetingId.isBlank()) {
-            uiState =
-                uiState.copy(
-                    status =
-                        "Meeting ID is missing."
-                )
-
+            uiState = uiState.copy(
+                status = "Meeting ID is missing."
+            )
             return
         }
 
         if (currentExtension.isBlank()) {
-            uiState =
-                uiState.copy(
-                    status =
-                        "Your extension is missing."
-                )
-
+            uiState = uiState.copy(
+                status = "Your extension is missing."
+            )
             return
         }
 
         if (participantCompanyId <= 0) {
-            uiState =
-                uiState.copy(
-                    status =
-                        "Your company ID is missing."
-                )
-
+            uiState = uiState.copy(
+                status = "Your company ID is missing."
+            )
             return
         }
 
         if (meeting.companyId <= 0) {
-            uiState =
-                uiState.copy(
-                    status =
-                        "Meeting company ID is missing."
-                )
-
+            uiState = uiState.copy(
+                status = "Meeting company ID is missing."
+            )
             return
         }
 
         if (meeting.isLocked) {
-            uiState =
-                uiState.copy(
-                    status =
-                        "This meeting is locked."
-                )
-
+            uiState = uiState.copy(
+                status = "This meeting is locked."
+            )
             return
         }
 
-        if (
-            meeting.status.equals(
-                "Ended",
-                ignoreCase = true
-            )
-        ) {
-            uiState =
-                uiState.copy(
-                    status =
+        if (!meeting.status.equals("Live", ignoreCase = true)) {
+            uiState = uiState.copy(
+                status =
+                    if (meeting.status.equals("Ended", ignoreCase = true)) {
                         "This meeting has ended."
-                )
-
-            return
-        }
-
-        if (
-            !meeting.status.equals(
-                "Live",
-                ignoreCase = true
-            )
-        ) {
-            uiState =
-                uiState.copy(
-                    status =
+                    } else {
                         "This meeting has not started."
-                )
-
+                    }
+            )
             return
         }
 
-        /*
-         * Store meeting attendance identity before starting
-         * the SIP call.
-         *
-         * Owner company ID:
-         * Used in the API URL.
-         *
-         * Participant company ID:
-         * Used in the request body.
-         */
         activeMeetingId =
             meeting.meetingId.trim()
 
@@ -1552,58 +1538,56 @@ class MainActivity : ComponentActivity(), SipEvents {
         activeMeetingExtension =
             currentExtension
 
-        meetingJoinedReported =
-            false
-
-        meetingLeftReported =
-            false
-
-        meetingsError =
-            ""
+        meetingJoinedReported = false
+        meetingLeftReported = false
+        meetingsError = ""
 
         Log.d(
             "SIPCORE_MEETING_ATTENDANCE",
             """
-        Starting meeting call
-        meetingId=$activeMeetingId
-        ownerCompanyId=$activeMeetingOwnerCompanyId
-        participantCompanyId=$activeMeetingParticipantCompanyId
-        extension=$activeMeetingExtension
-        conference=$activeMeetingConferenceNumber
-        """.trimIndent()
+            Starting meeting call
+            meetingId=$activeMeetingId
+            ownerCompanyId=$activeMeetingOwnerCompanyId
+            participantCompanyId=$activeMeetingParticipantCompanyId
+            extension=$activeMeetingExtension
+            conference=$activeMeetingConferenceNumber
+            """.trimIndent()
         )
 
         rememberScreenBeforeCall()
         isCallMinimized = false
+        currentCallNumber = number
+        callStartedAt = System.currentTimeMillis()
 
-        /*
-         * Ensure the normal call-state logic knows the
-         * conference number being dialled.
-         */
-        currentCallNumber =
-            number
-
-        callStartedAt =
-            System.currentTimeMillis()
-
-        sipManager.makeCall(
-            number
-        )
-
-        uiState =
-            uiState.copy(
-                activeNumber =
-                    number,
-
-                caller =
-                    "",
-
-                currentScreen =
-                    Screen.ActiveCall,
-
-                status =
-                    "Joining meeting $number"
+        try {
+            Log.d(
+                "SIPCORE_MEETING_VOICE",
+                "Calling SIP conference $number"
             )
+
+            sipManager.makeCall(number)
+
+            uiState = uiState.copy(
+                activeNumber = number,
+                caller = "",
+                currentScreen = Screen.ActiveCall,
+                status = "Joining meeting $number"
+            )
+        } catch (exception: Exception) {
+            Log.e(
+                "SIPCORE_MEETING_VOICE",
+                "Unable to call conference $number",
+                exception
+            )
+
+            clearActiveMeetingAttendanceTracking()
+
+            uiState = uiState.copy(
+                status =
+                    exception.message
+                        ?: "Unable to join the voice conference."
+            )
+        }
     }
 
     private fun isTrackedMeetingCall(): Boolean {
@@ -2747,7 +2731,8 @@ class MainActivity : ComponentActivity(), SipEvents {
                 selectedWorkTaskDetail =
                     ApiClient.api.getWorkTask(
                         companyId = uiState.companyId,
-                        taskId = task.taskId
+                        taskId = task.taskId,
+                        extension = uiState.extension
                     )
 
             } catch (ex: Exception) {
@@ -2785,7 +2770,8 @@ class MainActivity : ComponentActivity(), SipEvents {
                         val detail =
                             ApiClient.api.getWorkTask(
                                 companyId = uiState.companyId,
-                                taskId = task.taskId
+                                taskId = task.taskId,
+                                extension = uiState.extension
                             )
 
                         detailsMap[task.taskId] = detail
@@ -3514,6 +3500,15 @@ class MainActivity : ComponentActivity(), SipEvents {
                     messages = messages,
                     conversations = conversations,
                     selectedMessages = selectedMessages,
+                    conversationInitialLoading = conversationInitialLoading,
+                    conversationOlderLoading = conversationOlderLoading,
+                    conversationHasMoreOlder = conversationHasMoreOlder,
+                    conversationLoadError = conversationLoadError,
+                    chatSearchQuery = chatSearchQuery,
+                    chatSearchLoading = chatSearchLoading,
+                    chatSearchResults = chatSearchResults,
+                    chatSearchError = chatSearchError,
+                    chatSearchHasMore = chatSearchHasMore,
                     callLogs = callLogs,
                     contacts = contacts,
 
@@ -4231,8 +4226,8 @@ class MainActivity : ComponentActivity(), SipEvents {
                         openMeeting(meeting)
                     },
 
-                    onJoinMeeting = { conferenceNumber ->
-                        joinMeeting(conferenceNumber)
+                    onJoinMeeting = { meeting ->
+                        joinMeeting(meeting)
                     },
 
                     onStartMeeting = {
@@ -5070,6 +5065,35 @@ class MainActivity : ComponentActivity(), SipEvents {
                         loadConversations()
                     },
 
+                    onLoadOlderConversation = {
+                        loadOlderConversationMessages()
+                    },
+
+                    onSearchChatMessages = { query ->
+                        searchChatMessages(query)
+                    },
+
+                    onLoadMoreChatSearchResults = {
+                        searchChatMessages(
+                            query = chatSearchQuery,
+                            loadMore = true
+                        )
+                    },
+
+                    onOpenChatSearchResult = { result ->
+                        val targetExtension =
+                            result.otherExtension.trim()
+
+                        if (targetExtension.isNotBlank() &&
+                            !targetExtension.equals(
+                                uiState.selectedConversation,
+                                ignoreCase = true
+                            )
+                        ) {
+                            openConversation(targetExtension)
+                        }
+                    },
+
                     onLogout = {
                         safeRun("logout") {
                             stopPresenceHeartbeat()
@@ -5483,39 +5507,88 @@ class MainActivity : ComponentActivity(), SipEvents {
         )
     }
 
-    private fun makeOutgoingCall(number: String) {
-        rememberScreenBeforeCall()
-        isCallMinimized = false
-
-        val cleanNumber = number.trim()
+    private fun makeOutgoingCall(
+        number: String
+    ) {
+        val cleanNumber =
+            normalizeChatExtension(number)
 
         if (cleanNumber.isBlank()) {
             return
         }
 
-        val contact =
-            contacts.firstOrNull {
-                it.extension == cleanNumber
+        val savedContact =
+            findSavedContact(cleanNumber)
+
+        val cachedResolved =
+            resolvedExtension(cleanNumber)
+
+        if (savedContact == null &&
+            cachedResolved == null
+        ) {
+            uiState =
+                uiState.copy(
+                    status =
+                        "Checking extension..."
+                )
+
+            resolveUnknownExtension(
+                cleanNumber
+            ) {
+                performOutgoingCall(
+                    cleanNumber
+                )
             }
 
-        val contactCall = contacts.firstOrNull { it.extension == cleanNumber }
+            return
+        }
 
-        if (contactCall != null && contactCall.status != "Active") {
+        performOutgoingCall(
+            cleanNumber
+        )
+    }
+
+    private fun performOutgoingCall(
+        cleanNumber: String
+    ) {
+        rememberScreenBeforeCall()
+        isCallMinimized = false
+
+        val contact =
+            findSavedContact(cleanNumber)
+
+        val resolved =
+            resolvedExtension(cleanNumber)
+
+        val effectiveStatus =
+            contact?.status
+                ?: resolved?.status
+                ?: "Active"
+
+        if (!effectiveStatus.equals(
+                "Active",
+                ignoreCase = true
+            )
+        ) {
             uiState = uiState.copy(
-                status = "Extension is not active"
+                status =
+                    "Extension is not active"
             )
             return
         }
 
-
         val displayName =
-            if (
+            when {
                 contact != null &&
-                contact.displayName.isNotBlank()
-            ) {
-                "${contact.displayName} ($cleanNumber)"
-            } else {
-                cleanNumber
+                        contact.displayName.isNotBlank() ->
+                    "${contact.displayName} ($cleanNumber)"
+
+                resolved != null &&
+                        resolved.name.isNotBlank() ->
+                    "${resolved.name} ($cleanNumber)"
+
+                else ->
+                    cleanNumber
             }
 
         currentCallNumber = cleanNumber
@@ -5532,23 +5605,25 @@ class MainActivity : ComponentActivity(), SipEvents {
             activeNumber = displayName,
             status = "Calling..."
         )
+
         RingbackPlayer.start(this)
 
         try {
-
-            sipManager.makeCall(cleanNumber)
-
-        } catch (ex: Exception) {
-
-            ex.printStackTrace()
+            sipManager.makeCall(
+                cleanNumber
+            )
+        } catch (exception: Exception) {
+            exception.printStackTrace()
 
             SipCoreHolder.isCallActive = false
             SipCoreHolder.activeNumber = ""
             SipCoreHolder.callStatus = ""
 
             uiState = uiState.copy(
-                currentScreen = Screen.DialPad,
-                status = "Call failed"
+                currentScreen =
+                    Screen.DialPad,
+                status =
+                    "Call failed"
             )
         }
     }
@@ -6359,6 +6434,21 @@ class MainActivity : ComponentActivity(), SipEvents {
                         remoteMessages = remoteMessages
                     )
 
+                conversations
+                    .map {
+                        normalizeChatExtension(
+                            it.extension
+                        )
+                    }
+                    .filter {
+                        it.isNotBlank() &&
+                                findSavedContact(it) == null
+                    }
+                    .distinct()
+                    .forEach {
+                        resolveUnknownExtension(it)
+                    }
+
                 uiState = uiState.copy(
                     status =
                         if (conversations.isEmpty()) {
@@ -6714,14 +6804,172 @@ class MainActivity : ComponentActivity(), SipEvents {
     }
 
 
+    private fun findSavedContact(
+        extension: String
+    ): ContactUi? {
+        val clean =
+            normalizeChatExtension(extension)
+
+        return contacts.firstOrNull { contact ->
+            normalizeChatExtension(
+                contact.extension
+            ).equals(
+                clean,
+                ignoreCase = true
+            )
+        }
+    }
+
+    private fun resolvedExtension(
+        extension: String
+    ): ResolveExtensionResponse? {
+        val clean =
+            normalizeChatExtension(extension)
+
+        return resolvedExtensions[
+            clean.lowercase()
+        ]
+    }
+
+    private fun resolveUnknownExtension(
+        extension: String,
+        onResolved: (
+            ResolveExtensionResponse?
+        ) -> Unit = {}
+    ) {
+        val requester =
+            normalizeChatExtension(
+                uiState.extension
+            )
+
+        val target =
+            normalizeChatExtension(extension)
+
+        if (requester.isBlank() ||
+            target.isBlank() ||
+            requester.equals(
+                target,
+                ignoreCase = true
+            )
+        ) {
+            onResolved(null)
+            return
+        }
+
+        /*
+         * Saved/federated contacts are already the preferred source because
+         * they may contain locally maintained names and permissions.
+         */
+        if (findSavedContact(target) != null) {
+            onResolved(null)
+            return
+        }
+
+        resolvedExtension(target)?.let {
+            onResolved(it)
+            return
+        }
+
+        val cacheKey =
+            target.lowercase()
+
+        if (!resolvingExtensions.add(cacheKey)) {
+            return
+        }
+
+        lifecycleScope.launch {
+            try {
+                val result =
+                    ApiClient.api.resolveExtension(
+                        requesterExtension =
+                            requester,
+                        targetExtension =
+                            target
+                    )
+
+                if (result.success &&
+                    result.exists
+                ) {
+                    resolvedExtensions =
+                        resolvedExtensions +
+                                (
+                                        cacheKey to
+                                                result.copy(
+                                                    extension =
+                                                        result.extension
+                                                            .ifBlank {
+                                                                target
+                                                            }
+                                                )
+                                        )
+                    onResolved(result)
+                } else {
+                    onResolved(null)
+                }
+            } catch (exception: Exception) {
+                Log.w(
+                    "SIPCORE_EXTENSION",
+                    "Unable to resolve extension $target",
+                    exception
+                )
+                onResolved(null)
+            } finally {
+                resolvingExtensions.remove(
+                    cacheKey
+                )
+            }
+        }
+    }
+
+    private fun displayDetailsForExtension(
+        extension: String
+    ): Pair<String, Boolean> {
+        val clean =
+            normalizeChatExtension(extension)
+
+        val saved =
+            findSavedContact(clean)
+
+        if (saved != null) {
+            val name =
+                saved.displayName
+                    .trim()
+                    .ifBlank {
+                        clean
+                    }
+
+            return Pair(
+                name,
+                saved.isOnline
+            )
+        }
+
+        val resolved =
+            resolvedExtension(clean)
+
+        val name =
+            resolved
+                ?.name
+                ?.trim()
+                ?.ifBlank {
+                    clean
+                }
+                ?: clean
+
+        return Pair(
+            name,
+            resolved?.isOnline == true
+        )
+    }
+
     private fun openConversation(
         extension: String
     ) {
         val cleanExtension =
-            extension.trim()
+            normalizeChatExtension(extension)
 
         val currentExtension =
-            uiState.extension.trim()
+            normalizeChatExtension(uiState.extension)
 
         if (cleanExtension.isBlank() ||
             currentExtension.isBlank()
@@ -6730,197 +6978,429 @@ class MainActivity : ComponentActivity(), SipEvents {
                 status =
                     "Conversation extension is missing."
             )
-
             return
         }
 
-        lifecycleScope.launch {
-            try {
-                uiState = uiState.copy(
-                    currentScreen = Screen.Chat,
-                    selectedConversation =
-                        cleanExtension,
-                    status =
-                        "Loading conversation..."
-                )
+        /*
+         * Open the screen immediately. Existing locally cached messages remain
+         * visible while the latest three-day window is refreshed.
+         */
+        uiState = uiState.copy(
+            currentScreen = Screen.Chat,
+            selectedConversation = cleanExtension,
+            status = ""
+        )
 
-                val allMessages =
-                    ApiClient.api.getAllMessagesForExtension(
-                        extension =
-                            currentExtension,
-                        after = null,
-                        take = 1000
+        resolveUnknownExtension(
+            cleanExtension
+        )
+
+        conversationInitialLoading = true
+        conversationOlderLoading = false
+        conversationHasMoreOlder = false
+        conversationOldestSentAtUtc = null
+        conversationOldestMessageId = ""
+        conversationLoadError = ""
+
+        chatSearchQuery = ""
+        chatSearchResults = emptyList()
+        chatSearchError = ""
+        chatSearchHasMore = false
+        chatSearchNextSentAtUtc = null
+        chatSearchNextMessageId = ""
+
+        lifecycleScope.launch {
+            /*
+             * Populate the thread from Room first so opening a recent
+             * conversation never presents a blank page while the network call
+             * is running.
+             */
+            try {
+                val localRows =
+                    dao.getMessages(cleanExtension)
+
+                if (localRows.isNotEmpty() &&
+                    uiState.selectedConversation.equals(
+                        cleanExtension,
+                        ignoreCase = true
+                    )
+                ) {
+                    selectedMessages =
+                        localRows
+                            .map { it.toChatMessage() }
+                            .distinctBy { it.id }
+                            .sortedBy { it.time }
+                }
+            } catch (localException: Exception) {
+                Log.w(
+                    "SIPCORE_CHAT",
+                    "Unable to preload local conversation.",
+                    localException
+                )
+            }
+
+            try {
+                val page =
+                    ApiClient.api.getConversation(
+                        userA = currentExtension,
+                        userB = cleanExtension,
+                        recentDays = 3,
+                        take = 100
                     )
 
-                val conversationMessages: List<RemoteChatMessage> =
-                    allMessages
-                        .filter { message: RemoteChatMessage ->
-                            val sender =
-                                normalizeChatExtension(
-                                    message.senderExtension
-                                )
-
-                            val receiver =
-                                normalizeChatExtension(
-                                    message.receiverExtension
-                                )
-
-                            (
-                                    sender.equals(
-                                        currentExtension,
-                                        ignoreCase = true
-                                    ) &&
-                                            receiver.equals(
-                                                cleanExtension,
-                                                ignoreCase = true
-                                            )
-                                    ) ||
-                                    (
-                                            sender.equals(
-                                                cleanExtension,
-                                                ignoreCase = true
-                                            ) &&
-                                                    receiver.equals(
-                                                        currentExtension,
-                                                        ignoreCase = true
-                                                    )
-                                            )
+                if (!page.success) {
+                    throw IllegalStateException(
+                        page.message.ifBlank {
+                            "Unable to load conversation."
                         }
-                        .sortedBy { message: RemoteChatMessage ->
-                            parseChatMessageTime(
-                                message.sentAt
-                            )
+                    )
+                }
+
+                val remoteMessages =
+                    page.items
+                        .sortedBy {
+                            parseChatMessageTime(it.sentAt)
                         }
 
                 saveRemoteMessagesLocally(
                     currentExtension =
                         currentExtension,
                     remoteMessages =
-                        conversationMessages
+                        remoteMessages
                 )
 
-                selectedMessages =
-                    conversationMessages.map { remote ->
-                        remote.toChatMessage(
-                            currentExtension =
-                                currentExtension,
-                            conversationExtension =
-                                cleanExtension
-                        )
-                    }
-                        .distinctBy {
-                            it.id
-                        }
-                        .sortedBy {
-                            it.time
-                        }
-
-                /*
-                 * Update the full message state so the Chat screen
-                 * and conversation screen remain synchronized.
-                 */
-                messages =
-                    (
-                            messages.filter {
-                                !it.extension.equals(
-                                    cleanExtension,
-                                    ignoreCase = true
-                                )
-                            } +
-                                    selectedMessages
+                val freshMessages =
+                    remoteMessages
+                        .map { remote ->
+                            remote.toChatMessage(
+                                currentExtension =
+                                    currentExtension,
+                                conversationExtension =
+                                    cleanExtension
                             )
-                        .distinctBy {
-                            it.id
                         }
-                        .sortedBy {
-                            it.time
-                        }
+                        .distinctBy { it.id }
+                        .sortedBy { it.time }
 
-                markConversationMessagesRead(
-                    conversationExtension =
+                if (uiState.selectedConversation.equals(
                         cleanExtension,
-                    messages =
-                        conversationMessages
-                )
-
-                loadConversations()
-
-                uiState = uiState.copy(
-                    currentScreen = Screen.Chat,
-                    selectedConversation =
-                        cleanExtension,
-                    status =
-                        "Conversation loaded"
-                )
-            } catch (exception: Exception) {
-                Log.e(
-                    "SIPCORE_CONVERSATIONS",
-                    "Failed to open conversation $cleanExtension",
-                    exception
-                )
-
-                /*
-                 * Local fallback.
-                 */
-                try {
-                    val rows =
-                        dao.getMessages(
-                            cleanExtension
-                        )
-
+                        ignoreCase = true
+                    )
+                ) {
+                    /*
+                     * Merge instead of replacing so locally-created messages
+                     * that have not yet appeared in the API response remain
+                     * visible.
+                     */
                     selectedMessages =
-                        rows.map {
-                            it.toChatMessage()
-                        }
-                            .sortedBy {
-                                it.time
-                            }
+                        (selectedMessages + freshMessages)
+                            .distinctBy { it.id }
+                            .sortedBy { it.time }
 
                     messages =
                         (
-                                messages.filter {
-                                    !it.extension.equals(
+                                messages.filterNot {
+                                    it.extension.equals(
                                         cleanExtension,
                                         ignoreCase = true
                                     )
                                 } +
                                         selectedMessages
                                 )
-                            .distinctBy {
-                                it.id
-                            }
-                            .sortedBy {
-                                it.time
-                            }
+                            .distinctBy { it.id }
+                            .sortedBy { it.time }
 
+                    conversationHasMoreOlder =
+                        page.hasMoreOlder
+
+                    conversationOldestSentAtUtc =
+                        page.oldestSentAtUtc
+
+                    conversationOldestMessageId =
+                        page.oldestMessageId
+                }
+
+                markConversationMessagesRead(
+                    conversationExtension =
+                        cleanExtension,
+                    messages =
+                        remoteMessages
+                )
+
+                loadConversations()
+            } catch (exception: Exception) {
+                Log.e(
+                    "SIPCORE_CHAT",
+                    "Failed to open conversation $cleanExtension",
+                    exception
+                )
+
+                conversationLoadError =
+                    exception.message
+                        ?: "Unable to load the latest messages."
+
+                if (selectedMessages.isEmpty()) {
                     uiState = uiState.copy(
-                        currentScreen = Screen.Chat,
-                        selectedConversation =
-                            cleanExtension,
                         status =
-                            "Loaded saved conversation"
+                            "Unable to load this conversation."
                     )
-                } catch (localException: Exception) {
-                    Log.e(
-                        "SIPCORE_CONVERSATIONS",
-                        "Local conversation fallback failed",
-                        localException
+                }
+            } finally {
+                if (uiState.selectedConversation.equals(
+                        cleanExtension,
+                        ignoreCase = true
                     )
-
-                    selectedMessages =
-                        emptyList()
-
-                    uiState = uiState.copy(
-                        currentScreen = Screen.Chat,
-                        selectedConversation =
-                            cleanExtension,
-                        status =
-                            exception.message
-                                ?: "Unable to load conversation"
-                    )
+                ) {
+                    conversationInitialLoading = false
                 }
             }
         }
+    }
+
+    private fun loadOlderConversationMessages() {
+        val currentExtension =
+            normalizeChatExtension(uiState.extension)
+
+        val conversationExtension =
+            normalizeChatExtension(
+                uiState.selectedConversation
+            )
+
+        val cursorTime =
+            conversationOldestSentAtUtc
+
+        if (currentExtension.isBlank() ||
+            conversationExtension.isBlank() ||
+            cursorTime.isNullOrBlank() ||
+            conversationOlderLoading ||
+            !conversationHasMoreOlder
+        ) {
+            return
+        }
+
+        conversationOlderLoading = true
+        conversationLoadError = ""
+
+        lifecycleScope.launch {
+            try {
+                val page =
+                    ApiClient.api.getConversation(
+                        userA = currentExtension,
+                        userB = conversationExtension,
+                        recentDays = 3,
+                        take = 50,
+                        beforeSentAt = cursorTime,
+                        beforeMessageId =
+                            conversationOldestMessageId
+                                .ifBlank { null }
+                    )
+
+                if (!page.success) {
+                    throw IllegalStateException(
+                        page.message.ifBlank {
+                            "Unable to load older messages."
+                        }
+                    )
+                }
+
+                val olderRemote =
+                    page.items
+                        .sortedBy {
+                            parseChatMessageTime(it.sentAt)
+                        }
+
+                saveRemoteMessagesLocally(
+                    currentExtension =
+                        currentExtension,
+                    remoteMessages =
+                        olderRemote
+                )
+
+                val olderMessages =
+                    olderRemote
+                        .map { remote ->
+                            remote.toChatMessage(
+                                currentExtension =
+                                    currentExtension,
+                                conversationExtension =
+                                    conversationExtension
+                            )
+                        }
+
+                if (uiState.selectedConversation.equals(
+                        conversationExtension,
+                        ignoreCase = true
+                    )
+                ) {
+                    selectedMessages =
+                        (olderMessages + selectedMessages)
+                            .distinctBy { it.id }
+                            .sortedBy { it.time }
+
+                    messages =
+                        (
+                                messages.filterNot {
+                                    it.extension.equals(
+                                        conversationExtension,
+                                        ignoreCase = true
+                                    )
+                                } +
+                                        selectedMessages
+                                )
+                            .distinctBy { it.id }
+                            .sortedBy { it.time }
+
+                    conversationHasMoreOlder =
+                        page.hasMoreOlder
+
+                    conversationOldestSentAtUtc =
+                        page.oldestSentAtUtc
+                            ?: conversationOldestSentAtUtc
+
+                    conversationOldestMessageId =
+                        page.oldestMessageId
+                            .ifBlank {
+                                conversationOldestMessageId
+                            }
+                }
+            } catch (exception: Exception) {
+                Log.e(
+                    "SIPCORE_CHAT",
+                    "Failed to load older messages.",
+                    exception
+                )
+
+                conversationLoadError =
+                    exception.message
+                        ?: "Unable to load older messages."
+            } finally {
+                conversationOlderLoading = false
+            }
+        }
+    }
+
+    private fun searchChatMessages(
+        query: String,
+        loadMore: Boolean = false
+    ) {
+        val cleanQuery =
+            query.trim()
+
+        val currentExtension =
+            normalizeChatExtension(uiState.extension)
+
+        val conversationExtension =
+            normalizeChatExtension(
+                uiState.selectedConversation
+            )
+
+        chatSearchQuery = query
+        chatSearchJob?.cancel()
+
+        if (cleanQuery.length < 2 ||
+            currentExtension.isBlank()
+        ) {
+            chatSearchLoading = false
+            chatSearchResults = emptyList()
+            chatSearchError = ""
+            chatSearchHasMore = false
+            chatSearchNextSentAtUtc = null
+            chatSearchNextMessageId = ""
+            return
+        }
+
+        if (loadMore &&
+            (
+                    chatSearchLoading ||
+                            !chatSearchHasMore
+                    )
+        ) {
+            return
+        }
+
+        chatSearchJob =
+            lifecycleScope.launch {
+                if (!loadMore) {
+                    delay(350)
+                }
+
+                chatSearchLoading = true
+                chatSearchError = ""
+
+                try {
+                    val response =
+                        ApiClient.api.searchChatMessages(
+                            extension =
+                                currentExtension,
+                            query =
+                                cleanQuery,
+                            otherExtension =
+                                conversationExtension
+                                    .ifBlank { null },
+                            beforeSentAt =
+                                if (loadMore) {
+                                    chatSearchNextSentAtUtc
+                                } else {
+                                    null
+                                },
+                            beforeMessageId =
+                                if (loadMore) {
+                                    chatSearchNextMessageId
+                                        .ifBlank { null }
+                                } else {
+                                    null
+                                },
+                            take = 50
+                        )
+
+                    if (!response.success) {
+                        throw IllegalStateException(
+                            response.message.ifBlank {
+                                "Message search failed."
+                            }
+                        )
+                    }
+
+                    if (chatSearchQuery.trim() != cleanQuery) {
+                        return@launch
+                    }
+
+                    chatSearchResults =
+                        if (loadMore) {
+                            (
+                                    chatSearchResults +
+                                            response.items
+                                    )
+                                .distinctBy {
+                                    it.message.messageId
+                                }
+                        } else {
+                            response.items
+                                .distinctBy {
+                                    it.message.messageId
+                                }
+                        }
+
+                    chatSearchHasMore =
+                        response.hasMore
+
+                    chatSearchNextSentAtUtc =
+                        response.nextBeforeSentAtUtc
+
+                    chatSearchNextMessageId =
+                        response.nextBeforeMessageId
+                } catch (exception: Exception) {
+                    if (chatSearchQuery.trim() == cleanQuery) {
+                        chatSearchError =
+                            exception.message
+                                ?: "Unable to search messages."
+                    }
+                } finally {
+                    if (chatSearchQuery.trim() == cleanQuery) {
+                        chatSearchLoading = false
+                    }
+                }
+            }
     }
 
     private fun RemoteChatMessage.toChatMessage(
@@ -8451,13 +8931,26 @@ class MainActivity : ComponentActivity(), SipEvents {
 
         if (me.isBlank() || other.isBlank()) return
 
-        val remoteMessages =
+        val response =
             ApiClient.api.getConversation(
                 userA = me,
-                userB = other
+                userB = other,
+                recentDays = 3,
+                take = 100
             )
 
-        for (remote in remoteMessages) {
+        if (!response.success) {
+            throw IllegalStateException(
+                response.message.ifBlank {
+                    "Unable to synchronize conversation."
+                }
+            )
+        }
+
+        val remoteMessages: List<RemoteChatMessage> =
+            response.items
+
+        for (remote: RemoteChatMessage in remoteMessages) {
             val sender = remote.senderExtension.trim()
             val receiver = remote.receiverExtension.trim()
 

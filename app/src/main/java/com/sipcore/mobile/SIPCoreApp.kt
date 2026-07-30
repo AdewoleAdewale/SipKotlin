@@ -150,6 +150,9 @@ fun SIPCoreApp(
     onSpeaker: (Boolean) -> Unit,
     onNewMessage: () -> Unit,
     contacts: List<ContactUi>,
+    resolvedExtensions:
+    Map<String, ResolveExtensionResponse> =
+        emptyMap(),
     onOpenContacts: () -> Unit,
     onCallContact: (String) -> Unit,
     onMessageContact: (String) -> Unit,
@@ -308,7 +311,7 @@ fun SIPCoreApp(
     ) -> Unit,
 
     onOpenMeeting: (SipCoreMeetingDto) -> Unit,
-    onJoinMeeting: (String) -> Unit,
+    onJoinMeeting: (SipCoreMeetingDto) -> Unit,
     onStartMeeting: () -> Unit,
     onEndMeeting: () -> Unit,
     onLockMeeting: () -> Unit,
@@ -332,6 +335,22 @@ fun SIPCoreApp(
     conversationsLoading: Boolean,
     conversationsError: String,
     onRefreshConversations: () -> Unit,
+
+    conversationInitialLoading: Boolean,
+    conversationOlderLoading: Boolean,
+    conversationHasMoreOlder: Boolean,
+    conversationLoadError: String,
+
+    chatSearchQuery: String,
+    chatSearchLoading: Boolean,
+    chatSearchResults: List<ChatMessageSearchResultDto>,
+    chatSearchError: String,
+    chatSearchHasMore: Boolean,
+
+    onLoadOlderConversation: () -> Unit,
+    onSearchChatMessages: (String) -> Unit,
+    onLoadMoreChatSearchResults: () -> Unit,
+    onOpenChatSearchResult: (ChatMessageSearchResultDto) -> Unit,
 ) {
     if (state.currentScreen == Screen.Login) {
 
@@ -389,6 +408,8 @@ fun SIPCoreApp(
                         ConversationsScreen(
                             conversations = conversations,
                             contacts = contacts,
+                            resolvedExtensions =
+                                resolvedExtensions,
                             isLoading = conversationsLoading,
                             errorMessage = conversationsError,
                             onOpenConversation = onOpenConversation,
@@ -407,6 +428,8 @@ fun SIPCoreApp(
                         CallHistoryScreen(
                             callLogs = callLogs,
                             contacts = contacts,
+                            resolvedExtensions =
+                                resolvedExtensions,
                             onBack = onBackToDialPad,
                             onOpenDialer = onBackToDialPad,
                             onOpenContacts = onOpenContacts,
@@ -441,6 +464,8 @@ fun SIPCoreApp(
                         ActiveCallScreen(
                             state = state,
                             contacts = contacts,
+                            resolvedExtensions =
+                                resolvedExtensions,
                             onHangup = onHangup,
                             onMute = onMute,
                             onHold = onHold,
@@ -455,6 +480,8 @@ fun SIPCoreApp(
                         ChatScreen(
                             state = state,
                             contacts = contacts,
+                            resolvedExtensions =
+                                resolvedExtensions,
                             messages = selectedMessages,
                             onSendMessage = onSendMessage,
                             onBack = {
@@ -478,6 +505,32 @@ fun SIPCoreApp(
                             onStopVoiceNote = {
                                 AudioPlayerHelper.stop()
                             },
+                            isInitialLoading =
+                                conversationInitialLoading,
+                            isLoadingOlder =
+                                conversationOlderLoading,
+                            hasMoreOlder =
+                                conversationHasMoreOlder,
+                            loadError =
+                                conversationLoadError,
+                            onLoadOlderMessages =
+                                onLoadOlderConversation,
+                            searchQuery =
+                                chatSearchQuery,
+                            searchLoading =
+                                chatSearchLoading,
+                            searchResults =
+                                chatSearchResults,
+                            searchError =
+                                chatSearchError,
+                            searchHasMore =
+                                chatSearchHasMore,
+                            onSearchQueryChange =
+                                onSearchChatMessages,
+                            onLoadMoreSearchResults =
+                                onLoadMoreChatSearchResults,
+                            onOpenSearchResult =
+                                onOpenChatSearchResult
                         )
 
                     Screen.Email ->
@@ -747,51 +800,14 @@ fun SIPCoreApp(
                         )
                     }
 
-                    Screen.MeetingHome -> {
-                        MeetingHomeView(
-                            meetings = meetings,
-                            isLoading = meetingsLoading,
-                            onCreateMeeting = onOpenMeetingCreate,
-                            onOpenMeeting = onOpenMeeting,
-                            onJoinMeeting = onJoinMeeting,
-                            onRefresh = onRefreshMeetings
-                        )
-                    }
-
-                    Screen.MeetingCreate -> {
-                        MeetingCreateView(
-                            contacts = contacts,
-                            currentExtension = state.extension,
-                            isCreating =
-                                meetingActionLoading &&
-                                        meetingActiveAction == "create",
-                            onBack = onBackToMeetingHome,
-                            onCreate = onCreateMeeting
-                        )
-                    }
-
+                    Screen.MeetingHome,
+                    Screen.MeetingCreate,
                     Screen.MeetingDetail -> {
-                        MeetingDetailView(
-                            meeting = selectedMeeting,
-                            meetingId = state.selectedMeetingId,
-                            conferenceNumber =
-                                state.selectedMeetingConferenceNumber,
+                        MeetingsPage(
+                            companyId = state.companyId,
                             currentExtension = state.extension,
-                            isLoadingMeeting = meetingsLoading,
-                            isLoadingLiveMembers = meetingLiveLoading,
-                            activeAction = meetingActiveAction,
-                            liveMembers = meetingLiveMembers,
-                            onBack = onBackToMeetingHome,
-                            onJoin = onJoinMeeting,
-                            onStart = onStartMeeting,
-                            onEnd = onEndMeeting,
-                            onLock = onLockMeeting,
-                            onUnlock = onUnlockMeeting,
-                            onRefreshMeeting = onRefreshMeetings,
-                            onRefreshLive = onRefreshMeetingLive,
-                            onMuteMember = onMuteMeetingMember,
-                            onUnmuteMember = onUnmuteMeetingMember,
-                            onKickMember = onKickMeetingMember
+                            contacts = contacts,
+                            onJoinMeeting = onJoinMeeting
                         )
                     }
 
@@ -1995,6 +2011,9 @@ fun IncomingCallScreen(
 fun ActiveCallScreen(
     state: SipUiState,
     contacts: List<ContactUi>,
+    resolvedExtensions:
+    Map<String, ResolveExtensionResponse> =
+        emptyMap(),
     onHangup: () -> Unit,
     onMute: (Boolean) -> Unit,
     onHold: (Boolean) -> Unit,
@@ -2027,17 +2046,46 @@ fun ActiveCallScreen(
                 }
         }
 
-    val activeName =
-        state.activeNumber
-            .substringBefore("(")
-            .trim()
-            .ifBlank { "Unknown Caller" }
-
-    val activeExtension =
+    val rawActiveExtension =
         state.activeNumber
             .substringAfter("(", "")
             .substringBefore(")", "")
             .trim()
+            .ifBlank {
+                state.activeNumber.trim()
+            }
+
+    val savedActiveContact =
+        contacts.firstOrNull {
+            it.extension.equals(
+                rawActiveExtension,
+                ignoreCase = true
+            )
+        }
+
+    val resolvedActiveContact =
+        resolvedExtensions[
+            rawActiveExtension.lowercase()
+        ]
+
+    val activeName =
+        savedActiveContact
+            ?.displayName
+            ?.trim()
+            ?.ifBlank { null }
+            ?: resolvedActiveContact
+                ?.name
+                ?.trim()
+                ?.ifBlank { null }
+            ?: state.activeNumber
+                .substringBefore("(")
+                .trim()
+                .ifBlank {
+                    "Unknown Caller"
+                }
+
+    val activeExtension =
+        rawActiveExtension
 
     val visibleParticipants =
         if (participantsExpanded) {
@@ -2963,6 +3011,9 @@ fun buildHistorySubtitle(log: CallLogUi): String {
 fun CallHistoryScreen(
     callLogs: List<CallLogUi>,
     contacts: List<ContactUi>,
+    resolvedExtensions:
+    Map<String, ResolveExtensionResponse> =
+        emptyMap(),
     onBack: () -> Unit,
     onOpenMessages: () -> Unit,
     onOpenContacts: () -> Unit,
@@ -2983,8 +3034,24 @@ fun CallHistoryScreen(
             it.extension == cleanNumber
         }
 
-        return if (contact != null && contact.displayName.isNotBlank()) {
-            "${contact.displayName} ($cleanNumber)"
+        if (
+            contact != null &&
+            contact.displayName.isNotBlank()
+        ) {
+            return "${contact.displayName} ($cleanNumber)"
+        }
+
+        val resolved =
+            resolvedExtensions[
+                cleanNumber.lowercase()
+            ]
+
+        return if (
+            resolved != null &&
+            resolved.exists &&
+            resolved.name.isNotBlank()
+        ) {
+            "${resolved.name} ($cleanNumber)"
         } else {
             cleanNumber
         }
@@ -3341,6 +3408,9 @@ fun SipCoreHeader(
 fun ConversationsScreen(
     conversations: List<ConversationUi>,
     contacts: List<ContactUi>,
+    resolvedExtensions:
+    Map<String, ResolveExtensionResponse> =
+        emptyMap(),
     isLoading: Boolean = false,
     errorMessage: String = "",
     onOpenConversation: (String) -> Unit,
@@ -3368,11 +3438,24 @@ fun ConversationsScreen(
                 )
             }
 
-        return if (
+        if (
             contact != null &&
             contact.displayName.isNotBlank()
         ) {
-            "${contact.displayName} ($extension)"
+            return "${contact.displayName} ($extension)"
+        }
+
+        val resolved =
+            resolvedExtensions[
+                extension.trim().lowercase()
+            ]
+
+        return if (
+            resolved != null &&
+            resolved.exists &&
+            resolved.name.isNotBlank()
+        ) {
+            "${resolved.name} ($extension)"
         } else {
             extension
         }
@@ -3381,12 +3464,21 @@ fun ConversationsScreen(
     fun isAvailable(
         extension: String
     ): Boolean {
-        return contacts.firstOrNull {
-            it.extension.equals(
-                extension,
-                ignoreCase = true
-            )
-        }?.isOnline == true
+        val contact =
+            contacts.firstOrNull {
+                it.extension.equals(
+                    extension,
+                    ignoreCase = true
+                )
+            }
+
+        if (contact != null) {
+            return contact.isOnline
+        }
+
+        return resolvedExtensions[
+            extension.trim().lowercase()
+        ]?.isOnline == true
     }
 
     fun normalizedConversationTime(
@@ -4160,9 +4252,61 @@ fun ConversationsScreen(
 
 
 @Composable
+private fun ChatLoadingSkeleton(
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .padding(16.dp),
+        verticalArrangement =
+            Arrangement.spacedBy(14.dp)
+    ) {
+        repeat(7) { index ->
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth(),
+                horizontalArrangement =
+                    if (index % 2 == 0) {
+                        Arrangement.Start
+                    } else {
+                        Arrangement.End
+                    }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(
+                            if (index % 3 == 0) {
+                                230.dp
+                            } else {
+                                170.dp
+                            }
+                        )
+                        .height(
+                            if (index % 3 == 0) {
+                                62.dp
+                            } else {
+                                48.dp
+                            }
+                        )
+                        .clip(
+                            RoundedCornerShape(18.dp)
+                        )
+                        .background(
+                            Color(0xFFE8EDF5)
+                        )
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun ChatScreen(
     state: SipUiState,
     contacts: List<ContactUi>,
+    resolvedExtensions:
+    Map<String, ResolveExtensionResponse> =
+        emptyMap(),
     messages: List<ChatMessage>,
     onSendMessage: (String, String) -> Unit,
     onBack: () -> Unit,
@@ -4175,6 +4319,19 @@ fun ChatScreen(
     onLoadConversation: (String) -> Unit,
     onPlayVoiceNote: (String) -> Unit,
     onStopVoiceNote: () -> Unit,
+    isInitialLoading: Boolean = false,
+    isLoadingOlder: Boolean = false,
+    hasMoreOlder: Boolean = false,
+    loadError: String = "",
+    onLoadOlderMessages: () -> Unit = {},
+    searchQuery: String = "",
+    searchLoading: Boolean = false,
+    searchResults: List<ChatMessageSearchResultDto> = emptyList(),
+    searchError: String = "",
+    searchHasMore: Boolean = false,
+    onSearchQueryChange: (String) -> Unit = {},
+    onLoadMoreSearchResults: () -> Unit = {},
+    onOpenSearchResult: (ChatMessageSearchResultDto) -> Unit = {},
     playbackProgress: Float = 0f,
     voiceDurationText: String = "0:00"
 ) {
@@ -4195,19 +4352,52 @@ fun ChatScreen(
     var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
     var recipientFocused by remember { mutableStateOf(false) }
     var showVideoComingSoon by remember { mutableStateOf(false) }
+    var showMessageSearch by remember { mutableStateOf(false) }
 
     val appContext = androidx.compose.ui.platform.LocalContext.current
     val recorder = remember { VoiceRecorder(appContext) }
 
     fun displayName(ext: String): String {
         val contact = contacts.firstOrNull { it.extension == ext }
-        return if (contact != null && contact.displayName.isNotBlank()) {
-            "${contact.displayName} ($ext)"
-        } else ext
+        if (
+            contact != null &&
+            contact.displayName.isNotBlank()
+        ) {
+            return "${contact.displayName} ($ext)"
+        }
+
+        val resolved =
+            resolvedExtensions[
+                ext.trim().lowercase()
+            ]
+
+        return if (
+            resolved != null &&
+            resolved.exists &&
+            resolved.name.isNotBlank()
+        ) {
+            "${resolved.name} ($ext)"
+        } else {
+            ext
+        }
     }
 
     fun isAvailable(ext: String): Boolean {
-        return contacts.firstOrNull { it.extension == ext }?.isOnline == true
+        val contact =
+            contacts.firstOrNull {
+                it.extension.equals(
+                    ext,
+                    ignoreCase = true
+                )
+            }
+
+        if (contact != null) {
+            return contact.isOnline
+        }
+
+        return resolvedExtensions[
+            ext.trim().lowercase()
+        ]?.isOnline == true
     }
 
     fun isMediaMessage(body: String): Boolean {
@@ -4534,12 +4724,124 @@ fun ChatScreen(
 
     val listState = rememberLazyListState()
 
-    LaunchedEffect(visibleMessages.size) {
-        if (visibleMessages.isNotEmpty()) {
-            listState.animateScrollToItem(
-                index = visibleMessages.lastIndex
-            )
+    var initialScrollCompleted by remember(
+        activeExtension
+    ) {
+        mutableStateOf(false)
+    }
+
+    var previousOldestMessageId by remember(
+        activeExtension
+    ) {
+        mutableStateOf<String?>(null)
+    }
+
+    var previousNewestMessageId by remember(
+        activeExtension
+    ) {
+        mutableStateOf<String?>(null)
+    }
+
+    val shouldLoadOlder by remember(
+        listState,
+        visibleMessages,
+        hasMoreOlder,
+        isLoadingOlder,
+        isInitialLoading
+    ) {
+        derivedStateOf {
+            visibleMessages.isNotEmpty() &&
+                    hasMoreOlder &&
+                    !isLoadingOlder &&
+                    !isInitialLoading &&
+                    listState.firstVisibleItemIndex <= 2
         }
+    }
+
+    LaunchedEffect(
+        shouldLoadOlder,
+        activeExtension
+    ) {
+        if (shouldLoadOlder) {
+            onLoadOlderMessages()
+        }
+    }
+
+    LaunchedEffect(
+        visibleMessages.firstOrNull()?.id,
+        visibleMessages.lastOrNull()?.id,
+        activeExtension
+    ) {
+        if (visibleMessages.isEmpty()) {
+            initialScrollCompleted = false
+            previousOldestMessageId = null
+            previousNewestMessageId = null
+            return@LaunchedEffect
+        }
+
+        val currentOldestId =
+            visibleMessages.first().id
+
+        val currentNewestId =
+            visibleMessages.last().id
+
+        if (!initialScrollCompleted) {
+            listState.scrollToItem(
+                visibleMessages.lastIndex
+            )
+
+            initialScrollCompleted = true
+        } else {
+            val oldOldestId =
+                previousOldestMessageId
+
+            val oldNewestId =
+                previousNewestMessageId
+
+            val olderMessagesWerePrepended =
+                oldOldestId != null &&
+                        currentOldestId != oldOldestId &&
+                        currentNewestId == oldNewestId
+
+            if (olderMessagesWerePrepended) {
+                val anchorIndex =
+                    visibleMessages.indexOfFirst {
+                        it.id == oldOldestId
+                    }
+
+                if (anchorIndex >= 0) {
+                    listState.scrollToItem(
+                        anchorIndex
+                    )
+                }
+            } else if (
+                oldNewestId != null &&
+                currentNewestId != oldNewestId
+            ) {
+                val lastVisible =
+                    listState.layoutInfo
+                        .visibleItemsInfo
+                        .lastOrNull()
+                        ?.index
+                        ?: 0
+
+                val userWasNearBottom =
+                    lastVisible >=
+                            visibleMessages.lastIndex - 3
+
+                if (userWasNearBottom) {
+                    listState.animateScrollToItem(
+                        visibleMessages.lastIndex
+                    )
+                }
+            }
+        }
+
+        previousOldestMessageId =
+            currentOldestId
+
+        previousNewestMessageId =
+            currentNewestId
     }
 
     Column(
@@ -4734,6 +5036,25 @@ fun ChatScreen(
 
             IconButton(
                 onClick = {
+                    showMessageSearch =
+                        !showMessageSearch
+
+                    if (!showMessageSearch) {
+                        onSearchQueryChange("")
+                    }
+                }
+            ) {
+                Icon(
+                    Icons.Default.Search,
+                    contentDescription =
+                        "Search messages",
+                    tint =
+                        SIPCoreColors.Primary
+                )
+            }
+
+            IconButton(
+                onClick = {
                     if (activeExtension.isNotBlank()) {
                         onCall()
                     }
@@ -4770,209 +5091,607 @@ fun ChatScreen(
             }
         }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            reverseLayout = false,
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            itemsIndexed(
-                items = visibleMessages,
-                key = { _, msg ->
-                    msg.id
-                }
-            ) { index, msg ->
-
-                val previousMessage =
-                    visibleMessages.getOrNull(index - 1)
-
-                val showDateHeader =
-                    previousMessage == null ||
-                            !isSameMessageDay(previousMessage.time, msg.time)
-
-                if (showDateHeader) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
+        if (showMessageSearch) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.White)
+                    .padding(
+                        horizontal = 14.dp,
+                        vertical = 8.dp
+                    )
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange =
+                        onSearchQueryChange,
+                    modifier =
+                        Modifier.fillMaxWidth(),
+                    placeholder = {
                         Text(
-                            text = formatMessageDate(msg.time),
-                            fontSize = 12.sp,
-                            color = SIPCoreColors.TextSecondary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Color.White)
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                            "Search this conversation"
                         )
-                    }
-                }
-
-                val isMine = msg.isMine
-                val displayBody = visibleBody(msg.body)
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment =
-                        if (isMine) Alignment.End else Alignment.Start
-                ) {
-                    if (!isMine) {
-                        Text(
-                            text = displayName(
-                                msg.extension.ifBlank {
-                                    activeExtension
-                                }
-                            ),
-                            fontSize = 12.sp,
-                            color = SIPCoreColors.TextSecondary,
-                            modifier = Modifier.padding(start = 4.dp),
-                            maxLines = 1
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Default.Search,
+                            contentDescription = null
                         )
-
-                        Spacer(Modifier.height(4.dp))
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .widthIn(max = 320.dp)
-                            .combinedClickable(
-                                onClick = {},
-                                onLongClick = {
-                                    selectedMessage = msg
-                                    showMessageMenu = true
+                    },
+                    trailingIcon = {
+                        if (searchLoading) {
+                            CircularProgressIndicator(
+                                modifier =
+                                    Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else if (
+                            searchQuery.isNotBlank()
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    onSearchQueryChange("")
                                 }
-                            )
-                            .clip(
-                                RoundedCornerShape(
-                                    topStart = 20.dp,
-                                    topEnd = 20.dp,
-                                    bottomStart = if (isMine) 20.dp else 6.dp,
-                                    bottomEnd = if (isMine) 6.dp else 20.dp
-                                )
-                            )
-                            .background(
-                                if (isMine)
-                                    SIPCoreColors.Primary
-                                else
-                                    Color.White
-                            )
-                            .padding(14.dp)
-                    ) {
-                        if (msg.isDeleted) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            ) {
                                 Icon(
-                                    Icons.Default.Delete,
-                                    contentDescription = null,
-                                    tint =
-                                        if (isMine)
-                                            Color.White.copy(alpha = 0.8f)
-                                        else
-                                            SIPCoreColors.TextSecondary
-                                )
-
-                                Spacer(Modifier.width(8.dp))
-
-                                Text(
-                                    text = "This message was deleted",
-                                    color =
-                                        if (isMine)
-                                            Color.White.copy(alpha = 0.8f)
-                                        else
-                                            SIPCoreColors.TextSecondary,
-                                    fontSize = 15.sp,
-                                    fontStyle = FontStyle.Italic
+                                    Icons.Default.Close,
+                                    contentDescription =
+                                        "Clear search"
                                 )
                             }
-                        } else {
-                            Column {
-                                if (
-                                    !msg.replyPreview.isNullOrBlank() ||
-                                    isReplyMessage(msg.body)
-                                ) {
-                                    val preview =
-                                        msg.replyPreview ?: replyPreviewText(msg.body)
+                        }
+                    },
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color =
+                            SIPCoreColors.TextPrimary,
+                        fontSize = 16.sp,
+                        fontWeight =
+                            FontWeight.Medium
+                    ),
+                    colors =
+                        OutlinedTextFieldDefaults.colors(
+                            focusedTextColor =
+                                SIPCoreColors.TextPrimary,
+                            unfocusedTextColor =
+                                SIPCoreColors.TextPrimary,
+                            disabledTextColor =
+                                SIPCoreColors.TextSecondary,
+                            focusedContainerColor =
+                                Color.White,
+                            unfocusedContainerColor =
+                                Color.White,
+                            cursorColor =
+                                SIPCoreColors.Primary,
+                            focusedBorderColor =
+                                SIPCoreColors.Primary,
+                            unfocusedBorderColor =
+                                SIPCoreColors.Border,
+                            focusedPlaceholderColor =
+                                SIPCoreColors.TextSecondary,
+                            unfocusedPlaceholderColor =
+                                SIPCoreColors.TextSecondary,
+                            focusedLeadingIconColor =
+                                SIPCoreColors.Primary,
+                            unfocusedLeadingIconColor =
+                                SIPCoreColors.TextSecondary,
+                            focusedTrailingIconColor =
+                                SIPCoreColors.TextSecondary,
+                            unfocusedTrailingIconColor =
+                                SIPCoreColors.TextSecondary
+                        ),
+                    shape =
+                        RoundedCornerShape(16.dp)
+                )
 
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(
-                                                if (isMine)
-                                                    Color.White.copy(alpha = 0.16f)
-                                                else
-                                                    Color(0xFFEFF4FB)
+                if (searchError.isNotBlank()) {
+                    Text(
+                        text = searchError,
+                        color =
+                            SIPCoreColors.Danger,
+                        fontSize = 12.sp,
+                        modifier =
+                            Modifier.padding(top = 6.dp)
+                    )
+                }
+
+                if (
+                    searchQuery.trim().length >= 2 &&
+                    !searchLoading
+                ) {
+                    if (searchResults.isEmpty()) {
+                        Text(
+                            text =
+                                "No matching messages found.",
+                            color =
+                                SIPCoreColors.TextSecondary,
+                            fontSize = 12.sp,
+                            modifier =
+                                Modifier.padding(
+                                    vertical = 10.dp
+                                )
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 220.dp),
+                            verticalArrangement =
+                                Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(
+                                items =
+                                    searchResults,
+                                key = {
+                                    it.message.messageId
+                                }
+                            ) { result ->
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            onOpenSearchResult(
+                                                result
                                             )
-                                            .padding(8.dp)
+                                        },
+                                    shape =
+                                        RoundedCornerShape(12.dp),
+                                    color =
+                                        Color(0xFFF5F8FC)
+                                ) {
+                                    Column(
+                                        modifier =
+                                            Modifier.padding(10.dp)
                                     ) {
                                         Text(
-                                            text = preview,
+                                            text =
+                                                result.message.body,
+                                            maxLines = 2,
+                                            overflow =
+                                                TextOverflow.Ellipsis,
                                             color =
-                                                if (isMine)
-                                                    Color.White
-                                                else
-                                                    SIPCoreColors.TextSecondary,
-                                            fontSize = 12.sp,
-                                            maxLines = 2
+                                                SIPCoreColors.TextPrimary,
+                                            fontSize = 13.sp
+                                        )
+
+                                        Text(
+                                            text =
+                                                formatMessageDate(
+                                                    java.time.Instant
+                                                        .parse(
+                                                            result.message.sentAt
+                                                        )
+                                                        .toEpochMilli()
+                                                ) +
+                                                        " · " +
+                                                        formatMessageTime(
+                                                            java.time.Instant
+                                                                .parse(
+                                                                    result.message.sentAt
+                                                                )
+                                                                .toEpochMilli()
+                                                        ),
+                                            color =
+                                                SIPCoreColors.TextSecondary,
+                                            fontSize = 10.sp
                                         )
                                     }
-
-                                    Spacer(Modifier.height(8.dp))
                                 }
+                            }
 
-                                when {
-                                    isMediaMessage(msg.body) -> {
-                                        val type = mediaType(msg.body)
-                                        val url = mediaUrl(msg.body)
-                                        val fileName =
-                                            cleanFileName(
-                                                mediaFileName(msg.body)
-                                            )
+                            if (searchHasMore) {
+                                item(
+                                    key =
+                                        "load_more_search"
+                                ) {
+                                    TextButton(
+                                        onClick =
+                                            onLoadMoreSearchResults,
+                                        modifier =
+                                            Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            "Load more results"
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
-                                        if (type == "voice") {
-                                            var isPlaying by remember {
-                                                mutableStateOf(false)
-                                            }
+        if (
+            loadError.isNotBlank() &&
+            visibleMessages.isNotEmpty()
+        ) {
+            Text(
+                text = loadError,
+                color = SIPCoreColors.Danger,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Color(0xFFFFF1F2)
+                    )
+                    .padding(
+                        horizontal = 16.dp,
+                        vertical = 8.dp
+                    )
+            )
+        }
 
-                                            Card(
-                                                shape = RoundedCornerShape(18.dp),
-                                                colors = CardDefaults.cardColors(
-                                                    containerColor =
-                                                        if (isMine)
-                                                            SIPCoreColors.Primary
-                                                        else
-                                                            Color.White
+        if (
+            isInitialLoading &&
+            visibleMessages.isEmpty()
+        ) {
+            ChatLoadingSkeleton(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            )
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                reverseLayout = false,
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                if (
+                    isLoadingOlder ||
+                    hasMoreOlder
+                ) {
+                    item(
+                        key =
+                            "older_messages_loader"
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            contentAlignment =
+                                Alignment.Center
+                        ) {
+                            if (isLoadingOlder) {
+                                Row(
+                                    verticalAlignment =
+                                        Alignment.CenterVertically
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier =
+                                            Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color =
+                                            SIPCoreColors.Primary
+                                    )
+
+                                    Spacer(
+                                        Modifier.width(8.dp)
+                                    )
+
+                                    Text(
+                                        text =
+                                            "Loading older messages...",
+                                        color =
+                                            SIPCoreColors.TextSecondary,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text =
+                                        "Scroll up for older messages",
+                                    color =
+                                        SIPCoreColors.TextSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                }
+
+                itemsIndexed(
+                    items = visibleMessages,
+                    key = { _, msg ->
+                        msg.id
+                    }
+                ) { index, msg ->
+
+                    val previousMessage =
+                        visibleMessages.getOrNull(index - 1)
+
+                    val showDateHeader =
+                        previousMessage == null ||
+                                !isSameMessageDay(previousMessage.time, msg.time)
+
+                    if (showDateHeader) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = formatMessageDate(msg.time),
+                                fontSize = 12.sp,
+                                color = SIPCoreColors.TextSecondary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White)
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+
+                    val isMine = msg.isMine
+                    val displayBody = visibleBody(msg.body)
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment =
+                            if (isMine) Alignment.End else Alignment.Start
+                    ) {
+                        if (!isMine) {
+                            Text(
+                                text = displayName(
+                                    msg.extension.ifBlank {
+                                        activeExtension
+                                    }
+                                ),
+                                fontSize = 12.sp,
+                                color = SIPCoreColors.TextSecondary,
+                                modifier = Modifier.padding(start = 4.dp),
+                                maxLines = 1
+                            )
+
+                            Spacer(Modifier.height(4.dp))
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .widthIn(max = 320.dp)
+                                .combinedClickable(
+                                    onClick = {},
+                                    onLongClick = {
+                                        selectedMessage = msg
+                                        showMessageMenu = true
+                                    }
+                                )
+                                .clip(
+                                    RoundedCornerShape(
+                                        topStart = 20.dp,
+                                        topEnd = 20.dp,
+                                        bottomStart = if (isMine) 20.dp else 6.dp,
+                                        bottomEnd = if (isMine) 6.dp else 20.dp
+                                    )
+                                )
+                                .background(
+                                    if (isMine)
+                                        SIPCoreColors.Primary
+                                    else
+                                        Color.White
+                                )
+                                .padding(14.dp)
+                        ) {
+                            if (msg.isDeleted) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = null,
+                                        tint =
+                                            if (isMine)
+                                                Color.White.copy(alpha = 0.8f)
+                                            else
+                                                SIPCoreColors.TextSecondary
+                                    )
+
+                                    Spacer(Modifier.width(8.dp))
+
+                                    Text(
+                                        text = "This message was deleted",
+                                        color =
+                                            if (isMine)
+                                                Color.White.copy(alpha = 0.8f)
+                                            else
+                                                SIPCoreColors.TextSecondary,
+                                        fontSize = 15.sp,
+                                        fontStyle = FontStyle.Italic
+                                    )
+                                }
+                            } else {
+                                Column {
+                                    if (
+                                        !msg.replyPreview.isNullOrBlank() ||
+                                        isReplyMessage(msg.body)
+                                    ) {
+                                        val preview =
+                                            msg.replyPreview ?: replyPreviewText(msg.body)
+
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    if (isMine)
+                                                        Color.White.copy(alpha = 0.16f)
+                                                    else
+                                                        Color(0xFFEFF4FB)
                                                 )
-                                            ) {
+                                                .padding(8.dp)
+                                        ) {
+                                            Text(
+                                                text = preview,
+                                                color =
+                                                    if (isMine)
+                                                        Color.White
+                                                    else
+                                                        SIPCoreColors.TextSecondary,
+                                                fontSize = 12.sp,
+                                                maxLines = 2
+                                            )
+                                        }
+
+                                        Spacer(Modifier.height(8.dp))
+                                    }
+
+                                    when {
+                                        isMediaMessage(msg.body) -> {
+                                            val type = mediaType(msg.body)
+                                            val url = mediaUrl(msg.body)
+                                            val fileName =
+                                                cleanFileName(
+                                                    mediaFileName(msg.body)
+                                                )
+
+                                            if (type == "voice") {
+                                                var isPlaying by remember {
+                                                    mutableStateOf(false)
+                                                }
+
+                                                Card(
+                                                    shape = RoundedCornerShape(18.dp),
+                                                    colors = CardDefaults.cardColors(
+                                                        containerColor =
+                                                            if (isMine)
+                                                                SIPCoreColors.Primary
+                                                            else
+                                                                Color.White
+                                                    )
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(
+                                                                horizontal = 14.dp,
+                                                                vertical = 12.dp
+                                                            ),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        IconButton(
+                                                            onClick = {
+                                                                isPlaying = !isPlaying
+
+                                                                if (isPlaying) {
+                                                                    AudioPlayerHelper.play(url) {
+                                                                        isPlaying = false
+                                                                    }
+                                                                } else {
+                                                                    AudioPlayerHelper.stop()
+                                                                }
+                                                            }
+                                                        ) {
+                                                            Icon(
+                                                                imageVector =
+                                                                    if (isPlaying)
+                                                                        Icons.Default.Pause
+                                                                    else
+                                                                        Icons.Default.PlayArrow,
+                                                                contentDescription = null,
+                                                                tint =
+                                                                    if (isMine)
+                                                                        Color.White
+                                                                    else
+                                                                        SIPCoreColors.Primary
+                                                            )
+                                                        }
+
+                                                        Spacer(Modifier.width(10.dp))
+
+                                                        Column(
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            Text(
+                                                                text = "Voice note",
+                                                                color =
+                                                                    if (isMine)
+                                                                        Color.White
+                                                                    else
+                                                                        SIPCoreColors.TextPrimary,
+                                                                fontSize = 15.sp,
+                                                                fontWeight = FontWeight.SemiBold
+                                                            )
+
+                                                            Spacer(Modifier.height(8.dp))
+
+                                                            if (isPlaying) {
+                                                                LinearProgressIndicator(
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        .height(5.dp)
+                                                                        .clip(RoundedCornerShape(50)),
+                                                                    color =
+                                                                        if (isMine)
+                                                                            Color.White
+                                                                        else
+                                                                            SIPCoreColors.Primary,
+                                                                    trackColor =
+                                                                        if (isMine)
+                                                                            Color.White.copy(alpha = 0.25f)
+                                                                        else
+                                                                            SIPCoreColors.Primary.copy(alpha = 0.15f)
+                                                                )
+                                                            } else {
+                                                                LinearProgressIndicator(
+                                                                    progress = { 0f },
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        .height(5.dp)
+                                                                        .clip(RoundedCornerShape(50)),
+                                                                    color =
+                                                                        if (isMine)
+                                                                            Color.White
+                                                                        else
+                                                                            SIPCoreColors.Primary,
+                                                                    trackColor =
+                                                                        if (isMine)
+                                                                            Color.White.copy(alpha = 0.25f)
+                                                                        else
+                                                                            SIPCoreColors.Primary.copy(alpha = 0.15f)
+                                                                )
+                                                            }
+
+                                                            Spacer(Modifier.height(6.dp))
+
+                                                            Text(
+                                                                text = "Tap play to listen",
+                                                                color =
+                                                                    if (isMine)
+                                                                        Color.White.copy(alpha = 0.75f)
+                                                                    else
+                                                                        SIPCoreColors.TextSecondary,
+                                                                fontSize = 12.sp
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            } else {
                                                 Row(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .padding(
-                                                            horizontal = 14.dp,
-                                                            vertical = 12.dp
-                                                        ),
+                                                        .clickable {
+                                                            AttachmentHelper.open(
+                                                                appContext,
+                                                                url
+                                                            )
+                                                        },
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    IconButton(
-                                                        onClick = {
-                                                            isPlaying = !isPlaying
-
-                                                            if (isPlaying) {
-                                                                AudioPlayerHelper.play(url) {
-                                                                    isPlaying = false
-                                                                }
-                                                            } else {
-                                                                AudioPlayerHelper.stop()
-                                                            }
-                                                        }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(44.dp)
+                                                            .clip(RoundedCornerShape(14.dp))
+                                                            .background(
+                                                                if (isMine)
+                                                                    Color.White.copy(alpha = 0.16f)
+                                                                else
+                                                                    Color(0xFFE6F0FF)
+                                                            ),
+                                                        contentAlignment = Alignment.Center
                                                     ) {
                                                         Icon(
-                                                            imageVector =
-                                                                if (isPlaying)
-                                                                    Icons.Default.Pause
-                                                                else
-                                                                    Icons.Default.PlayArrow,
+                                                            Icons.Default.AttachFile,
                                                             contentDescription = null,
                                                             tint =
                                                                 if (isMine)
@@ -4988,59 +5707,19 @@ fun ChatScreen(
                                                         modifier = Modifier.weight(1f)
                                                     ) {
                                                         Text(
-                                                            text = "Voice note",
+                                                            text = fileName,
                                                             color =
                                                                 if (isMine)
                                                                     Color.White
                                                                 else
                                                                     SIPCoreColors.TextPrimary,
                                                             fontSize = 15.sp,
-                                                            fontWeight = FontWeight.SemiBold
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            maxLines = 2
                                                         )
 
-                                                        Spacer(Modifier.height(8.dp))
-
-                                                        if (isPlaying) {
-                                                            LinearProgressIndicator(
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .height(5.dp)
-                                                                    .clip(RoundedCornerShape(50)),
-                                                                color =
-                                                                    if (isMine)
-                                                                        Color.White
-                                                                    else
-                                                                        SIPCoreColors.Primary,
-                                                                trackColor =
-                                                                    if (isMine)
-                                                                        Color.White.copy(alpha = 0.25f)
-                                                                    else
-                                                                        SIPCoreColors.Primary.copy(alpha = 0.15f)
-                                                            )
-                                                        } else {
-                                                            LinearProgressIndicator(
-                                                                progress = { 0f },
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .height(5.dp)
-                                                                    .clip(RoundedCornerShape(50)),
-                                                                color =
-                                                                    if (isMine)
-                                                                        Color.White
-                                                                    else
-                                                                        SIPCoreColors.Primary,
-                                                                trackColor =
-                                                                    if (isMine)
-                                                                        Color.White.copy(alpha = 0.25f)
-                                                                    else
-                                                                        SIPCoreColors.Primary.copy(alpha = 0.15f)
-                                                            )
-                                                        }
-
-                                                        Spacer(Modifier.height(6.dp))
-
                                                         Text(
-                                                            text = "Tap play to listen",
+                                                            text = "Tap to open",
                                                             color =
                                                                 if (isMine)
                                                                     Color.White.copy(alpha = 0.75f)
@@ -5051,32 +5730,19 @@ fun ChatScreen(
                                                     }
                                                 }
                                             }
-                                        } else {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable {
-                                                        AttachmentHelper.open(
-                                                            appContext,
-                                                            url
+                                        }
+
+                                        isVoiceNote(msg.body) -> {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                IconButton(
+                                                    onClick = {
+                                                        AudioPlayerHelper.play(
+                                                            voiceNotePath(msg.body)
                                                         )
-                                                    },
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(44.dp)
-                                                        .clip(RoundedCornerShape(14.dp))
-                                                        .background(
-                                                            if (isMine)
-                                                                Color.White.copy(alpha = 0.16f)
-                                                            else
-                                                                Color(0xFFE6F0FF)
-                                                        ),
-                                                    contentAlignment = Alignment.Center
+                                                    }
                                                 ) {
                                                     Icon(
-                                                        Icons.Default.AttachFile,
+                                                        Icons.Default.PlayArrow,
                                                         contentDescription = null,
                                                         tint =
                                                             if (isMine)
@@ -5086,115 +5752,8 @@ fun ChatScreen(
                                                     )
                                                 }
 
-                                                Spacer(Modifier.width(10.dp))
-
-                                                Column(
-                                                    modifier = Modifier.weight(1f)
-                                                ) {
-                                                    Text(
-                                                        text = fileName,
-                                                        color =
-                                                            if (isMine)
-                                                                Color.White
-                                                            else
-                                                                SIPCoreColors.TextPrimary,
-                                                        fontSize = 15.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        maxLines = 2
-                                                    )
-
-                                                    Text(
-                                                        text = "Tap to open",
-                                                        color =
-                                                            if (isMine)
-                                                                Color.White.copy(alpha = 0.75f)
-                                                            else
-                                                                SIPCoreColors.TextSecondary,
-                                                        fontSize = 12.sp
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    isVoiceNote(msg.body) -> {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            IconButton(
-                                                onClick = {
-                                                    AudioPlayerHelper.play(
-                                                        voiceNotePath(msg.body)
-                                                    )
-                                                }
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.PlayArrow,
-                                                    contentDescription = null,
-                                                    tint =
-                                                        if (isMine)
-                                                            Color.White
-                                                        else
-                                                            SIPCoreColors.Primary
-                                                )
-                                            }
-
-                                            Text(
-                                                text = "Voice note",
-                                                color =
-                                                    if (isMine)
-                                                        Color.White
-                                                    else
-                                                        SIPCoreColors.TextPrimary,
-                                                fontSize = 17.sp
-                                            )
-                                        }
-                                    }
-
-                                    isAttachment(msg.body) -> {
-                                        val uri = attachmentUri(msg.body)
-
-                                        Column(
-                                            modifier = Modifier.clickable {
-                                                AttachmentHelper.open(
-                                                    appContext,
-                                                    uri
-                                                )
-                                            }
-                                        ) {
-                                            if (isImageAttachment(msg.body)) {
-                                                AsyncImage(
-                                                    model = uri,
-                                                    contentDescription = null,
-                                                    modifier = Modifier
-                                                        .widthIn(max = 260.dp)
-                                                        .heightIn(max = 220.dp)
-                                                        .clip(
-                                                            RoundedCornerShape(14.dp)
-                                                        ),
-                                                    contentScale = ContentScale.Crop
-                                                )
-
-                                                Spacer(Modifier.height(8.dp))
-                                            }
-
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    Icons.Default.AttachFile,
-                                                    contentDescription = null,
-                                                    tint =
-                                                        if (isMine)
-                                                            Color.White
-                                                        else
-                                                            SIPCoreColors.Primary
-                                                )
-
-                                                Spacer(Modifier.width(8.dp))
-
                                                 Text(
-                                                    text =
-                                                        if (isImageAttachment(msg.body))
-                                                            "Open image"
-                                                        else
-                                                            "Open attachment",
+                                                    text = "Voice note",
                                                     color =
                                                         if (isMine)
                                                             Color.White
@@ -5204,71 +5763,129 @@ fun ChatScreen(
                                                 )
                                             }
                                         }
-                                    }
 
-                                    isReplyMessage(msg.body) -> {
-                                        Text(
-                                            text = replyBody(msg.body),
-                                            color =
-                                                if (isMine)
-                                                    Color.White
-                                                else
-                                                    SIPCoreColors.TextPrimary,
-                                            fontSize = 17.sp
-                                        )
-                                    }
+                                        isAttachment(msg.body) -> {
+                                            val uri = attachmentUri(msg.body)
 
-                                    else -> {
-                                        LinkifiedMessageText(
-                                            text = displayBody,
-                                            isMine = isMine,
-                                            onOpenUrl = { openUrlSafely(it) }
-                                        )
+                                            Column(
+                                                modifier = Modifier.clickable {
+                                                    AttachmentHelper.open(
+                                                        appContext,
+                                                        uri
+                                                    )
+                                                }
+                                            ) {
+                                                if (isImageAttachment(msg.body)) {
+                                                    AsyncImage(
+                                                        model = uri,
+                                                        contentDescription = null,
+                                                        modifier = Modifier
+                                                            .widthIn(max = 260.dp)
+                                                            .heightIn(max = 220.dp)
+                                                            .clip(
+                                                                RoundedCornerShape(14.dp)
+                                                            ),
+                                                        contentScale = ContentScale.Crop
+                                                    )
+
+                                                    Spacer(Modifier.height(8.dp))
+                                                }
+
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        Icons.Default.AttachFile,
+                                                        contentDescription = null,
+                                                        tint =
+                                                            if (isMine)
+                                                                Color.White
+                                                            else
+                                                                SIPCoreColors.Primary
+                                                    )
+
+                                                    Spacer(Modifier.width(8.dp))
+
+                                                    Text(
+                                                        text =
+                                                            if (isImageAttachment(msg.body))
+                                                                "Open image"
+                                                            else
+                                                                "Open attachment",
+                                                        color =
+                                                            if (isMine)
+                                                                Color.White
+                                                            else
+                                                                SIPCoreColors.TextPrimary,
+                                                        fontSize = 17.sp
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        isReplyMessage(msg.body) -> {
+                                            Text(
+                                                text = replyBody(msg.body),
+                                                color =
+                                                    if (isMine)
+                                                        Color.White
+                                                    else
+                                                        SIPCoreColors.TextPrimary,
+                                                fontSize = 17.sp
+                                            )
+                                        }
+
+                                        else -> {
+                                            LinkifiedMessageText(
+                                                text = displayBody,
+                                                isMine = isMine,
+                                                onOpenUrl = { openUrlSafely(it) }
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    if (!msg.reaction.isNullOrBlank() && !msg.isDeleted) {
-                        Text(
-                            text = msg.reaction,
-                            modifier = Modifier
-                                .padding(top = 3.dp)
-                                .clip(CircleShape)
-                                .background(Color.White)
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                            fontSize = 16.sp
-                        )
-                    }
-
-                    Spacer(Modifier.height(4.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = formatMessageTime(msg.time),
-                            fontSize = 11.sp,
-                            color = SIPCoreColors.TextSecondary
-                        )
-
-                        if (msg.isMine) {
-                            Spacer(Modifier.width(4.dp))
-
+                        if (!msg.reaction.isNullOrBlank() && !msg.isDeleted) {
                             Text(
-                                text = statusTicks(msg.status),
-                                fontSize = 12.sp,
-                                color =
-                                    if (msg.status == MessageStatus.Read)
-                                        SIPCoreColors.Primary
-                                    else
-                                        SIPCoreColors.TextSecondary
+                                text = msg.reaction,
+                                modifier = Modifier
+                                    .padding(top = 3.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                fontSize = 16.sp
                             )
+                        }
+
+                        Spacer(Modifier.height(4.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = formatMessageTime(msg.time),
+                                fontSize = 11.sp,
+                                color = SIPCoreColors.TextSecondary
+                            )
+
+                            if (msg.isMine) {
+                                Spacer(Modifier.width(4.dp))
+
+                                Text(
+                                    text = statusTicks(msg.status),
+                                    fontSize = 12.sp,
+                                    color =
+                                        if (msg.status == MessageStatus.Read)
+                                            SIPCoreColors.Primary
+                                        else
+                                            SIPCoreColors.TextSecondary
+                                )
+                            }
                         }
                     }
                 }
             }
+
         }
 
         if (replyingTo != null) {

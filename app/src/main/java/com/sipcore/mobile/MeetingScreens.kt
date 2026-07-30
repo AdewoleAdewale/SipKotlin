@@ -82,7 +82,8 @@ import androidx.compose.ui.platform.LocalLocale
 private enum class MeetingsScreen {
     Home,
     Create,
-    Detail
+    Detail,
+    Media
 }
 
 private enum class MeetingCategory(
@@ -134,7 +135,7 @@ fun MeetingsPage(
     companyId: Int,
     currentExtension: String,
     contacts: List<ContactUi>,
-    onJoinMeeting: (conferenceNumber: String) -> Unit
+    onJoinMeeting: (meeting: SipCoreMeetingDto) -> Unit
 ) {
     val api = ApiClient.api
     val scope = rememberCoroutineScope()
@@ -182,6 +183,18 @@ fun MeetingsPage(
 
     var activeAction by remember {
         mutableStateOf<String?>(null)
+    }
+
+    var mediaMeeting by remember {
+        mutableStateOf<SipCoreMeetingDto?>(null)
+    }
+
+    var mediaAccess by remember {
+        mutableStateOf<MeetingMediaTokenResponse?>(null)
+    }
+
+    var isJoiningVideo by remember {
+        mutableStateOf(false)
     }
 
     suspend fun showMessage(message: String) {
@@ -287,7 +300,7 @@ fun MeetingsPage(
 
             try {
                 val response = api.getLiveMeetingMembers(
-                    companyId = companyId,
+                    companyId = selectedMeeting?.companyId?.takeIf { it > 0 } ?: companyId,
                     meetingId = selectedMeetingId,
                     extension = currentExtension.trim()
                 )
@@ -436,6 +449,70 @@ fun MeetingsPage(
         }
     }
 
+    fun joinVideoMeeting(meeting: SipCoreMeetingDto) {
+        if (isJoiningVideo || meeting.meetingId.isBlank()) {
+            return
+        }
+
+        if (!meeting.status.equals("Live", ignoreCase = true)) {
+            scope.launch { showMessage("Start the meeting before joining video.") }
+            return
+        }
+
+        if (meeting.isLocked &&
+            !meeting.createdByExtension
+                .trim()
+                .substringBefore("@")
+                .equals(
+                    currentExtension.trim().substringBefore("@"),
+                    ignoreCase = true
+                )
+        ) {
+            scope.launch { showMessage("This meeting is locked.") }
+            return
+        }
+
+        scope.launch {
+            isJoiningVideo = true
+
+            try {
+                val ownerCompanyId =
+                    meeting.companyId.takeIf { it > 0 } ?: companyId
+
+                val response = api.getMeetingMediaToken(
+                    companyId = ownerCompanyId,
+                    meetingId = meeting.meetingId,
+                    request = MeetingMediaTokenRequest(
+                        actorExtension = currentExtension.trim()
+                    )
+                )
+
+                if (!response.success ||
+                    response.serverUrl.isBlank() ||
+                    response.token.isBlank()
+                ) {
+                    showMessage(
+                        response.message ?:
+                        "LiveKit meeting access could not be created."
+                    )
+                    return@launch
+                }
+
+                mediaMeeting = meeting
+                mediaAccess = response
+                currentScreen = MeetingsScreen.Media
+            } catch (exception: Exception) {
+                showMessage(
+                    exception.toMeetingErrorMessage(
+                        fallback = "Could not join the video meeting."
+                    )
+                )
+            } finally {
+                isJoiningVideo = false
+            }
+        }
+    }
+
     LaunchedEffect(
         companyId,
         currentExtension
@@ -578,13 +655,17 @@ fun MeetingsPage(
                         liveMembers = emptyList()
                         loadMeetings()
                     },
-                    onJoin = onJoinMeeting,
+                    onJoinVoice = onJoinMeeting,
+                    onJoinVideo = {
+                        selectedMeeting?.let(::joinVideoMeeting)
+                    },
+                    isJoiningVideo = isJoiningVideo,
                     onStart = {
                         performMeetingAction(
                             actionName = "start"
                         ) {
                             api.startMeeting(
-                                companyId = companyId,
+                                companyId = selectedMeeting?.companyId?.takeIf { it > 0 } ?: companyId,
                                 meetingId =
                                     selectedMeetingId,
                                 request =
@@ -600,7 +681,7 @@ fun MeetingsPage(
                             actionName = "end"
                         ) {
                             api.endMeeting(
-                                companyId = companyId,
+                                companyId = selectedMeeting?.companyId?.takeIf { it > 0 } ?: companyId,
                                 meetingId =
                                     selectedMeetingId,
                                 request =
@@ -616,7 +697,7 @@ fun MeetingsPage(
                             actionName = "lock"
                         ) {
                             api.lockMeeting(
-                                companyId = companyId,
+                                companyId = selectedMeeting?.companyId?.takeIf { it > 0 } ?: companyId,
                                 meetingId =
                                     selectedMeetingId,
                                 request =
@@ -632,7 +713,7 @@ fun MeetingsPage(
                             actionName = "unlock"
                         ) {
                             api.unlockMeeting(
-                                companyId = companyId,
+                                companyId = selectedMeeting?.companyId?.takeIf { it > 0 } ?: companyId,
                                 meetingId =
                                     selectedMeetingId,
                                 request =
@@ -655,7 +736,7 @@ fun MeetingsPage(
                             member = member
                         ) {
                             api.muteMeetingMember(
-                                companyId = companyId,
+                                companyId = selectedMeeting?.companyId?.takeIf { it > 0 } ?: companyId,
                                 meetingId =
                                     selectedMeetingId,
                                 request =
@@ -674,7 +755,7 @@ fun MeetingsPage(
                             member = member
                         ) {
                             api.unmuteMeetingMember(
-                                companyId = companyId,
+                                companyId = selectedMeeting?.companyId?.takeIf { it > 0 } ?: companyId,
                                 meetingId =
                                     selectedMeetingId,
                                 request =
@@ -693,7 +774,7 @@ fun MeetingsPage(
                             member = member
                         ) {
                             api.kickMeetingMember(
-                                companyId = companyId,
+                                companyId = selectedMeeting?.companyId?.takeIf { it > 0 } ?: companyId,
                                 meetingId =
                                     selectedMeetingId,
                                 request =
@@ -707,6 +788,45 @@ fun MeetingsPage(
                         }
                     }
                 )
+            }
+
+            MeetingsScreen.Media -> {
+                val activeMeeting = mediaMeeting
+                val activeAccess = mediaAccess
+
+                if (activeMeeting != null && activeAccess != null) {
+                    LiveKitMeetingRoom(
+                        companyId = activeMeeting.companyId
+                            .takeIf { it > 0 } ?: companyId,
+                        participantCompanyId = companyId,
+                        meeting = activeMeeting,
+                        currentExtension = currentExtension,
+                        participantDisplayName =
+                            activeAccess.participantName.ifBlank {
+                                contacts.firstOrNull {
+                                    it.extension.equals(
+                                        currentExtension,
+                                        ignoreCase = true
+                                    )
+                                }?.displayName.orEmpty()
+                            },
+                        mediaAccess = activeAccess,
+                        onLeave = {
+                            mediaAccess = null
+                            mediaMeeting = null
+                            currentScreen = MeetingsScreen.Detail
+                            refreshSelectedMeeting()
+                            loadLiveMembers()
+                        },
+                        onError = { message ->
+                            scope.launch { showMessage(message) }
+                        }
+                    )
+                } else {
+                    LaunchedEffect(Unit) {
+                        currentScreen = MeetingsScreen.Detail
+                    }
+                }
             }
         }
 
@@ -726,7 +846,7 @@ fun MeetingHomeView(
     isLoading: Boolean,
     onCreateMeeting: () -> Unit,
     onOpenMeeting: (SipCoreMeetingDto) -> Unit,
-    onJoinMeeting: (String) -> Unit,
+    onJoinMeeting: (SipCoreMeetingDto) -> Unit,
     onRefresh: () -> Unit
 ) {
     var searchText by remember {
@@ -1077,7 +1197,7 @@ private fun MeetingCategoryHeader(
 private fun MeetingCard(
     meeting: SipCoreMeetingDto,
     onOpenMeeting: (SipCoreMeetingDto) -> Unit,
-    onJoinMeeting: (String) -> Unit
+    onJoinMeeting: (SipCoreMeetingDto) -> Unit
 ) {
     val isEnded =
         meeting.isTerminalStatus()
@@ -1213,9 +1333,7 @@ private fun MeetingCard(
 
                 Button(
                     onClick = {
-                        onJoinMeeting(
-                            meeting.conferenceNumber
-                        )
+                        onJoinMeeting(meeting)
                     },
                     enabled = canJoin,
                     modifier = Modifier.weight(1f),
@@ -1648,7 +1766,9 @@ fun MeetingDetailView(
     activeAction: String?,
     liveMembers: List<MeetingLiveMemberDto>,
     onBack: () -> Unit,
-    onJoin: (String) -> Unit,
+    onJoinVoice: (SipCoreMeetingDto) -> Unit,
+    onJoinVideo: () -> Unit,
+    isJoiningVideo: Boolean,
     onStart: () -> Unit,
     onEnd: () -> Unit,
     onLock: () -> Unit,
@@ -1872,54 +1992,67 @@ fun MeetingDetailView(
 
         Spacer(Modifier.height(12.dp))
 
-        Button(
-            onClick = {
-                onJoin(number)
-            },
-            enabled = canJoin,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor =
-                    SIPCoreColors.Primary,
-                contentColor =
-                    Color.White,
-                disabledContainerColor =
-                    SIPCoreColors.TextSecondary
-                        .copy(alpha = 0.2f),
-                disabledContentColor =
-                    SIPCoreColors.TextSecondary
-            ),
-            shape = RoundedCornerShape(16.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector =
-                    if (isLocked) {
-                        Icons.Default.Lock
-                    } else {
-                        Icons.Default.Call
-                    },
-                contentDescription = null
-            )
-
-            Spacer(Modifier.width(8.dp))
-
-            Text(
-                when {
-                    isEnded ->
-                        "Meeting Ended"
-
-                    isLocked ->
-                        "Meeting Locked"
-
-                    !isLive ->
-                        "Meeting Not Started"
-
-                    else ->
-                        "Join Meeting"
+            Button(
+                onClick = onJoinVideo,
+                enabled = canJoin && !isJoiningVideo,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SIPCoreColors.Primary,
+                    contentColor = Color.White,
+                    disabledContainerColor =
+                        SIPCoreColors.TextSecondary.copy(alpha = 0.2f),
+                    disabledContentColor = SIPCoreColors.TextSecondary
+                ),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                if (isJoiningVideo) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.VideoCall,
+                        contentDescription = null
+                    )
                 }
-            )
+
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    when {
+                        isEnded -> "Ended"
+                        isLocked -> "Locked"
+                        !isLive -> "Not Started"
+                        else -> "Join Video"
+                    }
+                )
+            }
+
+            OutlinedButton(
+                onClick = { meeting?.let(onJoinVoice) },
+                enabled = canJoin,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = SIPCoreColors.Primary
+                ),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Call,
+                    contentDescription = null
+                )
+                Spacer(Modifier.width(7.dp))
+                Text("Voice Only")
+            }
         }
 
         if (isHost && !isEnded) {
@@ -2306,11 +2439,15 @@ private fun LiveMeetingMemberCard(
         )
 
     val memberName =
-        member.displayName.ifBlank {
-            member.extensionNumber.ifBlank {
-                "Conference Member"
+        member.displayName
+            .trim()
+            .ifBlank {
+                member.extensionNumber
+                    .trim()
+                    .ifBlank {
+                        "Conference Member"
+                    }
             }
-        }
 
     val muteActionKey =
         "mute_${member.memberId}"
@@ -2321,39 +2458,77 @@ private fun LiveMeetingMemberCard(
     val kickActionKey =
         "kick_${member.memberId}"
 
+    val currentMuteActionKey =
+        if (member.isMuted) {
+            unmuteActionKey
+        } else {
+            muteActionKey
+        }
+
+    val muteButtonText =
+        if (member.isMuted) {
+            "Unmute"
+        } else {
+            "Mute"
+        }
+
+    val muteButtonIcon =
+        if (member.isMuted) {
+            Icons.Default.Mic
+        } else {
+            Icons.Default.MicOff
+        }
+
+    val muteButtonColor =
+        if (member.isMuted) {
+            SIPCoreColors.Success
+        } else {
+            SIPCoreColors.Primary
+        }
+
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor =
-                SIPCoreColors.Background
-                    .copy(alpha = 0.55f)
-        )
+        modifier =
+            Modifier.fillMaxWidth(),
+        shape =
+            RoundedCornerShape(16.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    SIPCoreColors.Background
+                        .copy(alpha = 0.55f)
+            )
     ) {
         Column(
-            modifier = Modifier.padding(
-                horizontal = 10.dp,
-                vertical = 7.dp
-            )
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = 12.dp,
+                        vertical = 10.dp
+                    )
         ) {
             Row(
+                modifier =
+                    Modifier.fillMaxWidth(),
                 verticalAlignment =
                     Alignment.CenterVertically
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (member.isMuted) {
-                                SIPCoreColors.Danger
-                                    .copy(alpha = 0.12f)
-                            } else {
-                                SIPCoreColors.Success
-                                    .copy(alpha = 0.12f)
-                            }
-                        ),
-                    contentAlignment = Alignment.Center
+                    modifier =
+                        Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (member.isMuted) {
+                                    SIPCoreColors.Danger
+                                        .copy(alpha = 0.12f)
+                                } else {
+                                    SIPCoreColors.Success
+                                        .copy(alpha = 0.12f)
+                                }
+                            ),
+                    contentAlignment =
+                        Alignment.Center
                 ) {
                     Icon(
                         imageVector =
@@ -2362,61 +2537,98 @@ private fun LiveMeetingMemberCard(
                             } else {
                                 Icons.Default.Mic
                             },
-                        contentDescription = null,
+                        contentDescription =
+                            if (member.isMuted) {
+                                "Muted"
+                            } else {
+                                "Live"
+                            },
                         tint =
                             if (member.isMuted) {
                                 SIPCoreColors.Danger
                             } else {
                                 SIPCoreColors.Success
-                            }
+                            },
+                        modifier =
+                            Modifier.size(21.dp)
                     )
                 }
 
-                Spacer(Modifier.width(8.dp))
+                Spacer(
+                    modifier =
+                        Modifier.width(10.dp)
+                )
 
                 Column(
-                    modifier = Modifier.weight(1f)
+                    modifier =
+                        Modifier.weight(1f)
                 ) {
                     Text(
-                        text = memberName,
-                        color = SIPCoreColors.DarkBlue,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        maxLines = 1
+                        text =
+                            memberName,
+                        color =
+                            SIPCoreColors.DarkBlue,
+                        fontWeight =
+                            FontWeight.Bold,
+                        fontSize =
+                            14.sp,
+                        maxLines =
+                            1
                     )
 
                     Row(
+                        modifier =
+                            Modifier.fillMaxWidth(),
                         horizontalArrangement =
-                            Arrangement.spacedBy(6.dp)
+                            Arrangement.spacedBy(6.dp),
+                        verticalAlignment =
+                            Alignment.CenterVertically
                     ) {
-                        if (member.extensionNumber.isNotBlank()) {
+                        if (
+                            member.extensionNumber
+                                .isNotBlank()
+                        ) {
                             Text(
                                 text =
                                     "Ext. ${member.extensionNumber}",
                                 color =
                                     SIPCoreColors.TextSecondary,
-                                fontSize = 12.sp
+                                fontSize =
+                                    12.sp,
+                                maxLines =
+                                    1
                             )
                         }
 
-                        Text(
-                            text = member.role,
-                            color =
-                                if (isHost) {
-                                    SIPCoreColors.Primary
-                                } else {
-                                    SIPCoreColors.TextSecondary
-                                },
-                            fontSize = 12.sp,
-                            fontWeight =
-                                if (isHost) {
-                                    FontWeight.Bold
-                                } else {
-                                    FontWeight.Normal
-                                }
-                        )
+                        if (member.role.isNotBlank()) {
+                            Text(
+                                text =
+                                    member.role,
+                                color =
+                                    if (isHost) {
+                                        SIPCoreColors.Primary
+                                    } else {
+                                        SIPCoreColors.TextSecondary
+                                    },
+                                fontSize =
+                                    12.sp,
+                                fontWeight =
+                                    if (isHost) {
+                                        FontWeight.Bold
+                                    } else {
+                                        FontWeight.Normal
+                                    },
+                                maxLines =
+                                    1
+                            )
+                        }
                     }
                 }
+
+                Spacer(
+                    modifier =
+                        Modifier.width(8.dp)
+                )
 
                 Text(
                     text =
@@ -2431,13 +2643,18 @@ private fun LiveMeetingMemberCard(
                         } else {
                             SIPCoreColors.Success
                         },
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize =
+                        11.sp,
+                    fontWeight =
+                        FontWeight.Bold
                 )
             }
 
             if (canControl && !isHost) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(
+                    modifier =
+                        Modifier.height(10.dp)
+                )
 
                 HorizontalDivider(
                     color =
@@ -2445,92 +2662,124 @@ private fun LiveMeetingMemberCard(
                             .copy(alpha = 0.14f)
                 )
 
-                Spacer(Modifier.height(5.dp))
+                Spacer(
+                    modifier =
+                        Modifier.height(8.dp)
+                )
 
                 Row(
+                    modifier =
+                        Modifier.fillMaxWidth(),
                     horizontalArrangement =
-                        Arrangement.spacedBy(8.dp)
+                        Arrangement.spacedBy(10.dp),
+                    verticalAlignment =
+                        Alignment.CenterVertically
                 ) {
                     OutlinedButton(
-                        onClick =
+                        onClick = {
                             if (member.isMuted) {
-                                onUnmute
+                                onUnmute()
                             } else {
-                                onMute
-                            },
+                                onMute()
+                            }
+                        },
                         enabled =
                             actionInProgress == null,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(34.dp),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .heightIn(
+                                    min = 44.dp
+                                ),
                         shape =
-                            RoundedCornerShape(12.dp),
+                            RoundedCornerShape(13.dp),
+                        colors =
+                            ButtonDefaults
+                                .outlinedButtonColors(
+                                    contentColor =
+                                        muteButtonColor,
+                                    disabledContentColor =
+                                        SIPCoreColors
+                                            .TextSecondary
+                                            .copy(alpha = 0.45f)
+                                ),
                         contentPadding =
                             PaddingValues(
-                                horizontal = 8.dp,
-                                vertical = 0.dp
+                                horizontal = 10.dp,
+                                vertical = 8.dp
                             )
                     ) {
-                        val currentAction =
-                            if (member.isMuted) {
-                                unmuteActionKey
-                            } else {
-                                muteActionKey
-                            }
-
-                        if (actionInProgress ==
-                            currentAction
+                        if (
+                            actionInProgress ==
+                            currentMuteActionKey
                         ) {
                             SmallActionProgress(
                                 color =
-                                    SIPCoreColors.Primary
+                                    muteButtonColor
                             )
                         } else {
                             Icon(
                                 imageVector =
-                                    if (member.isMuted) {
-                                        Icons.Default.Mic
-                                    } else {
-                                        Icons.Default.MicOff
-                                    },
-                                contentDescription = null,
+                                    muteButtonIcon,
+                                contentDescription =
+                                    muteButtonText,
+                                tint =
+                                    muteButtonColor,
                                 modifier =
-                                    Modifier.size(15.dp)
+                                    Modifier.size(18.dp)
+                            )
+
+                            Spacer(
+                                modifier =
+                                    Modifier.width(6.dp)
+                            )
+
+                            Text(
+                                text =
+                                    muteButtonText,
+                                color =
+                                    muteButtonColor,
+                                fontSize =
+                                    13.sp,
+                                fontWeight =
+                                    FontWeight.SemiBold,
+                                maxLines =
+                                    1
                             )
                         }
-
-                        Spacer(Modifier.width(4.dp))
-
-                        Text(
-                            if (member.isMuted) {
-                                "Unmute"
-                            } else {
-                                "Mute"
-                            }
-                        )
                     }
 
                     OutlinedButton(
-                        onClick = onKick,
+                        onClick =
+                            onKick,
                         enabled =
                             actionInProgress == null,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(34.dp),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .heightIn(
+                                    min = 44.dp
+                                ),
                         shape =
-                            RoundedCornerShape(12.dp),
+                            RoundedCornerShape(13.dp),
                         colors =
-                            ButtonDefaults.outlinedButtonColors(
-                                contentColor =
-                                    SIPCoreColors.Danger
-                            ),
+                            ButtonDefaults
+                                .outlinedButtonColors(
+                                    contentColor =
+                                        SIPCoreColors.Danger,
+                                    disabledContentColor =
+                                        SIPCoreColors
+                                            .TextSecondary
+                                            .copy(alpha = 0.45f)
+                                ),
                         contentPadding =
                             PaddingValues(
-                                horizontal = 8.dp,
-                                vertical = 0.dp
+                                horizontal = 10.dp,
+                                vertical = 8.dp
                             )
                     ) {
-                        if (actionInProgress ==
+                        if (
+                            actionInProgress ==
                             kickActionKey
                         ) {
                             SmallActionProgress(
@@ -2541,15 +2790,32 @@ private fun LiveMeetingMemberCard(
                             Icon(
                                 imageVector =
                                     Icons.Default.PersonRemove,
-                                contentDescription = null,
+                                contentDescription =
+                                    "Remove participant",
+                                tint =
+                                    SIPCoreColors.Danger,
                                 modifier =
-                                    Modifier.size(15.dp)
+                                    Modifier.size(18.dp)
+                            )
+
+                            Spacer(
+                                modifier =
+                                    Modifier.width(6.dp)
+                            )
+
+                            Text(
+                                text =
+                                    "Remove",
+                                color =
+                                    SIPCoreColors.Danger,
+                                fontSize =
+                                    13.sp,
+                                fontWeight =
+                                    FontWeight.SemiBold,
+                                maxLines =
+                                    1
                             )
                         }
-
-                        Spacer(Modifier.width(4.dp))
-
-                        Text("Remove")
                     }
                 }
             }

@@ -16,40 +16,19 @@ android {
 
     defaultConfig {
         applicationId = "com.sipcore.mobile"
-
-        // Android 6.0 and newer
         minSdk = 23
-
         targetSdk = 36
-        versionCode = 54
+        versionCode = 56
         versionName = "2.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        testInstrumentationRunner =
-            "androidx.test.runner.AndroidJUnitRunner"
-
-        /*
-         arm64-v8a supports modern 64-bit Android devices.
-
-         armeabi-v7a is included because some Android 6.0 devices
-         are still 32-bit ARM devices.
-
-         Your PJSIP/native libraries must contain both ABI folders.
-         */
         ndk {
-            abiFilters.addAll(
-                listOf(
-                    "arm64-v8a",
-                    "armeabi-v7a"
-                )
-            )
+            abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a"))
         }
     }
 
     packaging {
-        jniLibs {
-            useLegacyPackaging = true
-        }
-
+        jniLibs { useLegacyPackaging = true }
         resources {
             excludes.add("META-INF/INDEX.LIST")
             excludes.add("META-INF/DEPENDENCIES")
@@ -61,11 +40,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-
             proguardFiles(
-                getDefaultProguardFile(
-                    "proguard-android-optimize.txt"
-                ),
+                getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
         }
@@ -76,24 +52,17 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    buildFeatures {
-        compose = true
-    }
+    buildFeatures { compose = true }
 }
 
 kotlin {
     compilerOptions {
-        freeCompilerArgs.add(
-            "-XXLanguage:+PropertyParamAnnotationDefaultTargetMode"
-        )
+        freeCompilerArgs.add("-XXLanguage:+PropertyParamAnnotationDefaultTargetMode")
     }
 }
 
 dependencies {
-    implementation(
-        platform(libs.androidx.compose.bom)
-    )
-
+    implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
@@ -101,42 +70,16 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
-
-    implementation(
-        "androidx.security:security-crypto:1.1.0"
-    )
-
+    implementation("androidx.security:security-crypto:1.1.0")
     implementation(libs.androidx.lifecycle.runtime.ktx)
 
-    implementation(
-        libs.firebase.appdistribution.gradle
-    )
-
     testImplementation(libs.junit)
-
-    androidTestImplementation(
-        platform(libs.androidx.compose.bom)
-    )
-
-    androidTestImplementation(
-        libs.androidx.compose.ui.test.junit4
-    )
-
-    androidTestImplementation(
-        libs.androidx.espresso.core
-    )
-
-    androidTestImplementation(
-        libs.androidx.junit
-    )
-
-    debugImplementation(
-        libs.androidx.compose.ui.test.manifest
-    )
-
-    debugImplementation(
-        libs.androidx.compose.ui.tooling
-    )
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(libs.androidx.junit)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+    debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
@@ -144,41 +87,16 @@ dependencies {
 
     implementation(libs.retrofit)
     implementation(libs.converter.gson)
-
-    implementation(
-        platform(libs.firebase.bom)
-    )
-
+    implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.analytics)
-
-    implementation(
-        libs.androidx.compose.material.icons.extended
-    )
-
-    implementation(
-        libs.androidx.activity.compose.v193
-    )
-
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.coil.compose)
+    implementation("androidx.fragment:fragment-ktx:1.8.9")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-ui:1.5.1")
 
-    implementation(
-        "androidx.fragment:fragment-ktx:1.8.9"
-    )
-
-    implementation(
-        "com.squareup.okhttp3:okhttp:4.12.0"
-    )
-
-    implementation(
-        "io.coil-kt:coil-compose:2.7.0"
-    )
-
-    implementation(
-        "androidx.media3:media3-exoplayer:1.5.1"
-    )
-
-    implementation(
-        "androidx.media3:media3-ui:1.5.1"
-    )
+    implementation("io.livekit:livekit-android:2.27.0")
+    implementation("io.livekit:livekit-android-camerax:2.27.0")
 }

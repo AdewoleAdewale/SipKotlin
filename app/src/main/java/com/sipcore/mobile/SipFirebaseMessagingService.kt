@@ -49,6 +49,14 @@ class SipFirebaseMessagingService : FirebaseMessagingService() {
                 handleIncomingMessagePush(message)
             }
 
+            "meeting_invite",
+            "meeting_started",
+            "meeting_updated",
+            "meeting_cancelled",
+            "meeting_ended" -> {
+                handleMeetingPush(message)
+            }
+
             "work_task_created",
             "work_task_updated",
             "work_task_comment",
@@ -218,13 +226,26 @@ class SipFirebaseMessagingService : FirebaseMessagingService() {
                     .getDatabase(applicationContext)
                     .dao()
 
-            val remoteMessages =
+            val response =
                 ApiClient.api.getConversation(
                     userA = me,
-                    userB = other
+                    userB = other,
+                    recentDays = 3,
+                    take = 100
                 )
 
-            for (remote in remoteMessages) {
+            if (!response.success) {
+                throw IllegalStateException(
+                    response.message.ifBlank {
+                        "Unable to synchronize conversation."
+                    }
+                )
+            }
+
+            val remoteMessages: List<RemoteChatMessage> =
+                response.items
+
+            for (remote: RemoteChatMessage in remoteMessages) {
                 val sender =
                     cleanExtension(remote.senderExtension)
 
