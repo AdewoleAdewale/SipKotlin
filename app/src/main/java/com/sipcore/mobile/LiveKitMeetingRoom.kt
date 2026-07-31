@@ -79,6 +79,12 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import livekit.org.webrtc.SurfaceViewRenderer
 import io.livekit.android.room.track.screencapture.ScreenCaptureParams
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 private data class MeetingVideoTile(
     val key: String,
@@ -107,7 +113,14 @@ fun LiveKitMeetingRoom(
     onError: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val activity = context as? Activity
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    val cleanupScope = remember {
+        CoroutineScope(
+            SupervisorJob() + Dispatchers.IO
+        )
+    }
     val room = remember(context) { LiveKit.create(context.applicationContext) }
     val videoTiles = remember { mutableStateListOf<MeetingVideoTile>() }
 
@@ -126,6 +139,14 @@ fun LiveKitMeetingRoom(
     var monitorJob by remember { mutableStateOf<Job?>(null) }
     var joinedReported by remember { mutableStateOf(false) }
     var leftReported by remember { mutableStateOf(false) }
+
+    var explicitLeaveRequested by remember {
+        mutableStateOf(false)
+    }
+
+    var appInBackground by remember {
+        mutableStateOf(false)
+    }
 
     fun upsertTile(
         key: String,
@@ -213,6 +234,51 @@ fun LiveKitMeetingRoom(
         connected = false
         connecting = false
         videoTiles.clear()
+    }
+
+    DisposableEffect(
+        lifecycleOwner,
+        connected,
+        screenShareEnabled
+    ) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> {
+                        appInBackground = false
+
+                        if (connected) {
+                            statusText =
+                                if (screenShareEnabled) {
+                                    "Your screen is being shared."
+                                } else {
+                                    "Connected to ${
+                                        meeting.title.ifBlank {
+                                            "SIPCore Meeting"
+                                        }
+                                    }"
+                                }
+                        }
+                    }
+
+                    Lifecycle.Event.ON_STOP -> {
+                        appInBackground = true
+
+                        if (connected && screenShareEnabled) {
+                            statusText =
+                                "Screen sharing continues in the background."
+                        }
+                    }
+
+                    else -> Unit
+                }
+            }
+
+        lifecycleOwner.lifecycle.addObserver(observer)
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -405,18 +471,30 @@ fun LiveKitMeetingRoom(
 
     DisposableEffect(room) {
         onDispose {
-            eventJob?.cancel()
-            monitorJob?.cancel()
-            scope.launch {
-                leaveRoom(reportLeft = true)
+            val shouldDisconnect =
+                explicitLeaveRequested ||
+                        activity?.isFinishing == true
+
+            if (shouldDisconnect) {
+                eventJob?.cancel()
+                monitorJob?.cancel()
+
+                cleanupScope.launch {
+                    leaveRoom(reportLeft = true)
+                }
             }
         }
     }
 
     BackHandler {
-        scope.launch {
-            leaveRoom(reportLeft = true)
-            onLeave()
+        if (!leaving) {
+            explicitLeaveRequested = true
+            leaving = true
+
+            scope.launch {
+                leaveRoom(reportLeft = true)
+                onLeave()
+            }
         }
     }
 
@@ -434,9 +512,14 @@ fun LiveKitMeetingRoom(
         ) {
             IconButton(
                 onClick = {
-                    scope.launch {
-                        leaveRoom(reportLeft = true)
-                        onLeave()
+                    if (!leaving) {
+                        explicitLeaveRequested = true
+                        leaving = true
+
+                        scope.launch {
+                            leaveRoom(reportLeft = true)
+                            onLeave()
+                        }
                     }
                 }
             ) {
@@ -774,10 +857,14 @@ fun LiveKitMeetingRoom(
                     enabled = !leaving,
                     destructive = true
                 ) {
-                    scope.launch {
+                    if (!leaving) {
+                        explicitLeaveRequested = true
                         leaving = true
-                        leaveRoom(reportLeft = true)
-                        onLeave()
+
+                        scope.launch {
+                            leaveRoom(reportLeft = true)
+                            onLeave()
+                        }
                     }
                 }
             }

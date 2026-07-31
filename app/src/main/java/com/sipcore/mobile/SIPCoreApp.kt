@@ -5,9 +5,11 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -119,6 +121,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
+import androidx.media3.common.util.Log
 
 private fun formatDuration(seconds: Int): String {
     val mins = seconds / 60
@@ -4300,6 +4303,7 @@ private fun ChatLoadingSkeleton(
     }
 }
 
+@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun ChatScreen(
     state: SipUiState,
@@ -4346,7 +4350,22 @@ fun ChatScreen(
     var showVoicePreview by remember { mutableStateOf(false) }
 
     //var localMessages by remember(messages) { mutableStateOf(messages) }
-    var localMessages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var localMessages by remember {
+        mutableStateOf<List<ChatMessage>>(emptyList())
+    }
+
+    /*
+     * Prevents the same incoming message from producing repeated
+     * read-receipt API calls during recomposition or message refresh.
+     */
+    val readReceiptInFlight = remember {
+        mutableSetOf<String>()
+    }
+
+    val readReceiptCompleted = remember {
+        mutableSetOf<String>()
+    }
+
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var showMessageMenu by remember { mutableStateOf(false) }
     var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
@@ -4721,6 +4740,97 @@ fun ChatScreen(
             .filterNot {
                 isProtocolMessage(it.body)
             }
+
+    val incomingUnreadMessageIds =
+        visibleMessages
+            .asSequence()
+            .filter { message ->
+                !message.isMine &&
+                        message.id.isNotBlank() &&
+                        message.status != MessageStatus.Read &&
+                        !message.isDeleted
+            }
+            .map { message ->
+                message.id.trim()
+            }
+            .distinct()
+            .sorted()
+            .toList()
+
+    /*
+     * A conversation load already marks the initial remote page as read in
+     * MainActivity. This effect additionally handles messages that arrive
+     * while the ChatScreen is already open.
+     *
+     * The middleware endpoint is idempotent, but the local sets below still
+     * prevent unnecessary duplicate requests caused by recomposition.
+     */
+    LaunchedEffect(
+        activeExtension,
+        state.extension,
+        incomingUnreadMessageIds
+    ) {
+        val actorExtension =
+            state.extension.trim()
+
+        if (activeExtension.isBlank() ||
+            actorExtension.isBlank() ||
+            incomingUnreadMessageIds.isEmpty()
+        ) {
+            return@LaunchedEffect
+        }
+
+        incomingUnreadMessageIds.forEach { messageId ->
+            if (messageId in readReceiptCompleted ||
+                messageId in readReceiptInFlight
+            ) {
+                return@forEach
+            }
+
+            readReceiptInFlight.add(messageId)
+
+            try {
+                ApiClient.api.markMessageRead(
+                    MessageStatusActionRequest(
+                        messageId = messageId,
+                        actorExtension = actorExtension
+                    )
+                )
+
+                readReceiptCompleted.add(messageId)
+
+                localMessages =
+                    localMessages.map { message ->
+                        if (message.id == messageId &&
+                            !message.isMine
+                        ) {
+                            message.copy(
+                                status = MessageStatus.Read
+                            )
+                        } else {
+                            message
+                        }
+                    }
+
+                Log.d(
+                    "SIPCORE_READ_RECEIPT",
+                    "Read receipt sent for messageId=$messageId"
+                )
+            } catch (exception: Exception) {
+                /*
+                 * Remove the message from the in-flight set so a later message
+                 * refresh or recomposition can retry the failed receipt.
+                 */
+                Log.e(
+                    "SIPCORE_READ_RECEIPT",
+                    "Unable to send read receipt for messageId=$messageId",
+                    exception
+                )
+            } finally {
+                readReceiptInFlight.remove(messageId)
+            }
+        }
+    }
 
     val listState = rememberLazyListState()
 

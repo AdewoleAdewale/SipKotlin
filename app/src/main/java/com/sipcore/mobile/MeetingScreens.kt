@@ -1,5 +1,6 @@
 package com.sipcore.mobile
 
+import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -215,6 +216,25 @@ fun MeetingsPage(
                     extension = currentExtension.trim()
                 )
 
+                Log.d(
+                    "SIPCORE_MEETING_ID",
+                    "List response success=${response.success}, " +
+                            "count=${response.meetings.size}, " +
+                            "message=${response.message.orEmpty()}"
+                )
+
+                response.meetings.forEachIndexed { index, item ->
+                    Log.d(
+                        "SIPCORE_MEETING_ID",
+                        "Meeting[$index] " +
+                                "id='${item.meetingId}', " +
+                                "title='${item.title}', " +
+                                "conference='${item.conferenceNumber}', " +
+                                "companyId=${item.companyId}, " +
+                                "status='${item.status}'"
+                    )
+                }
+
                 if (response.success) {
                     meetings = response.meetings
                 } else {
@@ -252,11 +272,41 @@ fun MeetingsPage(
                     extension = currentExtension.trim()
                 )
 
+                Log.d(
+                    "SIPCORE_MEETING_ID",
+                    "Single response success=${response.success}, " +
+                            "requestedId='$meetingId', " +
+                            "returnedId='${response.meeting?.meetingId.orEmpty()}', " +
+                            "title='${response.meeting?.title.orEmpty()}', " +
+                            "conference='${response.meeting?.conferenceNumber.orEmpty()}'"
+                )
+
                 if (response.success && response.meeting != null) {
-                    selectedMeeting = response.meeting
-                    selectedMeetingId = response.meeting.meetingId
+                    val returnedMeeting = response.meeting
+                    val resolvedId =
+                        returnedMeeting.meetingId
+                            .trim()
+                            .ifBlank {
+                                meetingId.trim()
+                            }
+
+                    selectedMeeting =
+                        if (returnedMeeting.meetingId.isBlank() &&
+                            resolvedId.isNotBlank()
+                        ) {
+                            returnedMeeting.copy(
+                                meetingId = resolvedId
+                            )
+                        } else {
+                            returnedMeeting
+                        }
+
+                    selectedMeetingId = resolvedId
                     selectedConferenceNumber =
-                        response.meeting.conferenceNumber
+                        returnedMeeting.conferenceNumber
+                            .ifBlank {
+                                conferenceNumber
+                            }
 
                     currentScreen = MeetingsScreen.Detail
                 } else {
@@ -337,16 +387,33 @@ fun MeetingsPage(
                 val response = action()
 
                 if (response.success && response.meeting != null) {
-                    selectedMeeting = response.meeting
-                    selectedMeetingId = response.meeting.meetingId
+                    val returnedMeeting = response.meeting
+                    val resolvedId =
+                        returnedMeeting.meetingId
+                            .trim()
+                            .ifBlank {
+                                selectedMeetingId.trim()
+                            }
+
+                    val normalizedMeeting =
+                        if (returnedMeeting.meetingId.isBlank() &&
+                            resolvedId.isNotBlank()
+                        ) {
+                            returnedMeeting.copy(
+                                meetingId = resolvedId
+                            )
+                        } else {
+                            returnedMeeting
+                        }
+
+                    selectedMeeting = normalizedMeeting
+                    selectedMeetingId = resolvedId
                     selectedConferenceNumber =
-                        response.meeting.conferenceNumber
+                        normalizedMeeting.conferenceNumber
 
                     meetings = meetings.map { existing ->
-                        if (existing.meetingId ==
-                            response.meeting.meetingId
-                        ) {
-                            response.meeting
+                        if (existing.meetingId == resolvedId) {
+                            normalizedMeeting
                         } else {
                             existing
                         }
@@ -891,6 +958,9 @@ fun MeetingHomeView(
                                 .contains(query) ||
                             meeting.companyName
                                 .lowercase(Locale.getDefault())
+                                .contains(query) ||
+                            meeting.meetingId
+                                .lowercase(Locale.getDefault())
                                 .contains(query)
                 }
             }
@@ -1072,8 +1142,16 @@ fun MeetingHomeView(
                             if (expandedCategories[category] == true) {
                                 items(
                                     items = categoryMeetings,
-                                    key = {
-                                        "${category.name}_${it.meetingId}"
+                                    key = { item ->
+                                        buildString {
+                                            append(category.name)
+                                            append("_")
+                                            append(
+                                                item.meetingId.ifBlank {
+                                                    "${item.companyId}_${item.conferenceNumber}_${item.createdAt}"
+                                                }
+                                            )
+                                        }
                                     }
                                 ) { meeting ->
                                     MeetingCard(
@@ -1271,6 +1349,24 @@ private fun MeetingCard(
                         color =
                             SIPCoreColors.TextSecondary,
                         fontSize = 13.sp
+                    )
+
+                    Text(
+                        text =
+                            if (meeting.meetingId.isBlank()) {
+                                "Meeting ID unavailable"
+                            } else {
+                                "Meeting ID: ${meeting.meetingId}"
+                            },
+                        color =
+                            if (meeting.meetingId.isBlank()) {
+                                SIPCoreColors.Danger
+                            } else {
+                                SIPCoreColors.TextSecondary
+                            },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2
                     )
 
                     if (meeting.createdByExtension.isNotBlank()) {
@@ -1786,6 +1882,19 @@ fun MeetingDetailView(
             }
             ?: "SIPCore Meeting"
 
+    val effectiveMeetingId =
+        listOf(
+            meeting?.meetingId.orEmpty(),
+            meetingId
+        )
+            .map { value ->
+                value.trim()
+            }
+            .firstOrNull { value ->
+                value.isNotBlank()
+            }
+            .orEmpty()
+
     val number =
         meeting?.conferenceNumber
             ?.ifBlank {
@@ -1833,10 +1942,10 @@ fun MeetingDetailView(
         activeAction != null
 
     LaunchedEffect(
-        meetingId,
+        effectiveMeetingId,
         status
     ) {
-        if (meetingId.isNotBlank() &&
+        if (effectiveMeetingId.isNotBlank() &&
             isLive
         ) {
             onRefreshLive()
@@ -1881,11 +1990,21 @@ fun MeetingDetailView(
                 )
 
                 Text(
-                    text = "Meeting ID: $meetingId",
+                    text =
+                        if (effectiveMeetingId.isBlank()) {
+                            "Meeting ID unavailable"
+                        } else {
+                            "Meeting ID: $effectiveMeetingId"
+                        },
                     color =
-                        SIPCoreColors.TextSecondary,
-                    fontSize = 10.sp,
-                    maxLines = 1
+                        if (effectiveMeetingId.isBlank()) {
+                            SIPCoreColors.Danger
+                        } else {
+                            SIPCoreColors.TextSecondary
+                        },
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2
                 )
             }
 
@@ -2278,7 +2397,7 @@ fun MeetingDetailView(
                         onClick = onRefreshLive,
                         enabled =
                             !isLoadingLiveMembers &&
-                                    meetingId.isNotBlank()
+                                    effectiveMeetingId.isNotBlank()
                     ) {
                         if (isLoadingLiveMembers) {
                             CircularProgressIndicator(

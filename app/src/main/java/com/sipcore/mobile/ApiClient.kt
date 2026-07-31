@@ -21,6 +21,7 @@ import retrofit2.Response
 import retrofit2.http.DELETE
 
 
+
 object ApiClient {
 
     private const val BASE_URL = "https://softworks-us.org/"
@@ -1055,26 +1056,142 @@ data class MeetingMemberActionRequest(
 )
 
 data class SipCoreMeetingDto(
+    @SerializedName(
+        value = "meetingId",
+        alternate = [
+            "MeetingId",
+            "meetingID",
+            "MeetingID",
+            "id",
+            "Id"
+        ]
+    )
     val meetingId: String = "",
+
+    @SerializedName(
+        value = "companyId",
+        alternate = ["CompanyId"]
+    )
     val companyId: Int = 0,
+
+    @SerializedName(
+        value = "companyName",
+        alternate = ["CompanyName"]
+    )
     val companyName: String = "",
+
+    @SerializedName(
+        value = "title",
+        alternate = ["Title"]
+    )
     val title: String = "",
+
+    @SerializedName(
+        value = "description",
+        alternate = ["Description"]
+    )
     val description: String = "",
+
+    @SerializedName(
+        value = "conferenceNumber",
+        alternate = [
+            "ConferenceNumber",
+            "conference",
+            "Conference"
+        ]
+    )
     val conferenceNumber: String = "",
+
+    @SerializedName(
+        value = "moderatorPin",
+        alternate = ["ModeratorPin"]
+    )
     val moderatorPin: String = "",
+
+    @SerializedName(
+        value = "participantPin",
+        alternate = ["ParticipantPin"]
+    )
     val participantPin: String = "",
+
+    @SerializedName(
+        value = "createdByExtension",
+        alternate = [
+            "CreatedByExtension",
+            "hostExtension",
+            "HostExtension"
+        ]
+    )
     val createdByExtension: String = "",
+
+    @SerializedName(
+        value = "status",
+        alternate = ["Status"]
+    )
     val status: String = "",
+
+    @SerializedName(
+        value = "isInstant",
+        alternate = ["IsInstant"]
+    )
     val isInstant: Boolean = true,
+
+    @SerializedName(
+        value = "isLocked",
+        alternate = ["IsLocked"]
+    )
     val isLocked: Boolean = false,
+
+    @SerializedName(
+        value = "isRecorded",
+        alternate = ["IsRecorded"]
+    )
     val isRecorded: Boolean = false,
+
+    @SerializedName(
+        value = "startDateTime",
+        alternate = [
+            "StartDateTime",
+            "startedAt",
+            "StartedAt"
+        ]
+    )
     val startDateTime: String? = null,
+
+    @SerializedName(
+        value = "endDateTime",
+        alternate = [
+            "EndDateTime",
+            "endedAt",
+            "EndedAt"
+        ]
+    )
     val endDateTime: String? = null,
+
+    @SerializedName(
+        value = "createdAt",
+        alternate = [
+            "CreatedAt",
+            "createdAtUtc",
+            "CreatedAtUtc"
+        ]
+    )
     val createdAt: String = ""
 )
 
 data class CreateMeetingResponse(
     val success: Boolean = false,
+
+    @SerializedName(
+        value = "meetingId",
+        alternate = [
+            "MeetingId",
+            "meetingID",
+            "MeetingID",
+            "id",
+            "Id"
+        ]
+    )
     val meetingId: String = "",
     val title: String = "",
     val conferenceNumber: String = "",
@@ -1091,12 +1208,30 @@ data class CreateMeetingResponse(
 
 data class MeetingListResponse(
     val success: Boolean = false,
+
+    @SerializedName(
+        value = "meetings",
+        alternate = [
+            "Meetings",
+            "items",
+            "Items"
+        ]
+    )
     val meetings: List<SipCoreMeetingDto> = emptyList(),
     val message: String? = null
 )
 
 data class MeetingSingleResponse(
     val success: Boolean = false,
+
+    @SerializedName(
+        value = "meeting",
+        alternate = [
+            "Meeting",
+            "data",
+            "Data"
+        ]
+    )
     val meeting: SipCoreMeetingDto? = null,
     val message: String? = null
 )
