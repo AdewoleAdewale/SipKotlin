@@ -1079,6 +1079,515 @@ class MainActivity : ComponentActivity(), SipEvents {
         }
     }
 
+    fun startWorkDeskAssigneeMeeting(
+        task: WorkTaskDto,
+        assignees: List<WorkTaskAssigneeDto>
+    ) {
+        if (meetingActionLoading) {
+            return
+        }
+
+        val actorExtension =
+            uiState.extension
+                .trim()
+                .substringBefore("@")
+
+        /*
+         * The meeting must be created in the logged-in host's company.
+         *
+         * Do not use task.companyId here. A federated WorkDesk task can
+         * belong to another company, while the meeting creator belongs
+         * to uiState.companyId.
+         */
+        val meetingCompanyId =
+            uiState.companyId
+
+        val participantExtensions =
+            assignees
+                .map {
+                    it.extensionNumber
+                        .trim()
+                        .substringBefore("@")
+                }
+                .filter {
+                    it.isNotBlank()
+                }
+                .filterNot {
+                    it.equals(
+                        actorExtension,
+                        ignoreCase = true
+                    )
+                }
+                .distinctBy {
+                    it.lowercase()
+                }
+
+        val cleanTaskTitle =
+            task.title
+                .trim()
+                .ifBlank {
+                    "WorkDesk Task"
+                }
+
+        Log.d(
+            "WORKDESK_TEAM_CALL",
+            """
+        ========================================
+        STARTING WORKDESK ASSIGNEE MEETING
+        taskId=${task.taskId}
+        taskCompanyId=${task.companyId}
+        hostCompanyId=$meetingCompanyId
+        actorExtension=$actorExtension
+        participants=$participantExtensions
+        ========================================
+        """.trimIndent()
+        )
+
+        if (meetingCompanyId <= 0) {
+            val message =
+                "Your company ID is missing. Reload your account and try again."
+
+            meetingsError =
+                message
+
+            uiState =
+                uiState.copy(
+                    status = message
+                )
+
+            Log.e(
+                "WORKDESK_TEAM_CALL",
+                message
+            )
+
+            return
+        }
+
+        if (actorExtension.isBlank()) {
+            val message =
+                "Your extension is missing."
+
+            meetingsError =
+                message
+
+            uiState =
+                uiState.copy(
+                    status = message
+                )
+
+            Log.e(
+                "WORKDESK_TEAM_CALL",
+                message
+            )
+
+            return
+        }
+
+        if (participantExtensions.isEmpty()) {
+            val message =
+                "There are no other assignees available for this meeting."
+
+            meetingsError =
+                message
+
+            uiState =
+                uiState.copy(
+                    status = message
+                )
+
+            Log.e(
+                "WORKDESK_TEAM_CALL",
+                message
+            )
+
+            return
+        }
+
+        lifecycleScope.launch {
+            meetingActionLoading =
+                true
+
+            meetingActiveAction =
+                "workdesk_assignee_meeting"
+
+            meetingsError =
+                ""
+
+            try {
+                val request =
+                    CreateMeetingRequest(
+                        title =
+                            "Task Meeting: $cleanTaskTitle",
+
+                        description =
+                            buildString {
+                                appendLine(
+                                    "Instant meeting for WorkDesk task."
+                                )
+
+                                if (task.taskId.isNotBlank()) {
+                                    appendLine(
+                                        "Task ID: ${task.taskId}"
+                                    )
+                                }
+
+                                /*
+                                 * Preserve the originating task company for
+                                 * reference without using it as the meeting owner.
+                                 */
+                                if (task.companyId > 0) {
+                                    appendLine(
+                                        "Task company ID: ${task.companyId}"
+                                    )
+                                }
+                            }.trim(),
+
+                        createdByExtension =
+                            actorExtension,
+
+                        participantExtensions =
+                            participantExtensions,
+
+                        isInstant =
+                            true,
+
+                        isRecorded =
+                            false
+                    )
+
+                Log.d(
+                    "WORKDESK_TEAM_CALL",
+                    """
+                CREATE REQUEST
+                endpointCompanyId=$meetingCompanyId
+                createdByExtension=${request.createdByExtension}
+                participants=${request.participantExtensions}
+                title=${request.title}
+                """.trimIndent()
+                )
+
+                val result =
+                    ApiClient.api.createMeeting(
+                        companyId =
+                            meetingCompanyId,
+
+                        request =
+                            request
+                    )
+
+                Log.d(
+                    "WORKDESK_TEAM_CALL",
+                    """
+                CREATE RESPONSE
+                success=${result.success}
+                meetingId=${result.meetingId}
+                conferenceNumber=${result.conferenceNumber}
+                message=${result.message}
+                """.trimIndent()
+                )
+
+                if (!result.success) {
+                    throw IllegalStateException(
+                        result.message
+                            ?: "The assignee meeting could not be created."
+                    )
+                }
+
+                if (result.meetingId.isBlank()) {
+                    throw IllegalStateException(
+                        "The meeting was created without a meeting ID."
+                    )
+                }
+
+                selectedMeeting =
+                    null
+
+                meetingLiveMembers =
+                    emptyList()
+
+                uiState =
+                    uiState.copy(
+                        selectedMeetingId =
+                            result.meetingId,
+
+                        selectedMeetingTitle =
+                            result.title.ifBlank {
+                                "Task Meeting: $cleanTaskTitle"
+                            },
+
+                        selectedMeetingConferenceNumber =
+                            result.conferenceNumber,
+
+                        currentScreen =
+                            Screen.MeetingDetail,
+
+                        status =
+                            result.message
+                                ?: "Assignee meeting created"
+                    )
+
+                /*
+                 * Use the host company as fallback because that is now
+                 * the company that owns the generated meeting.
+                 */
+                loadSelectedMeeting(
+                    meetingId =
+                        result.meetingId,
+
+                    fallbackCompanyId =
+                        meetingCompanyId
+                )
+
+                loadMeetings()
+
+            } catch (httpException: retrofit2.HttpException) {
+                val errorBody =
+                    try {
+                        httpException
+                            .response()
+                            ?.errorBody()
+                            ?.string()
+                            .orEmpty()
+                    } catch (_: Exception) {
+                        ""
+                    }
+
+                val message =
+                    errorBody.ifBlank {
+                        "Unable to create the assignee meeting. HTTP ${httpException.code()}."
+                    }
+
+                Log.e(
+                    "WORKDESK_TEAM_CALL",
+                    "HTTP ERROR BODY: $errorBody"
+                )
+
+                Log.e(
+                    "WORKDESK_TEAM_CALL",
+                    "Unable to create task meeting",
+                    httpException
+                )
+
+                meetingsError =
+                    message
+
+                uiState =
+                    uiState.copy(
+                        status = message
+                    )
+
+            } catch (exception: Exception) {
+                val message =
+                    exception.message
+                        ?: "Unable to create the assignee meeting."
+
+                Log.e(
+                    "WORKDESK_TEAM_CALL",
+                    "Unable to create task meeting",
+                    exception
+                )
+
+                meetingsError =
+                    message
+
+                uiState =
+                    uiState.copy(
+                        status = message
+                    )
+
+            } finally {
+                meetingActionLoading =
+                    false
+
+                meetingActiveAction =
+                    null
+            }
+        }
+    }
+
+    fun sendWorkDeskAssigneeBroadcast(
+        task: WorkTaskDto,
+        assignees: List<WorkTaskAssigneeDto>,
+        message: String,
+        onComplete: (Boolean, String) -> Unit
+    ) {
+        val sender =
+            uiState.extension.trim()
+
+        val cleanMessage =
+            message.trim()
+
+        val recipients =
+            assignees
+                .map { it.extensionNumber.trim() }
+                .filter { it.isNotBlank() }
+                .filterNot {
+                    it.equals(
+                        sender,
+                        ignoreCase = true
+                    )
+                }
+                .distinctBy { it.lowercase() }
+
+        if (sender.isBlank()) {
+            onComplete(
+                false,
+                "Your extension is missing."
+            )
+            return
+        }
+
+        if (cleanMessage.isBlank()) {
+            onComplete(
+                false,
+                "Enter a broadcast message."
+            )
+            return
+        }
+
+        if (recipients.isEmpty()) {
+            onComplete(
+                false,
+                "There are no other assignees to message."
+            )
+            return
+        }
+
+        lifecycleScope.launch {
+            val fullMessage =
+                buildString {
+                    append("[WorkDesk: ")
+                    append(
+                        task.title
+                            .trim()
+                            .ifBlank {
+                                "Task"
+                            }
+                    )
+                    appendLine("]")
+                    append(cleanMessage)
+                }
+
+            var sentCount = 0
+            val failedRecipients =
+                mutableListOf<String>()
+
+            Log.d(
+                "WORKDESK_BROADCAST",
+                "Sending task ${task.taskId} broadcast from $sender to $recipients"
+            )
+
+            recipients.forEach { recipient ->
+                val messageId =
+                    UUID.randomUUID().toString()
+
+                val now =
+                    System.currentTimeMillis()
+
+                try {
+                    dao.insertMessage(
+                        ChatMessageEntity(
+                            messageId = messageId,
+                            conversationId = recipient,
+                            sender = sender,
+                            body = fullMessage,
+                            isMine = true,
+                            sentAt = now,
+                            status =
+                                MessageStatus.Sending.name,
+                            isDeleted = false,
+                            reaction = null,
+                            replyToId = null,
+                            replyPreview = null
+                        )
+                    )
+
+                    dao.saveConversation(
+                        ConversationEntity(
+                            extension = recipient,
+                            lastMessage = fullMessage,
+                            lastMessageAt = now,
+                            unreadCount = 0
+                        )
+                    )
+
+                    ApiClient.api.saveChatMessage(
+                        SaveChatMessageRequest(
+                            messageId = messageId,
+                            conversationId =
+                                getConversationId(
+                                    sender,
+                                    recipient
+                                ),
+                            senderExtension = sender,
+                            receiverExtension = recipient,
+                            body = fullMessage,
+                            status =
+                                MessageStatus.Sent.name,
+                            isDeleted = false,
+                            reaction = null,
+                            replyToId = null,
+                            replyPreview = null
+                        )
+                    )
+
+                    dao.updateMessageStatus(
+                        messageId,
+                        MessageStatus.Sent.name
+                    )
+
+                    sentCount += 1
+
+                    Log.d(
+                        "WORKDESK_BROADCAST",
+                        "Broadcast sent to $recipient as $messageId"
+                    )
+
+                } catch (exception: Exception) {
+                    failedRecipients.add(recipient)
+
+                    dao.updateMessageStatus(
+                        messageId,
+                        MessageStatus.Failed.name
+                    )
+
+                    Log.e(
+                        "WORKDESK_BROADCAST",
+                        "Broadcast failed for $recipient",
+                        exception
+                    )
+                }
+            }
+
+            loadConversations()
+
+            val success =
+                failedRecipients.isEmpty()
+
+            val resultMessage =
+                when {
+                    success ->
+                        "Broadcast sent to $sentCount assignee${if (sentCount == 1) "" else "s"}."
+
+                    sentCount > 0 ->
+                        "Broadcast sent to $sentCount assignee${if (sentCount == 1) "" else "s"}; failed for ${failedRecipients.joinToString()}."
+
+                    else ->
+                        "Broadcast failed for all assignees."
+                }
+
+            uiState =
+                uiState.copy(
+                    status = resultMessage
+                )
+
+            onComplete(
+                success || sentCount > 0,
+                resultMessage
+            )
+        }
+    }
+
     private fun loadMeetings() {
         val companyId = uiState.companyId
         val actorExtension = uiState.extension.trim()

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -43,6 +44,11 @@ fun WorkDeskTaskDetailView(
     onDownloadTaskReport: (WorkTaskDto) -> Unit,
 ) {
     val displayTask = detail?.task ?: task
+    val activity = LocalContext.current as? MainActivity
+    var showBroadcastDialog by remember { mutableStateOf(false) }
+    var broadcastMessage by remember { mutableStateOf("") }
+    var broadcastSending by remember { mutableStateOf(false) }
+    var broadcastError by remember { mutableStateOf("") }
 
     val resolvedTeamLeadExtension =
         displayTask.teamLeadExtension.ifBlank {
@@ -159,6 +165,26 @@ fun WorkDeskTaskDetailView(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            WorkDeskAssigneeCommunicationSection(
+                task = resolvedDisplayTask,
+                assignees = detail.assignees,
+                currentExtension = extensionNumber,
+                meetingLoading = false,
+                onCallAssignees = {
+                    activity?.startWorkDeskAssigneeMeeting(
+                        task = resolvedDisplayTask,
+                        assignees = detail.assignees
+                    )
+                },
+                onBroadcastAssignees = {
+                    broadcastError = ""
+                    broadcastMessage = ""
+                    showBroadcastDialog = true
+                }
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             WorkDeskInfoSection(
                 task = resolvedDisplayTask,
                 contacts = contacts
@@ -226,6 +252,152 @@ fun WorkDeskTaskDetailView(
             Spacer(modifier = Modifier.height(24.dp))
         }
     }
+    if (showBroadcastDialog) {
+        val recipients =
+            detail.assignees
+                .map { it.extensionNumber.trim() }
+                .filter { it.isNotBlank() }
+                .filterNot {
+                    it.equals(
+                        extensionNumber.trim(),
+                        ignoreCase = true
+                    )
+                }
+                .distinctBy { it.lowercase() }
+
+        AlertDialog(
+            onDismissRequest = {
+                if (!broadcastSending) {
+                    showBroadcastDialog = false
+                }
+            },
+            icon = {
+                Icon(
+                    Icons.Default.Campaign,
+                    contentDescription = null,
+                    tint = SIPCoreColors.Primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Broadcast to Assignees",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        text = "${recipients.size} recipient${if (recipients.size == 1) "" else "s"}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    recipients.forEach { recipient ->
+                        Text(
+                            text = "• ${workDeskDisplayName(recipient, contacts)}",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    OutlinedTextField(
+                        value = broadcastMessage,
+                        onValueChange = {
+                            broadcastMessage = it
+                            broadcastError = ""
+                        },
+                        label = {
+                            Text("Message")
+                        },
+                        placeholder = {
+                            Text("Enter the message for all assignees")
+                        },
+                        minLines = 4,
+                        maxLines = 8,
+                        enabled = !broadcastSending,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (broadcastError.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = broadcastError,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled =
+                        !broadcastSending &&
+                                broadcastMessage.trim().isNotBlank() &&
+                                recipients.isNotEmpty(),
+                    onClick = {
+                        val cleanMessage = broadcastMessage.trim()
+
+                        if (cleanMessage.isBlank()) {
+                            broadcastError = "Enter a message."
+                            return@Button
+                        }
+
+                        broadcastSending = true
+                        broadcastError = ""
+
+                        activity?.sendWorkDeskAssigneeBroadcast(
+                            task = resolvedDisplayTask,
+                            assignees = detail.assignees,
+                            message = cleanMessage
+                        ) { success, resultMessage ->
+                            broadcastSending = false
+
+                            if (success) {
+                                showBroadcastDialog = false
+                                broadcastMessage = ""
+                            } else {
+                                broadcastError = resultMessage
+                            }
+                        } ?: run {
+                            broadcastSending = false
+                            broadcastError = "Unable to access the application activity."
+                        }
+                    }
+                ) {
+                    if (broadcastSending) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+
+                    Text(
+                        if (broadcastSending) {
+                            "Sending..."
+                        } else {
+                            "Send Broadcast"
+                        }
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !broadcastSending,
+                    onClick = {
+                        showBroadcastDialog = false
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
 }
 
 @Composable
@@ -541,6 +713,81 @@ private fun WorkDeskAssigneesSection(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun WorkDeskAssigneeCommunicationSection(
+    task: WorkTaskDto,
+    assignees: List<WorkTaskAssigneeDto>,
+    currentExtension: String,
+    meetingLoading: Boolean,
+    onCallAssignees: () -> Unit,
+    onBroadcastAssignees: () -> Unit
+) {
+    val recipients =
+        assignees
+            .map { it.extensionNumber.trim() }
+            .filter { it.isNotBlank() }
+            .filterNot {
+                it.equals(
+                    currentExtension.trim(),
+                    ignoreCase = true
+                )
+            }
+            .distinctBy { it.lowercase() }
+
+    WorkDeskCollapsibleSectionCard(
+        title = "Assignee Communication",
+        initiallyExpanded = true
+    ) {
+        Text(
+            text =
+                if (recipients.isEmpty()) {
+                    "There are no other assignees available."
+                } else {
+                    "Start an instant meeting or send one message to all ${recipients.size} assignee${if (recipients.size == 1) "" else "s"}."
+                },
+            color = Color.White.copy(alpha = 0.65f),
+            style = MaterialTheme.typography.bodySmall
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            WorkDeskActionButton(
+                title =
+                    if (meetingLoading) {
+                        "Starting..."
+                    } else {
+                        "Call Assignees"
+                    },
+                icon = Icons.Default.Groups,
+                color = Color(0xFF22C55E),
+                modifier = Modifier.weight(1f),
+                onClick = onCallAssignees
+            )
+
+            WorkDeskActionButton(
+                title = "Broadcast",
+                icon = Icons.Default.Campaign,
+                color = SIPCoreColors.Primary,
+                modifier = Modifier.weight(1f),
+                onClick = onBroadcastAssignees
+            )
+        }
+
+        if (recipients.isEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = "Add at least one other assignee to use these actions.",
+                color = Color(0xFFFACC15),
+                style = MaterialTheme.typography.labelSmall
+            )
         }
     }
 }

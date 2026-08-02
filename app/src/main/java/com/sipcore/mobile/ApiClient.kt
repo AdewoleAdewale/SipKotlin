@@ -1034,16 +1034,38 @@ data class WorkTaskCreatorDto(
 
 
 data class CreateMeetingRequest(
+    @SerializedName(value = "title", alternate = ["Title"])
     val title: String,
+
+    @SerializedName(value = "description", alternate = ["Description"])
     val description: String = "",
+
+    @SerializedName(value = "createdByExtension", alternate = ["hostExtension", "host_extension", "CreatedByExtension"])
     val createdByExtension: String,
+
+    @SerializedName(value = "participantExtensions", alternate = ["participants", "invitedExtensions", "ParticipantExtensions"])
     val participantExtensions: List<String> = emptyList(),
+
+    @SerializedName(value = "startDateTime", alternate = ["StartDateTime", "startedAt"])
     val startDateTime: String? = null,
+
+    @SerializedName(value = "endDateTime", alternate = ["EndDateTime", "endedAt"])
     val endDateTime: String? = null,
+
+    @SerializedName(value = "isInstant", alternate = ["IsInstant", "instant"])
     val isInstant: Boolean = true,
+
+    @SerializedName(value = "isRecorded", alternate = ["IsRecorded", "recorded"])
     val isRecorded: Boolean = false,
+
+    @SerializedName(value = "autoDeleteAfterEnd", alternate = ["AutoDeleteAfterEnd"])
     val autoDeleteAfterEnd: Boolean = true,
-    val maxMembers: Int = 0
+
+    @SerializedName(value = "maxMembers", alternate = ["MaxMembers", "limit"])
+    val maxMembers: Int = 0,
+
+    @SerializedName(value = "companyId", alternate = ["CompanyId"])
+    val companyId: Int? = null
 )
 
 data class MeetingActionRequest(
