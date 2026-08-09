@@ -586,6 +586,12 @@ interface SipCoreApiService {
         @Path("meetingId") meetingId: String,
         @Body request: MeetingMediaTokenRequest
     ): MeetingMediaTokenResponse
+
+    @GET("api/pstn/app-wallet")
+    suspend fun getPstnWallet(
+        @Query("companyId") companyId: Int,
+        @Query("extension") extension: String
+    ): PstnWalletResponse
 }
 
 data class ApiSuccessResponse(
@@ -1282,4 +1288,28 @@ data class MeetingMediaTokenResponse(
     val canSubscribe: Boolean = true,
     val roomName: String = "",
     val expiresAtUtc: String? = null
+)
+
+data class PstnWalletResponse(
+    val success: Boolean = false,
+    val wallet: PstnWalletDto? = null,
+    val did: PstnDidDto? = null,
+    val estimatedOutboundMinutes: Double = 0.0,
+    val estimatedInboundMinutes: Double = 0.0
+)
+
+data class PstnWalletDto(
+    val currency: String = "NGN",
+    val balance: Double = 0.0,
+    val availableBalance: Double = 0.0,
+    val isActive: Boolean = false
+)
+
+data class PstnDidDto(
+    val number: String = "",
+    val status: String = "",
+    val outboundRatePerMinute: Double = 0.0,
+    val inboundRatePerMinute: Double = 0.0,
+    val allowOutbound: Boolean = false,
+    val allowInbound: Boolean = false
 )

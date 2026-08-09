@@ -15,3 +15,10 @@ data class ContactUi(
     val email: String? = null,
     val lastSeenUtc: String? = null,
 )
+
+data class PhoneContactUi(
+    val id: String,
+    val displayName: String,
+    val phoneNumber: String,
+    val normalizedNumber: String = ""
+)

@@ -123,6 +123,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.media3.common.util.Log
 
+
 private fun formatDuration(seconds: Int): String {
     val mins = seconds / 60
     val secs = seconds % 60
@@ -153,6 +154,7 @@ fun SIPCoreApp(
     onSpeaker: (Boolean) -> Unit,
     onNewMessage: () -> Unit,
     contacts: List<ContactUi>,
+    phoneContacts: List<PhoneContactUi>,
     resolvedExtensions:
     Map<String, ResolveExtensionResponse> =
         emptyMap(),
@@ -354,6 +356,10 @@ fun SIPCoreApp(
     onSearchChatMessages: (String) -> Unit,
     onLoadMoreChatSearchResults: () -> Unit,
     onOpenChatSearchResult: (ChatMessageSearchResultDto) -> Unit,
+    pstnWallet: PstnWalletResponse?,
+    pstnWalletLoading: Boolean,
+    pstnWalletError: String,
+    onRefreshPstnWallet: () -> Unit,
 ) {
     if (state.currentScreen == Screen.Login) {
 
@@ -446,6 +452,7 @@ fun SIPCoreApp(
                     Screen.Contacts ->
                         ContactsScreen(
                             contacts = contacts,
+                            phoneContacts = phoneContacts,
                             onBack = onBackToDialPad,
                             onOpenMessages = onOpenMessages,
                             onOpenHistory = onOpenHistory,
@@ -733,14 +740,32 @@ fun SIPCoreApp(
                     Screen.Settings -> {
                         SettingsScreen(
                             extension = state.extension,
+
                             outboundNumber = state.outboundNumber,
-                            hasOutboundNumber = state.outboundNumber.isNotBlank(),
-                            voicemailEnabled = state.voicemailEnabled,
-                            callRecordingEnabled = state.callRecordingEnabled,
-                            isPremiumUser = state.isPremiumUser,
-                            onBack = onBackToDialPad,
-                            onChangePassword = onChangePassword,
-                            onOpenDrawer = onOpenDrawer
+
+                            hasOutboundNumber =
+                                state.outboundNumber.isNotBlank(),
+
+                            pstnWallet =
+                                pstnWallet,
+
+                            pstnWalletLoading =
+                                pstnWalletLoading,
+
+                            pstnWalletError =
+                                pstnWalletError,
+
+                            onRefreshPstnWallet =
+                                onRefreshPstnWallet,
+
+                            onBack =
+                                onBackToDialPad,
+
+                            onChangePassword =
+                                onChangePassword,
+
+                            onOpenDrawer =
+                                onOpenDrawer
                         )
                     }
 
@@ -1184,7 +1209,7 @@ fun LoginScreen(
     isLoggingIn: Boolean = false,
     onLogin: (String, String, String) -> Unit
 ) {
-    val domain = "4.206.202.181"
+    val domain = "4.206.202.181:5083"
 
     var extension by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -6788,6 +6813,7 @@ fun ProfileInfoRow(
 @Composable
 fun ContactsScreen(
     contacts: List<ContactUi>,
+    phoneContacts: List<PhoneContactUi>,
     onBack: () -> Unit,
     onOpenMessages: () -> Unit,
     onOpenHistory: () -> Unit,
@@ -6799,6 +6825,10 @@ fun ContactsScreen(
 ) {
     var search by remember {
         mutableStateOf("")
+    }
+
+    var selectedTab by remember {
+        mutableStateOf(ContactsTab.SIPCORE)
     }
 
     var showCreateContact by remember {
@@ -6816,73 +6846,172 @@ fun ContactsScreen(
     val cleanSearch =
         search.trim()
 
-    val filtered =
-        contacts.filter { contact ->
-            cleanSearch.isBlank() ||
-                    contact.displayName.contains(
-                        cleanSearch,
-                        ignoreCase = true
-                    ) ||
-                    contact.extension.contains(
-                        cleanSearch,
-                        ignoreCase = true
-                    ) ||
-                    contact.companyName.contains(
-                        cleanSearch,
-                        ignoreCase = true
-                    ) ||
-                    contact.status.contains(
-                        cleanSearch,
-                        ignoreCase = true
-                    )
+    // ---------------------------------------------------------
+    // SIPCORE CONTACT FILTERING
+    // ---------------------------------------------------------
+
+    val filteredSipCoreContacts =
+        remember(
+            contacts,
+            cleanSearch
+        ) {
+            contacts.filter { contact ->
+
+                cleanSearch.isBlank() ||
+
+                        contact.displayName.contains(
+                            cleanSearch,
+                            ignoreCase = true
+                        ) ||
+
+                        contact.extension.contains(
+                            cleanSearch,
+                            ignoreCase = true
+                        ) ||
+
+                        contact.companyName.contains(
+                            cleanSearch,
+                            ignoreCase = true
+                        ) ||
+
+                        contact.status.contains(
+                            cleanSearch,
+                            ignoreCase = true
+                        )
+            }
         }
 
     val myCompanyContacts =
-        filtered
-            .filter { contact ->
-                !contact.isExternal
-            }
-            .sortedWith(
-                compareBy(
-                    { it.displayName.lowercase() },
-                    { it.extension.lowercase() }
+        remember(
+            filteredSipCoreContacts
+        ) {
+            filteredSipCoreContacts
+                .filter { contact ->
+                    !contact.isExternal
+                }
+                .sortedWith(
+                    compareBy(
+                        {
+                            it.displayName
+                                .lowercase()
+                        },
+                        {
+                            it.extension
+                                .lowercase()
+                        }
+                    )
                 )
-            )
+        }
 
     val externalContacts =
-        filtered
-            .filter { contact ->
-                contact.isExternal
-            }
-            .groupBy { contact ->
-                contact.companyName
-                    .trim()
-                    .ifBlank {
-                        "External Company"
-                    }
-            }
-            .toSortedMap(
-                String.CASE_INSENSITIVE_ORDER
-            )
+        remember(
+            filteredSipCoreContacts
+        ) {
+            filteredSipCoreContacts
+                .filter { contact ->
+                    contact.isExternal
+                }
+                .groupBy { contact ->
+
+                    contact.companyName
+                        .trim()
+                        .ifBlank {
+                            "External Company"
+                        }
+                }
+                .toSortedMap(
+                    String.CASE_INSENSITIVE_ORDER
+                )
+        }
+
+    // ---------------------------------------------------------
+    // PHONEBOOK FILTERING
+    // ---------------------------------------------------------
+
+    val filteredPhoneContacts =
+        remember(
+            phoneContacts,
+            cleanSearch
+        ) {
+            phoneContacts
+                .filter { contact ->
+
+                    cleanSearch.isBlank() ||
+
+                            contact.displayName.contains(
+                                cleanSearch,
+                                ignoreCase = true
+                            ) ||
+
+                            contact.phoneNumber.contains(
+                                cleanSearch,
+                                ignoreCase = true
+                            ) ||
+
+                            contact.normalizedNumber.contains(
+                                cleanSearch,
+                                ignoreCase = true
+                            )
+                }
+                .sortedWith(
+                    compareBy(
+                        {
+                            it.displayName
+                                .lowercase()
+                        },
+                        {
+                            it.phoneNumber
+                        }
+                    )
+                )
+        }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                SIPCoreColors.Background
-            )
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(
+                    SIPCoreColors.Background
+                )
     ) {
+
+        // -----------------------------------------------------
+        // HEADER
+        // -----------------------------------------------------
+
         SipCoreHeader(
-            onOpenDrawer = onOpenDrawer
+            onOpenDrawer =
+                onOpenDrawer
         )
 
         Spacer(
-            modifier = Modifier.height(18.dp)
+            modifier =
+                Modifier.height(18.dp)
         )
 
+        // -----------------------------------------------------
+        // PAGE TITLE
+        // -----------------------------------------------------
+
         ContactsTitleSection(
-            contactCount = contacts.size,
+            contactCount =
+                if (
+                    selectedTab ==
+                    ContactsTab.SIPCORE
+                ) {
+                    contacts.size
+                } else {
+                    phoneContacts.size
+                },
+
             onCreateContact = {
+
+                // Creating contacts remains a SIPCore action.
+                // Phonebook modifications are intentionally
+                // not handled from this screen.
+                selectedTab =
+                    ContactsTab.SIPCORE
+
                 newName = ""
                 newExtension = ""
                 showCreateContact = true
@@ -6890,136 +7019,437 @@ fun ContactsScreen(
         )
 
         Spacer(
-            modifier = Modifier.height(18.dp)
+            modifier =
+                Modifier.height(16.dp)
         )
 
+        // -----------------------------------------------------
+        // CONTACT SOURCE SWITCHER
+        // -----------------------------------------------------
+
+        ContactsSourceSelector(
+            selectedTab =
+                selectedTab,
+
+            sipCoreCount =
+                contacts.size,
+
+            phonebookCount =
+                phoneContacts.size,
+
+            onSelectSipCore = {
+                selectedTab =
+                    ContactsTab.SIPCORE
+
+                search = ""
+            },
+
+            onSelectPhonebook = {
+                selectedTab =
+                    ContactsTab.PHONEBOOK
+
+                search = ""
+            }
+        )
+
+        Spacer(
+            modifier =
+                Modifier.height(16.dp)
+        )
+
+        // -----------------------------------------------------
+        // SEARCH
+        // -----------------------------------------------------
+
         ContactsSearchField(
-            value = search,
+            value =
+                search,
+
             onValueChange = {
                 search = it
             }
         )
 
         Spacer(
-            modifier = Modifier.height(20.dp)
+            modifier =
+                Modifier.height(18.dp)
         )
 
+        // -----------------------------------------------------
+        // LIST
+        // -----------------------------------------------------
+
         LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
-                bottom = 20.dp
-            ),
+            modifier =
+                Modifier.weight(1f),
+
+            contentPadding =
+                PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    bottom = 20.dp
+                ),
+
             verticalArrangement =
-                Arrangement.spacedBy(12.dp)
+                Arrangement.spacedBy(
+                    12.dp
+                )
         ) {
-            if (filtered.isEmpty()) {
-                item {
-                    EmptyContactsCard(
-                        searchText = cleanSearch
-                    )
-                }
-            }
 
-            if (myCompanyContacts.isNotEmpty()) {
-                item {
-                    ContactSectionTitle(
-                        title = "My Company",
-                        contactCount =
-                            myCompanyContacts.size,
-                        isExternal = false
-                    )
-                }
+            // =================================================
+            // SIPCORE TAB
+            // =================================================
 
-                items(
-                    items = myCompanyContacts,
-                    key = { contact ->
-                        "internal-${contact.extension}"
-                    }
-                ) { contact ->
-                    ContactCard(
-                        contact = contact,
-                        onCallContact =
-                            onCallContact,
-                        onMessageContact =
-                            onMessageContact
-                    )
-                }
-            }
+            if (
+                selectedTab ==
+                ContactsTab.SIPCORE
+            ) {
 
-            externalContacts.forEach {
-                    (
-                        companyName,
-                        companyContacts
-                    ) ->
-
-                item(
-                    key = "company-$companyName"
+                if (
+                    filteredSipCoreContacts
+                        .isEmpty()
                 ) {
-                    ContactSectionTitle(
-                        title = companyName,
-                        contactCount =
-                            companyContacts.size,
-                        isExternal = true
-                    )
+                    item(
+                        key =
+                            "sipcore-empty"
+                    ) {
+                        EmptyContactsCard(
+                            searchText =
+                                cleanSearch
+                        )
+                    }
                 }
 
-                items(
-                    items =
-                        companyContacts.sortedWith(
-                            compareBy(
-                                {
-                                    it.displayName
-                                        .lowercase()
+                // ---------------------------------------------
+                // MY COMPANY
+                // ---------------------------------------------
+
+                if (
+                    myCompanyContacts
+                        .isNotEmpty()
+                ) {
+
+                    item(
+                        key =
+                            "my-company-title"
+                    ) {
+                        ContactSectionTitle(
+                            title =
+                                "My Company",
+
+                            contactCount =
+                                myCompanyContacts.size,
+
+                            isExternal =
+                                false
+                        )
+                    }
+
+                    items(
+                        items =
+                            myCompanyContacts,
+
+                        key = { contact ->
+
+                            buildString {
+                                append(
+                                    "internal-"
+                                )
+
+                                append(
+                                    contact.companyId
+                                )
+
+                                append("-")
+
+                                append(
+                                    contact.extension
+                                )
+                            }
+                        }
+                    ) { contact ->
+
+                        ContactCard(
+                            contact =
+                                contact,
+
+                            onCallContact = {
+                                    extension ->
+
+                                if (
+                                    contact.canCall &&
+                                    extension.isNotBlank()
+                                ) {
+                                    onCallContact(
+                                        extension.trim()
+                                    )
+                                }
+                            },
+
+                            onMessageContact = {
+                                    extension ->
+
+                                if (
+                                    contact.canMessage &&
+                                    extension.isNotBlank()
+                                ) {
+                                    onMessageContact(
+                                        extension.trim()
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+
+                // ---------------------------------------------
+                // FEDERATED / EXTERNAL COMPANIES
+                // ---------------------------------------------
+
+                externalContacts
+                    .forEach {
+                            (
+                                companyName,
+                                companyContacts
+                            ) ->
+
+                        item(
+                            key =
+                                "company-$companyName"
+                        ) {
+                            ContactSectionTitle(
+                                title =
+                                    companyName,
+
+                                contactCount =
+                                    companyContacts.size,
+
+                                isExternal =
+                                    true
+                            )
+                        }
+
+                        items(
+                            items =
+                                companyContacts
+                                    .sortedWith(
+                                        compareBy(
+                                            {
+                                                it.displayName
+                                                    .lowercase()
+                                            },
+                                            {
+                                                it.extension
+                                                    .lowercase()
+                                            }
+                                        )
+                                    ),
+
+                            key = { contact ->
+
+                                buildString {
+                                    append(
+                                        "external-"
+                                    )
+
+                                    append(
+                                        companyName
+                                    )
+
+                                    append("-")
+
+                                    append(
+                                        contact.companyId
+                                    )
+
+                                    append("-")
+
+                                    append(
+                                        contact.extension
+                                    )
+                                }
+                            }
+                        ) { contact ->
+
+                            ContactCard(
+                                contact =
+                                    contact,
+
+                                onCallContact = {
+                                        extension ->
+
+                                    if (
+                                        contact.canCall &&
+                                        extension.isNotBlank()
+                                    ) {
+                                        onCallContact(
+                                            extension.trim()
+                                        )
+                                    }
                                 },
-                                {
-                                    it.extension
-                                        .lowercase()
+
+                                onMessageContact = {
+                                        extension ->
+
+                                    if (
+                                        contact.canMessage &&
+                                        extension.isNotBlank()
+                                    ) {
+                                        onMessageContact(
+                                            extension.trim()
+                                        )
+                                    }
                                 }
                             )
-                        ),
-                    key = { contact ->
-                        "external-${companyName}-${contact.extension}"
+                        }
                     }
-                ) { contact ->
-                    ContactCard(
-                        contact = contact,
-                        onCallContact =
-                            onCallContact,
-                        onMessageContact =
-                            onMessageContact
+            }
+
+            // =================================================
+            // PHONEBOOK TAB
+            // =================================================
+
+            if (
+                selectedTab ==
+                ContactsTab.PHONEBOOK
+            ) {
+
+                item(
+                    key =
+                        "phonebook-heading"
+                ) {
+                    PhonebookSectionHeader(
+                        contactCount =
+                            filteredPhoneContacts.size
                     )
+                }
+
+                if (
+                    filteredPhoneContacts
+                        .isEmpty()
+                ) {
+
+                    item(
+                        key =
+                            "phonebook-empty"
+                    ) {
+                        PhonebookEmptyCard(
+                            searchText =
+                                cleanSearch
+                        )
+                    }
+
+                } else {
+
+                    items(
+                        items =
+                            filteredPhoneContacts,
+
+                        key = { contact ->
+
+                            buildString {
+                                append(
+                                    "phone-"
+                                )
+
+                                append(
+                                    contact.id
+                                )
+
+                                append("-")
+
+                                append(
+                                    contact.phoneNumber
+                                )
+                            }
+                        }
+                    ) { contact ->
+
+                        PhoneContactCard(
+                            contact =
+                                contact,
+
+                            onCall = {
+                                    number ->
+
+                                val callableNumber =
+                                    normalizePhonebookNumber(
+                                        number
+                                    )
+
+                                if (
+                                    callableNumber
+                                        .isNotBlank()
+                                ) {
+                                    onCallContact(
+                                        callableNumber
+                                    )
+                                }
+                            }
+                        )
+                    }
                 }
             }
 
-            item {
+            item(
+                key =
+                    "contacts-bottom-space"
+            ) {
                 Spacer(
-                    modifier = Modifier.height(70.dp)
+                    modifier =
+                        Modifier.height(
+                            70.dp
+                        )
                 )
             }
         }
 
+        // -----------------------------------------------------
+        // BOTTOM NAV
+        // -----------------------------------------------------
+
         SIPCoreBottomNav(
-            selected = Screen.Contacts,
-            onOpenDialer = onBack,
+            selected =
+                Screen.Contacts,
+
+            onOpenDialer =
+                onBack,
+
             onOpenContacts = {},
-            onOpenMessages = onOpenMessages,
-            onOpenHistory = onOpenHistory
+
+            onOpenMessages =
+                onOpenMessages,
+
+            onOpenHistory =
+                onOpenHistory
         )
     }
 
-    if (showCreateContact) {
+    // ---------------------------------------------------------
+    // CREATE SIPCORE CONTACT
+    // ---------------------------------------------------------
+
+    if (
+        showCreateContact
+    ) {
+
         CreateContactDialog(
-            name = newName,
-            extension = newExtension,
+            name =
+                newName,
+
+            extension =
+                newExtension,
+
             onNameChange = {
                 newName = it
             },
+
             onExtensionChange = {
                 newExtension = it
             },
+
             onConfirm = {
+
                 val cleanName =
                     newName.trim()
 
@@ -7030,6 +7460,7 @@ fun ContactsScreen(
                     cleanName.isNotBlank() &&
                     cleanExtension.isNotBlank()
                 ) {
+
                     onCreateContact(
                         cleanExtension,
                         cleanName
@@ -7037,15 +7468,945 @@ fun ContactsScreen(
 
                     newName = ""
                     newExtension = ""
-                    showCreateContact = false
+
+                    showCreateContact =
+                        false
                 }
             },
+
             onDismiss = {
+
                 newName = ""
                 newExtension = ""
-                showCreateContact = false
+
+                showCreateContact =
+                    false
             }
         )
+    }
+}
+
+
+// =============================================================
+// CONTACT SOURCE
+// =============================================================
+
+private enum class ContactsTab {
+    SIPCORE,
+    PHONEBOOK
+}
+
+
+// =============================================================
+// SOURCE SELECTOR
+// =============================================================
+
+@Composable
+private fun ContactsSourceSelector(
+    selectedTab: ContactsTab,
+    sipCoreCount: Int,
+    phonebookCount: Int,
+    onSelectSipCore: () -> Unit,
+    onSelectPhonebook: () -> Unit
+) {
+
+    Card(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = 20.dp
+                ),
+
+        shape =
+            RoundedCornerShape(
+                20.dp
+            ),
+
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    Color.White
+            ),
+
+        elevation =
+            CardDefaults.cardElevation(
+                defaultElevation =
+                    2.dp
+            )
+    ) {
+
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(6.dp),
+
+            horizontalArrangement =
+                Arrangement.spacedBy(
+                    6.dp
+                )
+        ) {
+
+            ContactsSourceButton(
+                title =
+                    "SIPCore",
+
+                subtitle =
+                    "$sipCoreCount contacts",
+
+                icon =
+                    Icons.Default.Business,
+
+                selected =
+                    selectedTab ==
+                            ContactsTab.SIPCORE,
+
+                onClick =
+                    onSelectSipCore,
+
+                modifier =
+                    Modifier.weight(1f)
+            )
+
+            ContactsSourceButton(
+                title =
+                    "Phonebook",
+
+                subtitle =
+                    "$phonebookCount contacts",
+
+                icon =
+                    Icons.Default.Contacts,
+
+                selected =
+                    selectedTab ==
+                            ContactsTab.PHONEBOOK,
+
+                onClick =
+                    onSelectPhonebook,
+
+                modifier =
+                    Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+
+// =============================================================
+// SOURCE BUTTON
+// =============================================================
+
+@Composable
+private fun ContactsSourceButton(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+
+    Surface(
+        modifier =
+            modifier
+                .clip(
+                    RoundedCornerShape(
+                        16.dp
+                    )
+                )
+                .clickable {
+                    onClick()
+                },
+
+        shape =
+            RoundedCornerShape(
+                16.dp
+            ),
+
+        color =
+            if (selected) {
+                SIPCoreColors.Primary
+            } else {
+                Color.Transparent
+            }
+    ) {
+
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = 12.dp,
+                        vertical = 12.dp
+                    ),
+
+            verticalAlignment =
+                Alignment.CenterVertically
+        ) {
+
+            Box(
+                modifier =
+                    Modifier
+                        .size(40.dp)
+                        .clip(
+                            CircleShape
+                        )
+                        .background(
+                            if (selected) {
+                                Color.White
+                                    .copy(
+                                        alpha =
+                                            0.16f
+                                    )
+                            } else {
+                                SIPCoreColors.Primary
+                                    .copy(
+                                        alpha =
+                                            0.10f
+                                    )
+                            }
+                        ),
+
+                contentAlignment =
+                    Alignment.Center
+            ) {
+
+                Icon(
+                    imageVector =
+                        icon,
+
+                    contentDescription =
+                        null,
+
+                    tint =
+                        if (selected) {
+                            Color.White
+                        } else {
+                            SIPCoreColors.Primary
+                        },
+
+                    modifier =
+                        Modifier.size(
+                            21.dp
+                        )
+                )
+            }
+
+            Spacer(
+                modifier =
+                    Modifier.width(
+                        10.dp
+                    )
+            )
+
+            Column(
+                modifier =
+                    Modifier.weight(1f)
+            ) {
+
+                Text(
+                    text =
+                        title,
+
+                    color =
+                        if (selected) {
+                            Color.White
+                        } else {
+                            SIPCoreColors.TextPrimary
+                        },
+
+                    fontWeight =
+                        FontWeight.Bold,
+
+                    fontSize =
+                        14.sp,
+
+                    maxLines =
+                        1
+                )
+
+                Spacer(
+                    modifier =
+                        Modifier.height(
+                            2.dp
+                        )
+                )
+
+                Text(
+                    text =
+                        subtitle,
+
+                    color =
+                        if (selected) {
+                            Color.White
+                                .copy(
+                                    alpha =
+                                        0.72f
+                                )
+                        } else {
+                            SIPCoreColors.TextSecondary
+                        },
+
+                    fontSize =
+                        11.sp,
+
+                    maxLines =
+                        1,
+
+                    overflow =
+                        TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+
+// =============================================================
+// PHONEBOOK SECTION HEADER
+// =============================================================
+
+@Composable
+private fun PhonebookSectionHeader(
+    contactCount: Int
+) {
+
+    Card(
+        modifier =
+            Modifier.fillMaxWidth(),
+
+        shape =
+            RoundedCornerShape(
+                18.dp
+            ),
+
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    SIPCoreColors.Primary
+                        .copy(
+                            alpha =
+                                0.07f
+                        )
+            )
+    ) {
+
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = 16.dp,
+                        vertical = 13.dp
+                    ),
+
+            verticalAlignment =
+                Alignment.CenterVertically
+        ) {
+
+            Box(
+                modifier =
+                    Modifier
+                        .size(42.dp)
+                        .clip(
+                            CircleShape
+                        )
+                        .background(
+                            SIPCoreColors.Primary
+                                .copy(
+                                    alpha =
+                                        0.13f
+                                )
+                        ),
+
+                contentAlignment =
+                    Alignment.Center
+            ) {
+
+                Icon(
+                    imageVector =
+                        Icons.Default.ContactPhone,
+
+                    contentDescription =
+                        null,
+
+                    tint =
+                        SIPCoreColors.Primary,
+
+                    modifier =
+                        Modifier.size(
+                            22.dp
+                        )
+                )
+            }
+
+            Spacer(
+                modifier =
+                    Modifier.width(
+                        12.dp
+                    )
+            )
+
+            Column(
+                modifier =
+                    Modifier.weight(1f)
+            ) {
+
+                Text(
+                    text =
+                        "Phone Contacts",
+
+                    color =
+                        SIPCoreColors.TextPrimary,
+
+                    fontWeight =
+                        FontWeight.Bold,
+
+                    fontSize =
+                        15.sp
+                )
+
+                Text(
+                    text =
+                        "$contactCount contact${if (contactCount == 1) "" else "s"} available",
+
+                    color =
+                        SIPCoreColors.TextSecondary,
+
+                    fontSize =
+                        12.sp
+                )
+            }
+        }
+    }
+}
+
+
+// =============================================================
+// PHONE CONTACT CARD
+// =============================================================
+
+@Composable
+fun PhoneContactCard(
+    contact: PhoneContactUi,
+    onCall: (String) -> Unit
+) {
+
+    val cleanName =
+        contact.displayName
+            .trim()
+            .ifBlank {
+                contact.phoneNumber
+            }
+
+    val callableNumber =
+        contact.normalizedNumber
+            .trim()
+            .ifBlank {
+                normalizePhonebookNumber(
+                    contact.phoneNumber
+                )
+            }
+
+    Card(
+        modifier =
+            Modifier
+                .fillMaxWidth(),
+
+        shape =
+            RoundedCornerShape(
+                20.dp
+            ),
+
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    Color.White
+            ),
+
+        elevation =
+            CardDefaults.cardElevation(
+                defaultElevation =
+                    2.dp
+            )
+    ) {
+
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = 16.dp,
+                        vertical = 14.dp
+                    ),
+
+            verticalAlignment =
+                Alignment.CenterVertically
+        ) {
+
+            // -------------------------------------------------
+            // AVATAR
+            // -------------------------------------------------
+
+            Box(
+                modifier =
+                    Modifier
+                        .size(50.dp)
+                        .clip(
+                            CircleShape
+                        )
+                        .background(
+                            SIPCoreColors.Primary
+                                .copy(
+                                    alpha =
+                                        0.11f
+                                )
+                        ),
+
+                contentAlignment =
+                    Alignment.Center
+            ) {
+
+                Text(
+                    text =
+                        phoneContactInitials(
+                            cleanName
+                        ),
+
+                    color =
+                        SIPCoreColors.Primary,
+
+                    fontWeight =
+                        FontWeight.Bold,
+
+                    fontSize =
+                        16.sp
+                )
+            }
+
+            Spacer(
+                modifier =
+                    Modifier.width(
+                        13.dp
+                    )
+            )
+
+            // -------------------------------------------------
+            // NAME + NUMBER
+            // -------------------------------------------------
+
+            Column(
+                modifier =
+                    Modifier.weight(
+                        1f
+                    )
+            ) {
+
+                Text(
+                    text =
+                        cleanName,
+
+                    color =
+                        SIPCoreColors.TextPrimary,
+
+                    fontWeight =
+                        FontWeight.Bold,
+
+                    fontSize =
+                        15.sp,
+
+                    maxLines =
+                        1,
+
+                    overflow =
+                        TextOverflow.Ellipsis
+                )
+
+                Spacer(
+                    modifier =
+                        Modifier.height(
+                            4.dp
+                        )
+                )
+
+                Row(
+                    verticalAlignment =
+                        Alignment.CenterVertically
+                ) {
+
+                    Icon(
+                        imageVector =
+                            Icons.Default.Phone,
+
+                        contentDescription =
+                            null,
+
+                        tint =
+                            SIPCoreColors.TextSecondary,
+
+                        modifier =
+                            Modifier.size(
+                                14.dp
+                            )
+                    )
+
+                    Spacer(
+                        modifier =
+                            Modifier.width(
+                                5.dp
+                            )
+                    )
+
+                    Text(
+                        text =
+                            contact.phoneNumber,
+
+                        color =
+                            SIPCoreColors.TextSecondary,
+
+                        fontSize =
+                            13.sp,
+
+                        maxLines =
+                            1,
+
+                        overflow =
+                            TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(
+                    modifier =
+                        Modifier.height(
+                            3.dp
+                        )
+                )
+
+                Text(
+                    text =
+                        "Call through SIPCore",
+
+                    color =
+                        SIPCoreColors.Primary,
+
+                    fontSize =
+                        11.sp,
+
+                    fontWeight =
+                        FontWeight.Medium
+                )
+            }
+
+            Spacer(
+                modifier =
+                    Modifier.width(
+                        8.dp
+                    )
+            )
+
+            // -------------------------------------------------
+            // CALL BUTTON
+            // -------------------------------------------------
+
+            Surface(
+                modifier =
+                    Modifier
+                        .size(
+                            46.dp
+                        )
+                        .clickable(
+                            enabled =
+                                callableNumber
+                                    .isNotBlank()
+                        ) {
+
+                            if (
+                                callableNumber
+                                    .isNotBlank()
+                            ) {
+                                onCall(
+                                    callableNumber
+                                )
+                            }
+                        },
+
+                shape =
+                    CircleShape,
+
+                color =
+                    SIPCoreColors.Success
+                        .copy(
+                            alpha =
+                                0.13f
+                        )
+            ) {
+
+                Box(
+                    contentAlignment =
+                        Alignment.Center
+                ) {
+
+                    Icon(
+                        imageVector =
+                            Icons.Default.Call,
+
+                        contentDescription =
+                            "Call $cleanName",
+
+                        tint =
+                            SIPCoreColors.Success,
+
+                        modifier =
+                            Modifier.size(
+                                22.dp
+                            )
+                    )
+                }
+            }
+        }
+    }
+}
+
+
+// =============================================================
+// EMPTY PHONEBOOK
+// =============================================================
+
+@Composable
+private fun PhonebookEmptyCard(
+    searchText: String
+) {
+
+    Card(
+        modifier =
+            Modifier.fillMaxWidth(),
+
+        shape =
+            RoundedCornerShape(
+                22.dp
+            ),
+
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    Color.White
+            )
+    ) {
+
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        28.dp
+                    ),
+
+            horizontalAlignment =
+                Alignment.CenterHorizontally
+        ) {
+
+            Box(
+                modifier =
+                    Modifier
+                        .size(
+                            66.dp
+                        )
+                        .clip(
+                            CircleShape
+                        )
+                        .background(
+                            SIPCoreColors.Primary
+                                .copy(
+                                    alpha =
+                                        0.08f
+                                )
+                        ),
+
+                contentAlignment =
+                    Alignment.Center
+            ) {
+
+                Icon(
+                    imageVector =
+                        Icons.Default.ContactPhone,
+
+                    contentDescription =
+                        null,
+
+                    tint =
+                        SIPCoreColors.Primary,
+
+                    modifier =
+                        Modifier.size(
+                            32.dp
+                        )
+                )
+            }
+
+            Spacer(
+                modifier =
+                    Modifier.height(
+                        14.dp
+                    )
+            )
+
+            Text(
+                text =
+                    if (
+                        searchText.isBlank()
+                    ) {
+                        "No phone contacts available"
+                    } else {
+                        "No phone contacts found"
+                    },
+
+                color =
+                    SIPCoreColors.TextPrimary,
+
+                fontWeight =
+                    FontWeight.Bold,
+
+                fontSize =
+                    16.sp,
+
+                textAlign =
+                    TextAlign.Center
+            )
+
+            Spacer(
+                modifier =
+                    Modifier.height(
+                        6.dp
+                    )
+            )
+
+            Text(
+                text =
+                    if (
+                        searchText.isBlank()
+                    ) {
+                        "Allow SIPCore to access your phone contacts to call saved mobile numbers."
+                    } else {
+                        "No phonebook contact matches \"$searchText\"."
+                    },
+
+                color =
+                    SIPCoreColors.TextSecondary,
+
+                fontSize =
+                    13.sp,
+
+                textAlign =
+                    TextAlign.Center
+            )
+        }
+    }
+}
+
+
+// =============================================================
+// PHONE NUMBER NORMALIZATION
+// =============================================================
+
+private fun normalizePhonebookNumber(
+    number: String
+): String {
+
+    val clean =
+        number
+            .trim()
+            .replace(" ", "")
+            .replace("-", "")
+            .replace("(", "")
+            .replace(")", "")
+            .replace(".", "")
+
+    if (
+        clean.isBlank()
+    ) {
+        return ""
+    }
+
+    /*
+     * Keep + for international numbers because your
+     * FreeSWITCH outbound dialplan can normalize +234,
+     * 234 and Nigerian 0-prefixed numbers.
+     */
+    return buildString {
+
+        clean.forEachIndexed {
+                index,
+                character ->
+
+            when {
+                character.isDigit() -> {
+                    append(
+                        character
+                    )
+                }
+
+                character == '+' &&
+                        index == 0 -> {
+
+                    append("+")
+                }
+            }
+        }
+    }
+}
+
+
+// =============================================================
+// CONTACT INITIALS
+// =============================================================
+
+private fun phoneContactInitials(
+    name: String
+): String {
+
+    val parts =
+        name
+            .trim()
+            .split(
+                Regex("\\s+")
+            )
+            .filter {
+                it.isNotBlank()
+            }
+
+    if (
+        parts.isEmpty()
+    ) {
+        return "?"
+    }
+
+    return when {
+
+        parts.size >= 2 -> {
+
+            buildString {
+                append(
+                    parts[0]
+                        .first()
+                        .uppercaseChar()
+                )
+
+                append(
+                    parts[1]
+                        .first()
+                        .uppercaseChar()
+                )
+            }
+        }
+
+        else -> {
+
+            parts[0]
+                .take(2)
+                .uppercase()
+        }
     }
 }
 
@@ -8031,96 +9392,213 @@ private fun contactInitials(
     }
 }
 
-
 @Composable
 fun SettingsScreen(
     extension: String,
     onBack: () -> Unit,
     onOpenDrawer: () -> Unit = {},
-    onChangePassword: (String, String, String) -> Unit,
+    onChangePassword: (
+        String,
+        String,
+        String
+    ) -> Unit,
+
     outboundNumber: String = "",
     hasOutboundNumber: Boolean = false,
-    voicemailEnabled: Boolean = false,
-    callRecordingEnabled: Boolean = false,
-    isPremiumUser: Boolean = false,
-    onActivateOutboundNumber: (String) -> Unit = {},
-    onToggleVoicemail: (Boolean) -> Unit = {},
-    onToggleCallRecording: (Boolean) -> Unit = {},
-    onUpgradePremium: () -> Unit = {}
+
+    pstnWallet: PstnWalletResponse? = null,
+    pstnWalletLoading: Boolean = false,
+    pstnWalletError: String = "",
+
+    onRefreshPstnWallet: () -> Unit = {}
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
-
-    var currentPassword by remember { mutableStateOf("") }
-    var newPassword by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
-    var activationCode by remember { mutableStateOf("") }
-
-    val tabs = listOf("Password", "Outbound", "Voicemail", "Premium")
-
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = SIPCoreColors.TextPrimary,
-        unfocusedTextColor = SIPCoreColors.TextPrimary,
-        focusedLabelColor = SIPCoreColors.TextPrimary,
-        unfocusedLabelColor = SIPCoreColors.TextPrimary,
-        focusedPlaceholderColor = SIPCoreColors.TextPrimary,
-        unfocusedPlaceholderColor = SIPCoreColors.TextPrimary,
-        focusedBorderColor = SIPCoreColors.Primary,
-        unfocusedBorderColor = SIPCoreColors.Border,
-        cursorColor = SIPCoreColors.Primary
-    )
-
-    LaunchedEffect(outboundNumber) {
-        println("SETTINGS RECEIVED OUTBOUND = $outboundNumber")
+    var selectedTab by remember {
+        mutableIntStateOf(0)
     }
 
+    var currentPassword by remember {
+        mutableStateOf("")
+    }
+
+    var newPassword by remember {
+        mutableStateOf("")
+    }
+
+    var confirmPassword by remember {
+        mutableStateOf("")
+    }
+
+    val tabs =
+        listOf(
+            "Password",
+            "PSTN"
+        )
+
+    val wallet =
+        pstnWallet?.wallet
+
+    val did =
+        pstnWallet?.did
+
+    val effectivePstnNumber =
+        did
+            ?.number
+            ?.trim()
+            ?.takeIf {
+                it.isNotBlank()
+            }
+            ?: outboundNumber
+                .trim()
+
+    val pstnEnabled =
+        effectivePstnNumber
+            .isNotBlank() ||
+                hasOutboundNumber
+
+    val fieldColors =
+        OutlinedTextFieldDefaults.colors(
+            focusedTextColor =
+                SIPCoreColors.TextPrimary,
+
+            unfocusedTextColor =
+                SIPCoreColors.TextPrimary,
+
+            focusedLabelColor =
+                SIPCoreColors.TextPrimary,
+
+            unfocusedLabelColor =
+                SIPCoreColors.TextPrimary,
+
+            focusedPlaceholderColor =
+                SIPCoreColors.TextSecondary,
+
+            unfocusedPlaceholderColor =
+                SIPCoreColors.TextSecondary,
+
+            focusedBorderColor =
+                SIPCoreColors.Primary,
+
+            unfocusedBorderColor =
+                SIPCoreColors.Border,
+
+            cursorColor =
+                SIPCoreColors.Primary
+        )
+
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SIPCoreColors.Background)
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(
+                    SIPCoreColors.Background
+                )
     ) {
+
         SipCoreHeader(
-            onOpenDrawer = onOpenDrawer
+            onOpenDrawer =
+                onOpenDrawer
         )
 
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal =
+                            20.dp
+                    )
         ) {
-            Spacer(Modifier.height(16.dp))
 
-            Text(
-                text = "Settings",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = SIPCoreColors.TextPrimary
+            Spacer(
+                modifier =
+                    Modifier.height(
+                        16.dp
+                    )
             )
 
-            Spacer(Modifier.height(6.dp))
-
             Text(
-                text = "Extension: $extension",
-                color = SIPCoreColors.TextSecondary,
-                fontSize = 14.sp
+                text =
+                    "Settings",
+
+                fontSize =
+                    28.sp,
+
+                fontWeight =
+                    FontWeight.Bold,
+
+                color =
+                    SIPCoreColors.TextPrimary
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(
+                modifier =
+                    Modifier.height(
+                        6.dp
+                    )
+            )
+
+            Text(
+                text =
+                    "Extension: $extension",
+
+                color =
+                    SIPCoreColors.TextSecondary,
+
+                fontSize =
+                    14.sp
+            )
+
+            Spacer(
+                modifier =
+                    Modifier.height(
+                        12.dp
+                    )
+            )
         }
 
         TabRow(
-            selectedTabIndex = selectedTab,
-            containerColor = Color.White,
-            contentColor = SIPCoreColors.Primary
+            selectedTabIndex =
+                selectedTab,
+
+            containerColor =
+                Color.White,
+
+            contentColor =
+                SIPCoreColors.Primary
         ) {
-            tabs.forEachIndexed { index, title ->
+
+            tabs.forEachIndexed {
+                    index,
+                    title ->
+
                 Tab(
-                    selected = selectedTab == index,
-                    onClick = { selectedTab = index },
+                    selected =
+                        selectedTab ==
+                                index,
+
+                    onClick = {
+
+                        selectedTab =
+                            index
+
+                        if (
+                            index == 1
+                        ) {
+                            onRefreshPstnWallet()
+                        }
+                    },
+
                     text = {
+
                         Text(
-                            text = title,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            text =
+                                title,
+
+                            fontSize =
+                                13.sp,
+
+                            fontWeight =
+                                FontWeight.SemiBold
                         )
                     }
                 )
@@ -8128,289 +9606,1492 @@ fun SettingsScreen(
         }
 
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(
+                        rememberScrollState()
+                    )
+                    .navigationBarsPadding()
+                    .padding(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 20.dp,
+                        bottom = 32.dp
+                    )
         ) {
-            when (selectedTab) {
+
+            when (
+                selectedTab
+            ) {
+
+                // =================================================
+                // PASSWORD TAB
+                // =================================================
+
                 0 -> {
+
                     Text(
-                        text = "Change Password",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SIPCoreColors.TextPrimary
+                        text =
+                            "Change Password",
+
+                        fontSize =
+                            22.sp,
+
+                        fontWeight =
+                            FontWeight.Bold,
+
+                        color =
+                            SIPCoreColors.TextPrimary
                     )
 
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(
+                        modifier =
+                            Modifier.height(
+                                8.dp
+                            )
+                    )
+
+                    Text(
+                        text =
+                            "Update the password used to secure your SIPCore extension.",
+
+                        color =
+                            SIPCoreColors.TextSecondary,
+
+                        fontSize =
+                            14.sp
+                    )
+
+                    Spacer(
+                        modifier =
+                            Modifier.height(
+                                20.dp
+                            )
+                    )
 
                     OutlinedTextField(
-                        value = currentPassword,
-                        onValueChange = { currentPassword = it },
-                        label = { Text("Current Password") },
-                        placeholder = { Text("Enter current password") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        colors = fieldColors
+                        value =
+                            currentPassword,
+
+                        onValueChange = {
+                            currentPassword =
+                                it
+                        },
+
+                        label = {
+                            Text(
+                                "Current Password"
+                            )
+                        },
+
+                        placeholder = {
+                            Text(
+                                "Enter current password"
+                            )
+                        },
+
+                        modifier =
+                            Modifier
+                                .fillMaxWidth(),
+
+                        singleLine =
+                            true,
+
+                        visualTransformation =
+                            PasswordVisualTransformation(),
+
+                        colors =
+                            fieldColors,
+
+                        shape =
+                            RoundedCornerShape(
+                                16.dp
+                            )
                     )
 
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(
+                        modifier =
+                            Modifier.height(
+                                14.dp
+                            )
+                    )
 
                     OutlinedTextField(
-                        value = newPassword,
-                        onValueChange = { newPassword = it },
-                        label = { Text("New Password") },
-                        placeholder = { Text("Enter new password") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        colors = fieldColors
+                        value =
+                            newPassword,
+
+                        onValueChange = {
+                            newPassword =
+                                it
+                        },
+
+                        label = {
+                            Text(
+                                "New Password"
+                            )
+                        },
+
+                        placeholder = {
+                            Text(
+                                "Enter new password"
+                            )
+                        },
+
+                        modifier =
+                            Modifier
+                                .fillMaxWidth(),
+
+                        singleLine =
+                            true,
+
+                        visualTransformation =
+                            PasswordVisualTransformation(),
+
+                        colors =
+                            fieldColors,
+
+                        shape =
+                            RoundedCornerShape(
+                                16.dp
+                            )
                     )
 
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(
+                        modifier =
+                            Modifier.height(
+                                14.dp
+                            )
+                    )
 
                     OutlinedTextField(
-                        value = confirmPassword,
-                        onValueChange = { confirmPassword = it },
-                        label = { Text("Confirm Password") },
-                        placeholder = { Text("Confirm new password") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        colors = fieldColors
+                        value =
+                            confirmPassword,
+
+                        onValueChange = {
+                            confirmPassword =
+                                it
+                        },
+
+                        label = {
+                            Text(
+                                "Confirm Password"
+                            )
+                        },
+
+                        placeholder = {
+                            Text(
+                                "Confirm new password"
+                            )
+                        },
+
+                        modifier =
+                            Modifier
+                                .fillMaxWidth(),
+
+                        singleLine =
+                            true,
+
+                        visualTransformation =
+                            PasswordVisualTransformation(),
+
+                        colors =
+                            fieldColors,
+
+                        shape =
+                            RoundedCornerShape(
+                                16.dp
+                            )
                     )
 
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(
+                        modifier =
+                            Modifier.height(
+                                24.dp
+                            )
+                    )
 
                     Button(
                         onClick = {
+
                             onChangePassword(
                                 currentPassword,
                                 newPassword,
                                 confirmPassword
                             )
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = SIPCoreColors.Primary,
-                            contentColor = Color.White
-                        )
+
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(
+                                    52.dp
+                                ),
+
+                        shape =
+                            RoundedCornerShape(
+                                16.dp
+                            ),
+
+                        colors =
+                            ButtonDefaults
+                                .buttonColors(
+                                    containerColor =
+                                        SIPCoreColors.Primary,
+
+                                    contentColor =
+                                        Color.White
+                                )
                     ) {
-                        Text("Change Password")
+
+                        Text(
+                            text =
+                                "Change Password",
+
+                            fontWeight =
+                                FontWeight.SemiBold
+                        )
                     }
                 }
+
+                // =================================================
+                // PSTN TAB
+                // =================================================
 
                 1 -> {
-                    Text(
-                        text = "Outbound Number / PSTN",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SIPCoreColors.TextPrimary
-                    )
-
-                    Spacer(Modifier.height(14.dp))
 
                     Text(
-                        text = if (outboundNumber.isNotBlank()) {
-                            "Your SIPCore outbound PSTN number is active."
-                        } else {
-                            "Use a SIPCore activation code to enable outbound PSTN calling."
-                        },
-                        color = SIPCoreColors.TextSecondary
+                        text =
+                            "PSTN Calling",
+
+                        fontSize =
+                            22.sp,
+
+                        fontWeight =
+                            FontWeight.Bold,
+
+                        color =
+                            SIPCoreColors.TextPrimary
                     )
 
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(
+                        modifier =
+                            Modifier.height(
+                                8.dp
+                            )
+                    )
 
-                    if (outboundNumber.isNotBlank()) {
+                    Text(
+                        text =
+                            if (
+                                pstnEnabled
+                            ) {
+                                "View your PSTN number, wallet balance, call rates and estimated available minutes."
+                            } else {
+                                "No PSTN number is currently assigned to this extension."
+                            },
+
+                        color =
+                            SIPCoreColors.TextSecondary,
+
+                        fontSize =
+                            14.sp
+                    )
+
+                    Spacer(
+                        modifier =
+                            Modifier.height(
+                                20.dp
+                            )
+                    )
+
+                    // =============================================
+                    // LOADING
+                    // =============================================
+
+                    if (
+                        pstnWalletLoading
+                    ) {
+
+                        Card(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth(),
+
+                            shape =
+                                RoundedCornerShape(
+                                    20.dp
+                                ),
+
+                            colors =
+                                CardDefaults
+                                    .cardColors(
+                                        containerColor =
+                                            Color.White
+                                    )
+                        ) {
+
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            20.dp
+                                        ),
+
+                                verticalAlignment =
+                                    Alignment.CenterVertically
+                            ) {
+
+                                CircularProgressIndicator(
+                                    modifier =
+                                        Modifier
+                                            .size(
+                                                24.dp
+                                            ),
+
+                                    strokeWidth =
+                                        2.dp
+                                )
+
+                                Spacer(
+                                    modifier =
+                                        Modifier.width(
+                                            12.dp
+                                        )
+                                )
+
+                                Text(
+                                    text =
+                                        "Loading PSTN details...",
+
+                                    color =
+                                        SIPCoreColors.TextSecondary
+                                )
+                            }
+                        }
+
+                    } else if (
+                        pstnWalletError
+                            .isNotBlank()
+                    ) {
+
+                        // =========================================
+                        // ERROR
+                        // =========================================
+
+                        Card(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth(),
+
+                            shape =
+                                RoundedCornerShape(
+                                    20.dp
+                                ),
+
+                            colors =
+                                CardDefaults
+                                    .cardColors(
+                                        containerColor =
+                                            Color.White
+                                    )
+                        ) {
+
+                            Column(
+                                modifier =
+                                    Modifier.padding(
+                                        20.dp
+                                    )
+                            ) {
+
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(
+                                                46.dp
+                                            )
+                                            .clip(
+                                                CircleShape
+                                            )
+                                            .background(
+                                                SIPCoreColors.Danger
+                                                    .copy(
+                                                        alpha =
+                                                            0.10f
+                                                    )
+                                            ),
+
+                                    contentAlignment =
+                                        Alignment.Center
+                                ) {
+
+                                    Icon(
+                                        imageVector =
+                                            Icons.Default.ErrorOutline,
+
+                                        contentDescription =
+                                            null,
+
+                                        tint =
+                                            SIPCoreColors.Danger
+                                    )
+                                }
+
+                                Spacer(
+                                    modifier =
+                                        Modifier.height(
+                                            12.dp
+                                        )
+                                )
+
+                                Text(
+                                    text =
+                                        "Unable to load PSTN details",
+
+                                    color =
+                                        SIPCoreColors.TextPrimary,
+
+                                    fontWeight =
+                                        FontWeight.Bold,
+
+                                    fontSize =
+                                        16.sp
+                                )
+
+                                Spacer(
+                                    modifier =
+                                        Modifier.height(
+                                            5.dp
+                                        )
+                                )
+
+                                Text(
+                                    text =
+                                        pstnWalletError,
+
+                                    color =
+                                        SIPCoreColors.TextSecondary,
+
+                                    fontSize =
+                                        13.sp
+                                )
+
+                                Spacer(
+                                    modifier =
+                                        Modifier.height(
+                                            14.dp
+                                        )
+                                )
+
+                                OutlinedButton(
+                                    onClick =
+                                        onRefreshPstnWallet,
+
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth(),
+
+                                    shape =
+                                        RoundedCornerShape(
+                                            14.dp
+                                        )
+                                ) {
+
+                                    Icon(
+                                        imageVector =
+                                            Icons.Default.Refresh,
+
+                                        contentDescription =
+                                            null
+                                    )
+
+                                    Spacer(
+                                        modifier =
+                                            Modifier.width(
+                                                6.dp
+                                            )
+                                    )
+
+                                    Text(
+                                        text =
+                                            "Try Again"
+                                    )
+                                }
+                            }
+                        }
+
+                    } else if (
+                        !pstnEnabled &&
+                        wallet == null &&
+                        did == null
+                    ) {
+
+                        // =========================================
+                        // NO PSTN
+                        // =========================================
+
+                        Card(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth(),
+
+                            shape =
+                                RoundedCornerShape(
+                                    22.dp
+                                ),
+
+                            colors =
+                                CardDefaults
+                                    .cardColors(
+                                        containerColor =
+                                            Color.White
+                                    )
+                        ) {
+
+                            Column(
+                                modifier =
+                                    Modifier.padding(
+                                        20.dp
+                                    )
+                            ) {
+
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(
+                                                50.dp
+                                            )
+                                            .clip(
+                                                CircleShape
+                                            )
+                                            .background(
+                                                SIPCoreColors.Primary
+                                                    .copy(
+                                                        alpha =
+                                                            0.10f
+                                                    )
+                                            ),
+
+                                    contentAlignment =
+                                        Alignment.Center
+                                ) {
+
+                                    Icon(
+                                        imageVector =
+                                            Icons.Default.PhoneDisabled,
+
+                                        contentDescription =
+                                            null,
+
+                                        tint =
+                                            SIPCoreColors.Primary
+                                    )
+                                }
+
+                                Spacer(
+                                    modifier =
+                                        Modifier.height(
+                                            14.dp
+                                        )
+                                )
+
+                                Text(
+                                    text =
+                                        "PSTN not enabled",
+
+                                    fontWeight =
+                                        FontWeight.Bold,
+
+                                    fontSize =
+                                        17.sp,
+
+                                    color =
+                                        SIPCoreColors.TextPrimary
+                                )
+
+                                Spacer(
+                                    modifier =
+                                        Modifier.height(
+                                            6.dp
+                                        )
+                                )
+
+                                Text(
+                                    text =
+                                        "Contact your SIPCore administrator to assign a PSTN number to this extension.",
+
+                                    color =
+                                        SIPCoreColors.TextSecondary,
+
+                                    fontSize =
+                                        13.sp
+                                )
+
+                                Spacer(
+                                    modifier =
+                                        Modifier.height(
+                                            14.dp
+                                        )
+                                )
+
+                                OutlinedButton(
+                                    onClick =
+                                        onRefreshPstnWallet,
+
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth(),
+
+                                    shape =
+                                        RoundedCornerShape(
+                                            14.dp
+                                        )
+                                ) {
+
+                                    Icon(
+                                        imageVector =
+                                            Icons.Default.Refresh,
+
+                                        contentDescription =
+                                            null
+                                    )
+
+                                    Spacer(
+                                        modifier =
+                                            Modifier.width(
+                                                6.dp
+                                            )
+                                    )
+
+                                    Text(
+                                        text =
+                                            "Check Again"
+                                    )
+                                }
+                            }
+                        }
+
+                    } else {
+
+                        // =========================================
+                        // ASSIGNED PSTN NUMBER
+                        // =========================================
+
+                        Card(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth(),
+
+                            shape =
+                                RoundedCornerShape(
+                                    22.dp
+                                ),
+
+                            colors =
+                                CardDefaults
+                                    .cardColors(
+                                        containerColor =
+                                            Color.White
+                                    ),
+
+                            elevation =
+                                CardDefaults
+                                    .cardElevation(
+                                        defaultElevation =
+                                            2.dp
+                                    )
+                        ) {
+
+                            Column(
+                                modifier =
+                                    Modifier.padding(
+                                        20.dp
+                                    )
+                            ) {
+
+                                Row(
+                                    verticalAlignment =
+                                        Alignment.CenterVertically
+                                ) {
+
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .size(
+                                                    10.dp
+                                                )
+                                                .clip(
+                                                    CircleShape
+                                                )
+                                                .background(
+                                                    if (
+                                                        wallet?.isActive ==
+                                                        false
+                                                    ) {
+                                                        SIPCoreColors.Danger
+                                                    } else {
+                                                        Color(
+                                                            0xFF22C55E
+                                                        )
+                                                    }
+                                                )
+                                    )
+
+                                    Spacer(
+                                        modifier =
+                                            Modifier.width(
+                                                8.dp
+                                            )
+                                    )
+
+                                    Text(
+                                        text =
+                                            if (
+                                                wallet?.isActive ==
+                                                false
+                                            ) {
+                                                "Inactive"
+                                            } else {
+                                                "Active"
+                                            },
+
+                                        color =
+                                            if (
+                                                wallet?.isActive ==
+                                                false
+                                            ) {
+                                                SIPCoreColors.Danger
+                                            } else {
+                                                Color(
+                                                    0xFF22C55E
+                                                )
+                                            },
+
+                                        fontWeight =
+                                            FontWeight.Bold,
+
+                                        fontSize =
+                                            14.sp
+                                    )
+                                }
+
+                                Spacer(
+                                    modifier =
+                                        Modifier.height(
+                                            16.dp
+                                        )
+                                )
+
+                                Text(
+                                    text =
+                                        "Assigned PSTN Number",
+
+                                    color =
+                                        SIPCoreColors.TextSecondary,
+
+                                    fontSize =
+                                        12.sp
+                                )
+
+                                Spacer(
+                                    modifier =
+                                        Modifier.height(
+                                            4.dp
+                                        )
+                                )
+
+                                Text(
+                                    text =
+                                        effectivePstnNumber
+                                            .ifBlank {
+                                                "Not available"
+                                            },
+
+                                    color =
+                                        SIPCoreColors.TextPrimary,
+
+                                    fontWeight =
+                                        FontWeight.Bold,
+
+                                    fontSize =
+                                        25.sp
+                                )
+
+                                Spacer(
+                                    modifier =
+                                        Modifier.height(
+                                            8.dp
+                                        )
+                                )
+
+                                Text(
+                                    text =
+                                        "This number is used for SIPCore PSTN calling.",
+
+                                    color =
+                                        SIPCoreColors.TextSecondary,
+
+                                    fontSize =
+                                        13.sp
+                                )
+                            }
+                        }
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    14.dp
+                                )
+                        )
+
+                        // =========================================
+                        // WALLET BALANCE
+                        // =========================================
+
+                        if (
+                            wallet != null
+                        ) {
+
+                            Card(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth(),
+
+                                shape =
+                                    RoundedCornerShape(
+                                        22.dp
+                                    ),
+
+                                colors =
+                                    CardDefaults
+                                        .cardColors(
+                                            containerColor =
+                                                SIPCoreColors.Primary
+                                        ),
+
+                                elevation =
+                                    CardDefaults
+                                        .cardElevation(
+                                            defaultElevation =
+                                                3.dp
+                                        )
+                            ) {
+
+                                Column(
+                                    modifier =
+                                        Modifier.padding(
+                                            20.dp
+                                        )
+                                ) {
+
+                                    Row(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth(),
+
+                                        verticalAlignment =
+                                            Alignment.CenterVertically
+                                    ) {
+
+                                        Column(
+                                            modifier =
+                                                Modifier.weight(
+                                                    1f
+                                                )
+                                        ) {
+
+                                            Text(
+                                                text =
+                                                    "Available Balance",
+
+                                                color =
+                                                    Color.White
+                                                        .copy(
+                                                            alpha =
+                                                                0.76f
+                                                        ),
+
+                                                fontSize =
+                                                    13.sp
+                                            )
+
+                                            Spacer(
+                                                modifier =
+                                                    Modifier.height(
+                                                        4.dp
+                                                    )
+                                            )
+
+                                            Text(
+                                                text =
+                                                    "₦${formatPstnAmount(wallet.availableBalance)}",
+
+                                                color =
+                                                    Color.White,
+
+                                                fontWeight =
+                                                    FontWeight.Bold,
+
+                                                fontSize =
+                                                    30.sp
+                                            )
+                                        }
+
+                                        Box(
+                                            modifier =
+                                                Modifier
+                                                    .size(
+                                                        48.dp
+                                                    )
+                                                    .clip(
+                                                        CircleShape
+                                                    )
+                                                    .background(
+                                                        Color.White
+                                                            .copy(
+                                                                alpha =
+                                                                    0.13f
+                                                            )
+                                                    ),
+
+                                            contentAlignment =
+                                                Alignment.Center
+                                        ) {
+
+                                            Icon(
+                                                imageVector =
+                                                    Icons.Default.AccountBalanceWallet,
+
+                                                contentDescription =
+                                                    null,
+
+                                                tint =
+                                                    Color.White,
+
+                                                modifier =
+                                                    Modifier.size(
+                                                        24.dp
+                                                    )
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(
+                                        modifier =
+                                            Modifier.height(
+                                                18.dp
+                                            )
+                                    )
+
+                                    Divider(
+                                        color =
+                                            Color.White
+                                                .copy(
+                                                    alpha =
+                                                        0.16f
+                                                )
+                                    )
+
+                                    Spacer(
+                                        modifier =
+                                            Modifier.height(
+                                                14.dp
+                                            )
+                                    )
+
+                                    Row(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth(),
+
+                                        verticalAlignment =
+                                            Alignment.CenterVertically
+                                    ) {
+
+                                        Column(
+                                            modifier =
+                                                Modifier.weight(
+                                                    1f
+                                                )
+                                        ) {
+
+                                            Text(
+                                                text =
+                                                    "Wallet Balance",
+
+                                                color =
+                                                    Color.White
+                                                        .copy(
+                                                            alpha =
+                                                                0.68f
+                                                        ),
+
+                                                fontSize =
+                                                    11.sp
+                                            )
+
+                                            Spacer(
+                                                modifier =
+                                                    Modifier.height(
+                                                        3.dp
+                                                    )
+                                            )
+
+                                            Text(
+                                                text =
+                                                    "₦${formatPstnAmount(wallet.balance)}",
+
+                                                color =
+                                                    Color.White,
+
+                                                fontWeight =
+                                                    FontWeight.SemiBold,
+
+                                                fontSize =
+                                                    16.sp
+                                            )
+                                        }
+
+                                        Column(
+                                            horizontalAlignment =
+                                                Alignment.End
+                                        ) {
+
+                                            Text(
+                                                text =
+                                                    "Currency",
+
+                                                color =
+                                                    Color.White
+                                                        .copy(
+                                                            alpha =
+                                                                0.68f
+                                                        ),
+
+                                                fontSize =
+                                                    11.sp
+                                            )
+
+                                            Spacer(
+                                                modifier =
+                                                    Modifier.height(
+                                                        3.dp
+                                                    )
+                                            )
+
+                                            Text(
+                                                text =
+                                                    wallet.currency
+                                                        .ifBlank {
+                                                            "NGN"
+                                                        },
+
+                                                color =
+                                                    Color.White,
+
+                                                fontWeight =
+                                                    FontWeight.SemiBold,
+
+                                                fontSize =
+                                                    16.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    14.dp
+                                )
+                        )
+
+                        // =========================================
+                        // CALL CAPACITY
+                        // =========================================
+
+                        Text(
+                            text =
+                                "Estimated Calling Capacity",
+
+                            color =
+                                SIPCoreColors.TextPrimary,
+
+                            fontWeight =
+                                FontWeight.Bold,
+
+                            fontSize =
+                                16.sp
+                        )
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    10.dp
+                                )
+                        )
 
                         Row(
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth(),
+
+                            horizontalArrangement =
+                                Arrangement.spacedBy(
+                                    12.dp
+                                )
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF22C55E))
+
+                            PstnMinutesCard(
+                                modifier =
+                                    Modifier.weight(
+                                        1f
+                                    ),
+
+                                title =
+                                    "Outbound",
+
+                                minutes =
+                                    pstnWallet
+                                        ?.estimatedOutboundMinutes
+                                        ?: 0.0,
+
+                                rate =
+                                    did
+                                        ?.outboundRatePerMinute
+                                        ?: 0.0,
+
+                                enabled =
+                                    did
+                                        ?.allowOutbound
+                                        ?: false,
+
+                                icon =
+                                    Icons.Default.CallMade
                             )
 
-                            Spacer(Modifier.width(8.dp))
+                            PstnMinutesCard(
+                                modifier =
+                                    Modifier.weight(
+                                        1f
+                                    ),
+
+                                title =
+                                    "Inbound",
+
+                                minutes =
+                                    pstnWallet
+                                        ?.estimatedInboundMinutes
+                                        ?: 0.0,
+
+                                rate =
+                                    did
+                                        ?.inboundRatePerMinute
+                                        ?: 0.0,
+
+                                enabled =
+                                    did
+                                        ?.allowInbound
+                                        ?: false,
+
+                                icon =
+                                    Icons.Default.CallReceived
+                            )
+                        }
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    12.dp
+                                )
+                        )
+
+                        Text(
+                            text =
+                                "Estimated minutes use the same available wallet balance. They are alternative estimates, not combined allowances.",
+
+                            color =
+                                SIPCoreColors.TextSecondary,
+
+                            fontSize =
+                                12.sp
+                        )
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    16.dp
+                                )
+                        )
+
+                        // =========================================
+                        // REFRESH
+                        // =========================================
+
+                        Button(
+                            onClick =
+                                onRefreshPstnWallet,
+
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(
+                                        50.dp
+                                    ),
+
+                            shape =
+                                RoundedCornerShape(
+                                    16.dp
+                                ),
+
+                            colors =
+                                ButtonDefaults
+                                    .buttonColors(
+                                        containerColor =
+                                            SIPCoreColors.Primary,
+
+                                        contentColor =
+                                            Color.White
+                                    )
+                        ) {
+
+                            Icon(
+                                imageVector =
+                                    Icons.Default.Refresh,
+
+                                contentDescription =
+                                    null
+                            )
+
+                            Spacer(
+                                modifier =
+                                    Modifier.width(
+                                        7.dp
+                                    )
+                            )
 
                             Text(
-                                text = "Active",
-                                color = Color(0xFF22C55E),
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp
+                                text =
+                                    "Refresh PSTN Details",
+
+                                fontWeight =
+                                    FontWeight.SemiBold
                             )
-                        }
-
-                        Spacer(Modifier.height(18.dp))
-
-                        Text(
-                            text = "Assigned Outbound Number",
-                            color = SIPCoreColors.TextSecondary
-                        )
-
-                        Spacer(Modifier.height(8.dp))
-
-                        Text(
-                            text = outboundNumber,
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = SIPCoreColors.TextPrimary
-                        )
-
-                        Spacer(Modifier.height(10.dp))
-
-                        Text(
-                            text = "This number will be used when you call external PSTN numbers.",
-                            color = SIPCoreColors.TextSecondary
-                        )
-
-                    } else {
-
-                        OutlinedTextField(
-                            value = activationCode,
-                            onValueChange = { activationCode = it.uppercase() },
-                            label = { Text("SIPCore Activation Code") },
-                            placeholder = { Text("Example: SIP-123456") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            colors = fieldColors
-                        )
-
-                        Spacer(Modifier.height(24.dp))
-
-                        Button(
-                            onClick = {
-                                val cleanCode = activationCode.trim()
-
-                                if (cleanCode.isNotBlank()) {
-                                    onActivateOutboundNumber(cleanCode)
-                                    activationCode = ""
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = SIPCoreColors.Primary,
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Text("Activate Outbound Number")
                         }
                     }
                 }
-
-                2 -> {
-                    Text(
-                        text = "Voicemail",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SIPCoreColors.TextPrimary
-                    )
-
-                    Spacer(Modifier.height(18.dp))
-
-                    SettingsSwitchRow(
-                        title = "Enable Voicemail",
-                        description = "Unanswered calls will be sent to voicemail.",
-                        checked = voicemailEnabled,
-                        onCheckedChange = onToggleVoicemail
-                    )
-                }
-
-                3 -> {
-                    Text(
-                        text = "Premium Features",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SIPCoreColors.TextPrimary
-                    )
-
-                    Spacer(Modifier.height(18.dp))
-
-                    Text(
-                        text = "Call recording is a premium SIPCore feature.",
-                        color = SIPCoreColors.TextSecondary
-                    )
-
-                    Spacer(Modifier.height(20.dp))
-
-                    if (isPremiumUser) {
-                        SettingsSwitchRow(
-                            title = "Enable Voice Recording",
-                            description = "Record incoming and outgoing calls.",
-                            checked = callRecordingEnabled,
-                            onCheckedChange = onToggleCallRecording
-                        )
-                    } else {
-                        Button(
-                            onClick = onUpgradePremium,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = SIPCoreColors.Primary,
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Text("Upgrade to Premium")
-                        }
-
-                        Spacer(Modifier.height(12.dp))
-
-                        Text(
-                            text = "Upgrade is required before voice recording can be enabled.",
-                            color = SIPCoreColors.TextSecondary
-                        )
-                    }
-                }
-
-
             }
         }
     }
 }
 
+
+// =============================================================
+// PSTN MINUTES CARD
+// =============================================================
+
 @Composable
-fun SettingsSwitchRow(
+private fun PstnMinutesCard(
+    modifier: Modifier = Modifier,
     title: String,
-    description: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    minutes: Double,
+    rate: Double,
+    enabled: Boolean,
+    icon: ImageVector
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color.White)
-            .padding(18.dp),
-        verticalAlignment = Alignment.CenterVertically
+
+    Card(
+        modifier =
+            modifier,
+
+        shape =
+            RoundedCornerShape(
+                20.dp
+            ),
+
+        colors =
+            CardDefaults
+                .cardColors(
+                    containerColor =
+                        Color.White
+                ),
+
+        elevation =
+            CardDefaults
+                .cardElevation(
+                    defaultElevation =
+                        2.dp
+                )
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = SIPCoreColors.TextPrimary
+
+        Column(
+            modifier =
+                Modifier.padding(
+                    16.dp
+                )
+        ) {
+
+            Box(
+                modifier =
+                    Modifier
+                        .size(
+                            42.dp
+                        )
+                        .clip(
+                            CircleShape
+                        )
+                        .background(
+                            if (
+                                enabled
+                            ) {
+                                SIPCoreColors.Primary
+                                    .copy(
+                                        alpha =
+                                            0.10f
+                                    )
+                            } else {
+                                SIPCoreColors.TextSecondary
+                                    .copy(
+                                        alpha =
+                                            0.08f
+                                    )
+                            }
+                        ),
+
+                contentAlignment =
+                    Alignment.Center
+            ) {
+
+                Icon(
+                    imageVector =
+                        icon,
+
+                    contentDescription =
+                        null,
+
+                    tint =
+                        if (
+                            enabled
+                        ) {
+                            SIPCoreColors.Primary
+                        } else {
+                            SIPCoreColors.TextSecondary
+                        },
+
+                    modifier =
+                        Modifier.size(
+                            21.dp
+                        )
+                )
+            }
+
+            Spacer(
+                modifier =
+                    Modifier.height(
+                        11.dp
+                    )
             )
 
-            Spacer(Modifier.height(4.dp))
+            Text(
+                text =
+                    title,
+
+                color =
+                    SIPCoreColors.TextSecondary,
+
+                fontSize =
+                    12.sp
+            )
+
+            Spacer(
+                modifier =
+                    Modifier.height(
+                        3.dp
+                    )
+            )
 
             Text(
-                text = description,
-                fontSize = 13.sp,
-                color = SIPCoreColors.TextSecondary
+                text =
+                    if (
+                        enabled
+                    ) {
+                        "${minutes.toInt()} min"
+                    } else {
+                        "Disabled"
+                    },
+
+                color =
+                    SIPCoreColors.TextPrimary,
+
+                fontWeight =
+                    FontWeight.Bold,
+
+                fontSize =
+                    22.sp
             )
+
+            if (
+                enabled &&
+                rate > 0.0
+            ) {
+
+                Spacer(
+                    modifier =
+                        Modifier.height(
+                            4.dp
+                        )
+                )
+
+                Text(
+                    text =
+                        "₦${formatPstnAmount(rate)}/min",
+
+                    color =
+                        SIPCoreColors.TextSecondary,
+
+                    fontSize =
+                        11.sp
+                )
+            }
         }
-
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange
-        )
     }
 }
+
+
+// =============================================================
+// PSTN AMOUNT FORMATTER
+// =============================================================
+
+private fun formatPstnAmount(
+    amount: Double
+): String {
+
+    return java.text.NumberFormat
+        .getNumberInstance(
+            java.util.Locale(
+                "en",
+                "NG"
+            )
+        )
+        .apply {
+
+            minimumFractionDigits =
+                2
+
+            maximumFractionDigits =
+                2
+        }
+        .format(
+            amount
+        )
+}
+
+
+
+
 
 fun formatChatTime(timestamp: Long): String {
     return try {

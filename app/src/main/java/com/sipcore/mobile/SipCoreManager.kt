@@ -57,7 +57,7 @@ class SipCoreManager(
 
     private var extension = ""
     private var password = ""
-    private var domain = "4.206.202.181"
+    private var domain = "4.206.202.181:5083"
 
     private var muted = false
     private var onHold = false
@@ -177,7 +177,7 @@ class SipCoreManager(
 
             val transportConfig =
                 TransportConfig().apply {
-                    port = 5060
+                    port = 0
                 }
 
             newEndpoint.transportCreate(
@@ -261,18 +261,123 @@ class SipCoreManager(
     }
 
     fun makeCall(number: String) {
-        val acc = account ?: return
 
-        activeCall = SipCall(acc, -1, this, events)
-        conferenceCalls.clear()
-        conferenceCalls.add(activeCall!!)
+        val acc =
+            account
+                ?: throw IllegalStateException(
+                    "SIP account is unavailable"
+                )
 
-        val prm = CallOpParam(true)
-        prm.opt.audioCount = 1
-        prm.opt.videoCount = 0
+        val cleanNumber =
+            number
+                .trim()
+                .removePrefix("sip:")
+                .substringBefore("@")
+                .substringBefore(";")
+                .trim()
 
-        activeCall!!.makeCall("sip:$number@$domain", prm)
-        events.onCallStateChanged("Calling $number")
+        if (cleanNumber.isBlank()) {
+            throw IllegalArgumentException(
+                "Destination number is empty"
+            )
+        }
+
+        val cleanDomain =
+            domain.trim()
+
+        val sipHost =
+            cleanDomain
+                .substringBefore(":")
+                .trim()
+
+        val sipPort =
+            cleanDomain
+                .substringAfter(
+                    ":",
+                    "5083"
+                )
+                .toIntOrNull()
+                ?: 5083
+
+        if (sipHost.isBlank()) {
+            throw IllegalStateException(
+                "SIP server is unavailable"
+            )
+        }
+
+        val targetUri =
+            "sip:$cleanNumber@$sipHost:$sipPort;transport=udp"
+
+        println("========================================")
+        println("SIP OUTBOUND INVITE")
+        println("ACCOUNT EXTENSION = $extension")
+        println("DESTINATION       = $cleanNumber")
+        println("SIP HOST          = $sipHost")
+        println("SIP PORT          = $sipPort")
+        println("TRANSPORT         = UDP")
+        println("TARGET URI        = $targetUri")
+        println("ACCOUNT AVAILABLE = true")
+        println("========================================")
+
+        try {
+
+            val call =
+                SipCall(
+                    acc,
+                    -1,
+                    this,
+                    events
+                )
+
+            activeCall = call
+
+            conferenceCalls.clear()
+            conferenceCalls.add(call)
+
+            val prm =
+                CallOpParam(true).apply {
+                    opt.audioCount = 1
+                    opt.videoCount = 0
+                }
+
+            println(
+                "SIP: calling makeCall($targetUri)"
+            )
+
+            call.makeCall(
+                targetUri,
+                prm
+            )
+
+            println(
+                "SIP: makeCall returned successfully"
+            )
+
+            events.onCallStateChanged(
+                "Calling $cleanNumber"
+            )
+
+        } catch (ex: Throwable) {
+
+            println(
+                "SIP OUTBOUND INVITE FAILED"
+            )
+
+            println(
+                "TYPE=${ex::class.java.name}"
+            )
+
+            println(
+                "MESSAGE=${ex.message}"
+            )
+
+            ex.printStackTrace()
+
+            activeCall = null
+            conferenceCalls.clear()
+
+            throw ex
+        }
     }
 
     fun setIncomingCall(call: SipCall) {

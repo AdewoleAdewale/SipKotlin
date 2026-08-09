@@ -1,0 +1,3 @@
+- [x] Update `gradle.properties` with optimized memory and incremental settings
+- [x] Verify build with `:app:kaptGenerateStubsReleaseKotlin` (no-daemon)
+- [/] Perform full build verification with `assembleRelease`

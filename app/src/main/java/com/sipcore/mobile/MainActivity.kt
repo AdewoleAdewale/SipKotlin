@@ -39,6 +39,7 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
 import android.util.Log
+import android.provider.ContactsContract
 
 
 class MainActivity : ComponentActivity(), SipEvents {
@@ -67,6 +68,10 @@ class MainActivity : ComponentActivity(), SipEvents {
     private var chatSearchJob: Job? = null
     private var callLogs by mutableStateOf<List<CallLogUi>>(emptyList())
     private var contacts by mutableStateOf<List<ContactUi>>(emptyList())
+    private var phoneContacts by
+    mutableStateOf<List<PhoneContactUi>>(
+        emptyList()
+    )
     private var resolvedExtensions by
     mutableStateOf<Map<String, ResolveExtensionResponse>>(emptyMap())
 
@@ -165,6 +170,15 @@ class MainActivity : ComponentActivity(), SipEvents {
     mutableStateOf(false)
 
     private var conversationsError by
+    mutableStateOf("")
+
+    private var pstnWallet by
+    mutableStateOf<PstnWalletResponse?>(null)
+
+    private var pstnWalletLoading by
+    mutableStateOf(false)
+
+    private var pstnWalletError by
     mutableStateOf("")
 
     private var selectedGroupMembers by mutableStateOf<List<GroupMemberUi>>(emptyList())
@@ -269,7 +283,434 @@ class MainActivity : ComponentActivity(), SipEvents {
         )
     }
 
+    private fun loadPhoneContacts() {
 
+        val permission =
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.READ_CONTACTS
+            )
+
+        if (
+            permission !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.w(
+                "PHONE_CONTACTS",
+                "READ_CONTACTS permission is not granted"
+            )
+
+            phoneContacts =
+                emptyList()
+
+            return
+        }
+
+        lifecycleScope.launch {
+
+            try {
+
+                Log.d(
+                    "PHONE_CONTACTS",
+                    "Starting phone contact load..."
+                )
+
+                val loadedContacts =
+                    mutableListOf<PhoneContactUi>()
+
+                val projection =
+                    arrayOf(
+                        ContactsContract
+                            .CommonDataKinds
+                            .Phone
+                            ._ID,
+
+                        ContactsContract
+                            .CommonDataKinds
+                            .Phone
+                            .CONTACT_ID,
+
+                        ContactsContract
+                            .CommonDataKinds
+                            .Phone
+                            .DISPLAY_NAME,
+
+                        ContactsContract
+                            .CommonDataKinds
+                            .Phone
+                            .NUMBER,
+
+                        ContactsContract
+                            .CommonDataKinds
+                            .Phone
+                            .NORMALIZED_NUMBER
+                    )
+
+                val cursor =
+                    contentResolver.query(
+                        ContactsContract
+                            .CommonDataKinds
+                            .Phone
+                            .CONTENT_URI,
+
+                        projection,
+
+                        null,
+                        null,
+
+                        ContactsContract
+                            .CommonDataKinds
+                            .Phone
+                            .DISPLAY_NAME +
+                                " COLLATE NOCASE ASC"
+                    )
+
+                if (cursor == null) {
+
+                    Log.e(
+                        "PHONE_CONTACTS",
+                        "Contacts query returned null cursor"
+                    )
+
+                    phoneContacts =
+                        emptyList()
+
+                    return@launch
+                }
+
+                cursor.use {
+
+                    Log.d(
+                        "PHONE_CONTACTS",
+                        "Raw cursor count=${it.count}"
+                    )
+
+                    val rowIdIndex =
+                        it.getColumnIndex(
+                            ContactsContract
+                                .CommonDataKinds
+                                .Phone
+                                ._ID
+                        )
+
+                    val contactIdIndex =
+                        it.getColumnIndex(
+                            ContactsContract
+                                .CommonDataKinds
+                                .Phone
+                                .CONTACT_ID
+                        )
+
+                    val nameIndex =
+                        it.getColumnIndex(
+                            ContactsContract
+                                .CommonDataKinds
+                                .Phone
+                                .DISPLAY_NAME
+                        )
+
+                    val numberIndex =
+                        it.getColumnIndex(
+                            ContactsContract
+                                .CommonDataKinds
+                                .Phone
+                                .NUMBER
+                        )
+
+                    val normalizedIndex =
+                        it.getColumnIndex(
+                            ContactsContract
+                                .CommonDataKinds
+                                .Phone
+                                .NORMALIZED_NUMBER
+                        )
+
+                    while (
+                        it.moveToNext()
+                    ) {
+
+                        val rowId =
+                            if (rowIdIndex >= 0) {
+                                it.getString(
+                                    rowIdIndex
+                                ).orEmpty()
+                            } else {
+                                ""
+                            }
+
+                        val contactId =
+                            if (contactIdIndex >= 0) {
+                                it.getString(
+                                    contactIdIndex
+                                ).orEmpty()
+                            } else {
+                                ""
+                            }
+
+                        val displayName =
+                            if (nameIndex >= 0) {
+                                it.getString(
+                                    nameIndex
+                                ).orEmpty()
+                            } else {
+                                ""
+                            }
+
+                        val phoneNumber =
+                            if (numberIndex >= 0) {
+                                it.getString(
+                                    numberIndex
+                                ).orEmpty()
+                            } else {
+                                ""
+                            }
+
+                        val normalizedNumber =
+                            if (
+                                normalizedIndex >= 0
+                            ) {
+                                it.getString(
+                                    normalizedIndex
+                                ).orEmpty()
+                            } else {
+                                ""
+                            }
+
+                        if (
+                            phoneNumber.isBlank()
+                        ) {
+                            continue
+                        }
+
+                        loadedContacts.add(
+                            PhoneContactUi(
+                                id =
+                                    rowId.ifBlank {
+                                        contactId
+                                    },
+
+                                displayName =
+                                    displayName
+                                        .trim()
+                                        .ifBlank {
+                                            phoneNumber
+                                        },
+
+                                phoneNumber =
+                                    phoneNumber
+                                        .trim(),
+
+                                normalizedNumber =
+                                    normalizedNumber
+                                        .trim()
+                            )
+                        )
+                    }
+                }
+
+                phoneContacts =
+                    loadedContacts
+                        .distinctBy { contact ->
+
+                            normalizeDevicePhoneNumber(
+                                contact.normalizedNumber
+                                    .ifBlank {
+                                        contact.phoneNumber
+                                    }
+                            )
+                        }
+                        .sortedBy { contact ->
+                            contact.displayName
+                                .lowercase()
+                        }
+
+                Log.i(
+                    "PHONE_CONTACTS",
+                    "Phone contacts loaded=${phoneContacts.size}"
+                )
+
+            } catch (
+                exception: Exception
+            ) {
+
+                Log.e(
+                    "PHONE_CONTACTS",
+                    "Failed to read phone contacts",
+                    exception
+                )
+
+                phoneContacts =
+                    emptyList()
+            }
+        }
+    }
+
+    private fun normalizeDevicePhoneNumber(
+        number: String
+    ): String {
+
+        return number
+            .trim()
+            .filter { character ->
+                character.isDigit() ||
+                        character == '+'
+            }
+    }
+
+    private fun loadPstnWallet() {
+
+        if (pstnWalletLoading) {
+            return
+        }
+
+        val companyId =
+            uiState.companyId
+
+        val extension =
+            uiState.extension.trim()
+
+        val outboundNumber =
+            uiState.outboundNumber.trim()
+
+        if (
+            companyId <= 0 ||
+            extension.isBlank() ||
+            outboundNumber.isBlank()
+        ) {
+            pstnWallet = null
+            pstnWalletLoading = false
+            pstnWalletError = ""
+            return
+        }
+
+        lifecycleScope.launch {
+
+            pstnWalletLoading = true
+            pstnWalletError = ""
+
+            try {
+
+                Log.d(
+                    "PSTN_WALLET",
+                    "Loading wallet companyId=$companyId extension=$extension"
+                )
+
+                val result =
+                    ApiClient.api.getPstnWallet(
+                        companyId = companyId,
+                        extension = extension
+                    )
+
+                if (!result.success) {
+                    throw IllegalStateException(
+                        "Unable to load PSTN wallet."
+                    )
+                }
+
+                pstnWallet =
+                    result
+
+                Log.d(
+                    "PSTN_WALLET",
+                    """
+                PSTN WALLET LOADED
+                balance=${result.wallet?.balance}
+                available=${result.wallet?.availableBalance}
+                outboundRate=${result.did?.outboundRatePerMinute}
+                inboundRate=${result.did?.inboundRatePerMinute}
+                outboundMinutes=${result.estimatedOutboundMinutes}
+                inboundMinutes=${result.estimatedInboundMinutes}
+                """.trimIndent()
+                )
+
+            } catch (exception: Exception) {
+
+                Log.e(
+                    "PSTN_WALLET",
+                    "Failed to load PSTN wallet",
+                    exception
+                )
+
+                pstnWallet =
+                    null
+
+                pstnWalletError =
+                    exception.message
+                        ?: "Unable to load PSTN wallet."
+
+            } finally {
+
+                pstnWalletLoading =
+                    false
+            }
+        }
+    }
+
+    private fun openSettings() {
+
+        pstnWalletError = ""
+
+        uiState =
+            uiState.copy(
+                currentScreen =
+                    Screen.Settings
+            )
+
+        if (
+            uiState.outboundNumber
+                .isNotBlank()
+        ) {
+            loadPstnWallet()
+        }
+    }
+
+    private val contactsPermissionLauncher =
+        registerForActivityResult(
+            ActivityResultContracts
+                .RequestPermission()
+        ) { granted ->
+
+            Log.d(
+                "PHONE_CONTACTS",
+                "READ_CONTACTS result=$granted"
+            )
+
+            if (granted) {
+
+                loadPhoneContacts()
+
+            } else {
+
+                phoneContacts =
+                    emptyList()
+
+                uiState =
+                    uiState.copy(
+                        status =
+                            "Contacts permission was not granted."
+                    )
+            }
+        }
+
+    private fun openPhoneContacts() {
+
+        if (
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.READ_CONTACTS
+            ) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+
+            loadPhoneContacts()
+
+        } else {
+
+            contactsPermissionLauncher.launch(
+                Manifest.permission.READ_CONTACTS
+            )
+        }
+    }
 
     private fun openMailMessage(
         mail: MailMessageDto
@@ -4511,10 +4952,7 @@ class MainActivity : ComponentActivity(), SipEvents {
                     },
 
                     onOpenContacts = {
-                        safeRun("open contacts") {
-                            loadContacts()
-                            navigateSafely(Screen.Contacts)
-                        }
+                        openContacts()
                     },
 
                     onNewMessage = {
@@ -4786,9 +5224,7 @@ class MainActivity : ComponentActivity(), SipEvents {
                     },
 
                     onOpenSettings = {
-                        uiState = uiState.copy(
-                            currentScreen = Screen.Settings
-                        )
+                        openSettings()
                     },
 
                     selectedMailAttachment =
@@ -5603,6 +6039,22 @@ class MainActivity : ComponentActivity(), SipEvents {
                         }
                     },
 
+                    phoneContacts =
+                        phoneContacts,
+
+                    pstnWallet =
+                        pstnWallet,
+
+                    pstnWalletLoading =
+                        pstnWalletLoading,
+
+                    pstnWalletError =
+                        pstnWalletError,
+
+                    onRefreshPstnWallet = {
+                        loadPstnWallet()
+                    },
+
                     onLogout = {
                         safeRun("logout") {
                             stopPresenceHeartbeat()
@@ -5629,7 +6081,7 @@ class MainActivity : ComponentActivity(), SipEvents {
 
         val cleanExt = ext.trim()
         val cleanPass = pass.trim()
-        val cleanDomain = domain.trim()
+        val cleanDomain = "4.206.202.181:5083"
 
         if (
             cleanExt.isBlank() ||
@@ -5885,7 +6337,7 @@ class MainActivity : ComponentActivity(), SipEvents {
                 }
 
                 val cleanExtension = saved.extension.trim()
-                val cleanDomain = saved.domain.trim()
+                val cleanDomain = "4.206.202.181:5083"
                 val savedPassword =
                     SecureCredentialStore
                         .getPassword(this@MainActivity)
@@ -7228,6 +7680,29 @@ class MainActivity : ComponentActivity(), SipEvents {
             .substringBefore("@")
             .substringBefore(";")
             .trim()
+    }
+
+    private fun openContacts() {
+
+        if (
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.READ_CONTACTS
+            ) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            loadPhoneContacts()
+        } else {
+            contactsPermissionLauncher.launch(
+                Manifest.permission.READ_CONTACTS
+            )
+        }
+
+        uiState =
+            uiState.copy(
+                currentScreen =
+                    Screen.Contacts
+            )
     }
 
     private fun normalizeChatTimestamp(value: Long): Long {
