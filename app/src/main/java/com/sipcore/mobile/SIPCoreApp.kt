@@ -120,7 +120,10 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.media3.common.util.Log
 
 
@@ -360,6 +363,11 @@ fun SIPCoreApp(
     pstnWalletLoading: Boolean,
     pstnWalletError: String,
     onRefreshPstnWallet: () -> Unit,
+    pstnTopupLoading: Boolean = false,
+    pstnTopupError: String = "",
+    pstnPaymentAccount: OsoftPayVirtualAccountResponse? = null,
+    onGeneratePstnTopup: (Double) -> Unit = {},
+    onClearPstnPaymentAccount: () -> Unit = {},
 ) {
     if (state.currentScreen == Screen.Login) {
 
@@ -757,6 +765,21 @@ fun SIPCoreApp(
 
                             onRefreshPstnWallet =
                                 onRefreshPstnWallet,
+
+                            pstnTopupLoading =
+                                pstnTopupLoading,
+
+                            pstnTopupError =
+                                pstnTopupError,
+
+                            pstnPaymentAccount =
+                                pstnPaymentAccount,
+
+                            onGeneratePstnTopup =
+                                onGeneratePstnTopup,
+
+                            onClearPstnPaymentAccount =
+                                onClearPstnPaymentAccount,
 
                             onBack =
                                 onBackToDialPad,
@@ -9410,7 +9433,14 @@ fun SettingsScreen(
     pstnWalletLoading: Boolean = false,
     pstnWalletError: String = "",
 
-    onRefreshPstnWallet: () -> Unit = {}
+    onRefreshPstnWallet: () -> Unit = {},
+
+    pstnTopupLoading: Boolean = false,
+    pstnTopupError: String = "",
+    pstnPaymentAccount: OsoftPayVirtualAccountResponse? = null,
+
+    onGeneratePstnTopup: (Double) -> Unit = {},
+    onClearPstnPaymentAccount: () -> Unit = {}
 ) {
     var selectedTab by remember {
         mutableIntStateOf(0)
@@ -9427,6 +9457,17 @@ fun SettingsScreen(
     var confirmPassword by remember {
         mutableStateOf("")
     }
+
+    var showTopupDialog by remember {
+        mutableStateOf(false)
+    }
+
+    var topupAmount by remember {
+        mutableStateOf("")
+    }
+
+    val clipboardManager =
+        LocalClipboardManager.current
 
     val tabs =
         listOf(
@@ -10710,6 +10751,138 @@ fun SettingsScreen(
                         )
 
                         // =========================================
+                        // TOP UP WALLET
+                        // =========================================
+
+                        if (
+                            wallet != null &&
+                            pstnEnabled
+                        ) {
+
+                            Button(
+                                onClick = {
+                                    topupAmount = ""
+                                    showTopupDialog = true
+                                },
+
+                                enabled =
+                                    wallet.isActive &&
+                                            !pstnTopupLoading,
+
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(
+                                            52.dp
+                                        ),
+
+                                shape =
+                                    RoundedCornerShape(
+                                        16.dp
+                                    ),
+
+                                colors =
+                                    ButtonDefaults
+                                        .buttonColors(
+                                            containerColor =
+                                                SIPCoreColors.Primary,
+
+                                            contentColor =
+                                                Color.White
+                                        )
+                            ) {
+
+                                if (
+                                    pstnTopupLoading
+                                ) {
+
+                                    CircularProgressIndicator(
+                                        modifier =
+                                            Modifier.size(
+                                                20.dp
+                                            ),
+
+                                        strokeWidth =
+                                            2.dp,
+
+                                        color =
+                                            Color.White
+                                    )
+
+                                    Spacer(
+                                        modifier =
+                                            Modifier.width(
+                                                8.dp
+                                            )
+                                    )
+
+                                    Text(
+                                        text =
+                                            "Generating Account...",
+                                        fontWeight =
+                                            FontWeight.SemiBold
+                                    )
+
+                                } else {
+
+                                    Icon(
+                                        imageVector =
+                                            Icons.Default.AccountBalanceWallet,
+
+                                        contentDescription =
+                                            null
+                                    )
+
+                                    Spacer(
+                                        modifier =
+                                            Modifier.width(
+                                                8.dp
+                                            )
+                                    )
+
+                                    Text(
+                                        text =
+                                            "Top Up Wallet",
+
+                                        fontWeight =
+                                            FontWeight.SemiBold
+                                    )
+                                }
+                            }
+
+                            if (
+                                pstnTopupError
+                                    .isNotBlank()
+                            ) {
+
+                                Spacer(
+                                    modifier =
+                                        Modifier.height(
+                                            8.dp
+                                        )
+                                )
+
+                                Text(
+                                    text =
+                                        pstnTopupError,
+
+                                    color =
+                                        SIPCoreColors.Danger,
+
+                                    fontSize =
+                                        12.sp
+                                )
+                            }
+
+                            Spacer(
+                                modifier =
+                                    Modifier.height(
+                                        14.dp
+                                    )
+                            )
+                        }
+
+                        // =========================================
                         // CALL CAPACITY
                         // =========================================
 
@@ -10886,6 +11059,542 @@ fun SettingsScreen(
             }
         }
     }
+
+    // =============================================================
+    // TOP-UP AMOUNT DIALOG
+    // =============================================================
+
+    if (
+        showTopupDialog
+    ) {
+
+        AlertDialog(
+            onDismissRequest = {
+                if (
+                    !pstnTopupLoading
+                ) {
+                    showTopupDialog = false
+                }
+            },
+
+            title = {
+                Text(
+                    text =
+                        "Top Up PSTN Wallet",
+
+                    fontWeight =
+                        FontWeight.Bold
+                )
+            },
+
+            text = {
+
+                Column {
+
+                    Text(
+                        text =
+                            "Enter the amount you want to add to your PSTN wallet.",
+
+                        color =
+                            SIPCoreColors.TextSecondary,
+
+                        fontSize =
+                            13.sp
+                    )
+
+                    Spacer(
+                        modifier =
+                            Modifier.height(
+                                16.dp
+                            )
+                    )
+
+                    OutlinedTextField(
+                        value =
+                            topupAmount,
+
+                        onValueChange = {
+                                value ->
+
+                            val filtered =
+                                value.filter {
+                                        character ->
+
+                                    character.isDigit() ||
+                                            character == '.'
+                                }
+
+                            if (
+                                filtered.count {
+                                    it == '.'
+                                } <= 1
+                            ) {
+                                topupAmount =
+                                    filtered
+                            }
+                        },
+
+                        modifier =
+                            Modifier.fillMaxWidth(),
+
+                        label = {
+                            Text(
+                                text =
+                                    "Amount"
+                            )
+                        },
+
+                        prefix = {
+                            Text(
+                                text =
+                                    "₦"
+                            )
+                        },
+
+                        singleLine =
+                            true,
+
+                        keyboardOptions =
+                            KeyboardOptions(
+                                keyboardType =
+                                    KeyboardType.Decimal
+                            ),
+
+                        shape =
+                            RoundedCornerShape(
+                                14.dp
+                            )
+                    )
+
+                    if (
+                        pstnTopupError
+                            .isNotBlank()
+                    ) {
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    10.dp
+                                )
+                        )
+
+                        Text(
+                            text =
+                                pstnTopupError,
+
+                            color =
+                                SIPCoreColors.Danger,
+
+                            fontSize =
+                                12.sp
+                        )
+                    }
+                }
+            },
+
+            confirmButton = {
+
+                val amount =
+                    topupAmount
+                        .toDoubleOrNull()
+                        ?: 0.0
+
+                Button(
+                    onClick = {
+
+                        if (
+                            amount > 0.0
+                        ) {
+                            onGeneratePstnTopup(
+                                amount
+                            )
+                        }
+                    },
+
+                    enabled =
+                        !pstnTopupLoading &&
+                                amount > 0.0
+                ) {
+
+                    if (
+                        pstnTopupLoading
+                    ) {
+
+                        CircularProgressIndicator(
+                            modifier =
+                                Modifier.size(
+                                    18.dp
+                                ),
+
+                            strokeWidth =
+                                2.dp,
+
+                            color =
+                                Color.White
+                        )
+
+                        Spacer(
+                            modifier =
+                                Modifier.width(
+                                    7.dp
+                                )
+                        )
+                    }
+
+                    Text(
+                        text =
+                            if (
+                                pstnTopupLoading
+                            ) {
+                                "Generating..."
+                            } else {
+                                "Generate Account"
+                            }
+                    )
+                }
+            },
+
+            dismissButton = {
+
+                TextButton(
+                    onClick = {
+                        showTopupDialog = false
+                    },
+
+                    enabled =
+                        !pstnTopupLoading
+                ) {
+
+                    Text(
+                        text =
+                            "Cancel"
+                    )
+                }
+            }
+        )
+    }
+
+    // =============================================================
+    // PAYMENT ACCOUNT DIALOG
+    // =============================================================
+
+    pstnPaymentAccount
+        ?.takeIf {
+                payment ->
+
+            payment.isSuccessful &&
+                    payment.accountNumber
+                        .isNotBlank()
+        }
+        ?.let {
+                payment ->
+
+            LaunchedEffect(
+                payment.paymentReference,
+                payment.accountNumber
+            ) {
+                showTopupDialog = false
+            }
+
+            AlertDialog(
+                onDismissRequest = {
+                    onClearPstnPaymentAccount()
+                },
+
+                title = {
+
+                    Text(
+                        text =
+                            "Payment Account",
+
+                        fontWeight =
+                            FontWeight.Bold
+                    )
+                },
+
+                text = {
+
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                    ) {
+
+                        Text(
+                            text =
+                                "Transfer the exact amount below. Your PSTN wallet will update automatically after payment confirmation.",
+
+                            color =
+                                SIPCoreColors.TextSecondary,
+
+                            fontSize =
+                                13.sp
+                        )
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    18.dp
+                                )
+                        )
+
+                        Text(
+                            text =
+                                "Amount",
+
+                            color =
+                                SIPCoreColors.TextSecondary,
+
+                            fontSize =
+                                12.sp
+                        )
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    3.dp
+                                )
+                        )
+
+                        Text(
+                            text =
+                                "₦${formatPstnAmount(payment.amount)}",
+
+                            color =
+                                SIPCoreColors.TextPrimary,
+
+                            fontWeight =
+                                FontWeight.Bold,
+
+                            fontSize =
+                                26.sp
+                        )
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    16.dp
+                                )
+                        )
+
+                        PaymentDetailRow(
+                            label =
+                                "Bank",
+
+                            value =
+                                payment.bankName
+                                    .ifBlank {
+                                        "Not available"
+                                    }
+                        )
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    12.dp
+                                )
+                        )
+
+                        PaymentDetailRow(
+                            label =
+                                "Account Name",
+
+                            value =
+                                payment.accountName
+                                    .ifBlank {
+                                        "Not available"
+                                    }
+                        )
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    12.dp
+                                )
+                        )
+
+                        Text(
+                            text =
+                                "Account Number",
+
+                            color =
+                                SIPCoreColors.TextSecondary,
+
+                            fontSize =
+                                12.sp
+                        )
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    4.dp
+                                )
+                        )
+
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth(),
+
+                            verticalAlignment =
+                                Alignment.CenterVertically
+                        ) {
+
+                            Text(
+                                text =
+                                    payment.accountNumber,
+
+                                modifier =
+                                    Modifier.weight(
+                                        1f
+                                    ),
+
+                                color =
+                                    SIPCoreColors.TextPrimary,
+
+                                fontWeight =
+                                    FontWeight.Bold,
+
+                                fontSize =
+                                    22.sp
+                            )
+
+                            IconButton(
+                                onClick = {
+
+                                    clipboardManager
+                                        .setText(
+                                            AnnotatedString(
+                                                payment.accountNumber
+                                            )
+                                        )
+                                }
+                            ) {
+
+                                Icon(
+                                    imageVector =
+                                        Icons.Default.ContentCopy,
+
+                                    contentDescription =
+                                        "Copy account number",
+
+                                    tint =
+                                        SIPCoreColors.Primary
+                                )
+                            }
+                        }
+
+                        if (
+                            payment.paymentReference
+                                .isNotBlank()
+                        ) {
+
+                            Spacer(
+                                modifier =
+                                    Modifier.height(
+                                        12.dp
+                                    )
+                            )
+
+                            PaymentDetailRow(
+                                label =
+                                    "Payment Reference",
+
+                                value =
+                                    payment.paymentReference
+                            )
+                        }
+
+                        if (
+                            payment.expiry
+                                .isNotBlank()
+                        ) {
+
+                            Spacer(
+                                modifier =
+                                    Modifier.height(
+                                        12.dp
+                                    )
+                            )
+
+                            PaymentDetailRow(
+                                label =
+                                    "Expires",
+
+                                value =
+                                    payment.expiry
+                            )
+                        }
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    16.dp
+                                )
+                        )
+
+                        Text(
+                            text =
+                                "After making the transfer, use Refresh PSTN Details to see the updated wallet balance once payment has been confirmed.",
+
+                            color =
+                                SIPCoreColors.TextSecondary,
+
+                            fontSize =
+                                12.sp
+                        )
+                    }
+                },
+
+                confirmButton = {
+
+                    Button(
+                        onClick = {
+
+                            onClearPstnPaymentAccount()
+
+                            onRefreshPstnWallet()
+                        }
+                    ) {
+
+                        Icon(
+                            imageVector =
+                                Icons.Default.Refresh,
+
+                            contentDescription =
+                                null
+                        )
+
+                        Spacer(
+                            modifier =
+                                Modifier.width(
+                                    7.dp
+                                )
+                        )
+
+                        Text(
+                            text =
+                                "Refresh Wallet"
+                        )
+                    }
+                },
+
+                dismissButton = {
+
+                    TextButton(
+                        onClick = {
+                            onClearPstnPaymentAccount()
+                        }
+                    ) {
+
+                        Text(
+                            text =
+                                "Close"
+                        )
+                    }
+                }
+            )
+        }
 }
 
 
@@ -11062,6 +11771,56 @@ private fun PstnMinutesCard(
 
 
 // =============================================================
+// PAYMENT DETAIL ROW
+// =============================================================
+
+@Composable
+private fun PaymentDetailRow(
+    label: String,
+    value: String
+) {
+
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+    ) {
+
+        Text(
+            text =
+                label,
+
+            color =
+                SIPCoreColors.TextSecondary,
+
+            fontSize =
+                12.sp
+        )
+
+        Spacer(
+            modifier =
+                Modifier.height(
+                    3.dp
+                )
+        )
+
+        Text(
+            text =
+                value,
+
+            color =
+                SIPCoreColors.TextPrimary,
+
+            fontWeight =
+                FontWeight.SemiBold,
+
+            fontSize =
+                15.sp
+        )
+    }
+}
+
+
+// =============================================================
 // PSTN AMOUNT FORMATTER
 // =============================================================
 
@@ -11088,6 +11847,7 @@ private fun formatPstnAmount(
             amount
         )
 }
+
 
 
 

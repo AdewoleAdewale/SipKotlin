@@ -181,6 +181,15 @@ class MainActivity : ComponentActivity(), SipEvents {
     private var pstnWalletError by
     mutableStateOf("")
 
+    private var pstnTopupLoading by
+    mutableStateOf(false)
+
+    private var pstnTopupError by
+    mutableStateOf("")
+
+    private var pstnPaymentAccount by
+    mutableStateOf<OsoftPayVirtualAccountResponse?>(null)
+
     private var selectedGroupMembers by mutableStateOf<List<GroupMemberUi>>(emptyList())
     private var selectedMailThreadId by mutableStateOf("")
     private var mailThreadMessages by mutableStateOf<List<MailMessageDetailDto>>(emptyList())
@@ -644,6 +653,251 @@ class MainActivity : ComponentActivity(), SipEvents {
                     false
             }
         }
+    }
+
+    private fun generatePstnTopupAccount(
+        amount: Double
+    ) {
+
+        if (pstnTopupLoading) {
+            return
+        }
+
+        val companyId =
+            uiState.companyId
+
+        val extension =
+            uiState.extension
+                .trim()
+
+        val companyName =
+            uiState.companyName
+                .trim()
+
+        val didNumber =
+            pstnWallet
+                ?.did
+                ?.number
+                ?.trim()
+                .orEmpty()
+
+        if (companyId <= 0) {
+
+            pstnTopupError =
+                "Company information is missing."
+
+            return
+        }
+
+        if (extension.isBlank()) {
+
+            pstnTopupError =
+                "Extension is missing."
+
+            return
+        }
+
+        if (didNumber.isBlank()) {
+
+            pstnTopupError =
+                "No PSTN number is assigned to this extension."
+
+            return
+        }
+
+        if (amount <= 0.0) {
+
+            pstnTopupError =
+                "Enter a valid top-up amount."
+
+            return
+        }
+
+        if (companyName.isBlank()) {
+
+            pstnTopupError =
+                "Company name is missing."
+
+            return
+        }
+
+        lifecycleScope.launch {
+
+            pstnTopupLoading =
+                true
+
+            pstnTopupError =
+                ""
+
+            pstnPaymentAccount =
+                null
+
+            try {
+
+                Log.d(
+                    "PSTN_TOPUP",
+                    """
+                ========================================
+                GENERATING PSTN PAYMENT ACCOUNT
+                companyId=$companyId
+                companyName=$companyName
+                extension=$extension
+                didNumber=$didNumber
+                amount=$amount
+                ========================================
+                """.trimIndent()
+                )
+
+                val request =
+                    OsoftPayPstnTopupRequest(
+                        purpose =
+                            "PstnWalletTopUp",
+
+                        companyId =
+                            companyId,
+
+                        /*
+                         * These can remain null if your mobile
+                         * session currently does not expose them.
+                         *
+                         * The gateway/middleware already maps
+                         * payment using company + extension.
+                         */
+                        userId =
+                            null,
+
+                        planId =
+                            null,
+
+                        extensionId =
+                            null,
+
+                        extension =
+                            extension,
+
+                        didNumber =
+                            didNumber,
+
+                        amount =
+                            amount,
+
+                        companyName =
+                            companyName,
+
+                        /*
+                         * See note below regarding email.
+                         */
+                        companyEmail =
+                            getPstnPaymentEmail(),
+
+                        callbackUrl =
+                            ""
+                    )
+
+                Log.d(
+                    "PSTN_TOPUP",
+                    """
+                PAYMENT REQUEST
+                purpose=${request.purpose}
+                companyId=${request.companyId}
+                extension=${request.extension}
+                didNumber=${request.didNumber}
+                amount=${request.amount}
+                companyName=${request.companyName}
+                companyEmail=${request.companyEmail}
+                """.trimIndent()
+                )
+
+                val result =
+                    OsoftPayApiClient
+                        .api
+                        .createVirtualAccount(
+                            request
+                        )
+
+                Log.d(
+                    "PSTN_TOPUP",
+                    """
+                PAYMENT RESPONSE
+                success=${result.success}
+                status=${result.status}
+                message=${result.message}
+                bankName=${result.bankName}
+                accountNumber=${result.accountNumber}
+                accountName=${result.accountName}
+                amount=${result.amount}
+                paymentReference=${result.paymentReference}
+                expiry=${result.expiry}
+                """.trimIndent()
+                )
+
+                val succeeded =
+                    result.success ||
+                            result.status.equals(
+                                "00",
+                                ignoreCase = true
+                            )
+
+                if (!succeeded) {
+
+                    throw IllegalStateException(
+                        result.message
+                            .ifBlank {
+                                "Unable to generate payment account."
+                            }
+                    )
+                }
+
+                if (
+                    result.accountNumber
+                        .isBlank()
+                ) {
+
+                    throw IllegalStateException(
+                        "The payment gateway did not return an account number."
+                    )
+                }
+
+                pstnPaymentAccount =
+                    result
+
+                pstnTopupError =
+                    ""
+
+            } catch (
+                exception: Exception
+            ) {
+
+                Log.e(
+                    "PSTN_TOPUP",
+                    "Failed to generate PSTN payment account",
+                    exception
+                )
+
+                pstnPaymentAccount =
+                    null
+
+                pstnTopupError =
+                    exception.message
+                        ?: "Unable to generate payment account."
+
+            } finally {
+
+                pstnTopupLoading =
+                    false
+            }
+        }
+    }
+
+    private fun getPstnPaymentEmail(): String {
+
+        /*
+         * Replace this when the logged-in session exposes
+         * the company/admin email directly.
+         *
+         * OSOFTPAY requires CompanyEmail.
+         */
+        return "admin@sipcore.org"
     }
 
     private fun openSettings() {
@@ -6055,9 +6309,37 @@ class MainActivity : ComponentActivity(), SipEvents {
                         loadPstnWallet()
                     },
 
+                    pstnTopupLoading =
+                        pstnTopupLoading,
+
+                    pstnTopupError =
+                        pstnTopupError,
+
+                    pstnPaymentAccount =
+                        pstnPaymentAccount,
+
+                    onGeneratePstnTopup = { amount ->
+
+                        generatePstnTopupAccount(
+                            amount
+                        )
+                    },
+
+                    onClearPstnPaymentAccount = {
+
+                        pstnPaymentAccount =
+                            null
+
+                        pstnTopupError =
+                            ""
+                    },
+
                     onLogout = {
+
                         safeRun("logout") {
+
                             stopPresenceHeartbeat()
+
                             logout()
                         }
                     }

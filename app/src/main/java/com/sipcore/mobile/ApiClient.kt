@@ -63,6 +63,66 @@ object ApiClient {
     }
 }
 
+
+
+// =============================================================
+// OSOFTPAY CLIENT
+// =============================================================
+//
+// SIPCore API calls continue to use ApiClient above.
+// OSOFTPAY uses a different host, therefore it needs its own
+// Retrofit instance. The mobile app only uses this client to
+// generate the temporary payment account for PSTN wallet top-up.
+// Payment confirmation and wallet credit remain server-side.
+// =============================================================
+
+object OsoftPayApiClient {
+
+    private const val BASE_URL = "https://agency.osoftpay.net/"
+
+    private val okHttpClient: OkHttpClient by lazy {
+
+        val modernTls = ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS)
+            .tlsVersions(
+                TlsVersion.TLS_1_3,
+                TlsVersion.TLS_1_2
+            )
+            .build()
+
+        OkHttpClient.Builder()
+            .connectionSpecs(
+                listOf(
+                    modernTls,
+                    ConnectionSpec.CLEARTEXT
+                )
+            )
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    val api: OsoftPayApiService by lazy {
+        Retrofit.Builder()
+            .baseUrl(BASE_URL)
+            .client(okHttpClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(OsoftPayApiService::class.java)
+    }
+}
+
+interface OsoftPayApiService {
+
+    @POST("api/ConnectSipcore")
+    suspend fun createVirtualAccount(
+        @Body request: OsoftPayPstnTopupRequest
+    ): OsoftPayVirtualAccountResponse
+}
+
+
+
 interface SipCoreApiService {
     @POST("api/firebase/register-token")
     suspend fun registerFirebaseToken(
@@ -1313,3 +1373,52 @@ data class PstnDidDto(
     val allowOutbound: Boolean = false,
     val allowInbound: Boolean = false
 )
+
+// =============================================================
+// OSOFTPAY / PSTN WALLET TOP-UP MODELS
+// =============================================================
+// These fields mirror SIPCore.DidPortal.Models.OsoftPayRequest and
+// OsoftPayVirtualAccountResponse.
+//
+// IMPORTANT:
+// - purpose must be PstnWalletTopUp for wallet funding.
+// - the app only generates/displays the payment account.
+// - OSOFTPAY sends the successful-payment notification to SIPCore.
+// - the app never credits the wallet directly.
+// =============================================================
+
+data class OsoftPayPstnTopupRequest(
+    val purpose: String = "PstnWalletTopUp",
+    val companyId: Int,
+    val userId: Int? = null,
+    val planId: Int? = null,
+    val extensionId: Int? = null,
+    val extension: String,
+    val didNumber: String = "",
+    val amount: Double,
+    val companyName: String,
+    val companyEmail: String,
+    val callbackUrl: String = ""
+)
+
+data class OsoftPayVirtualAccountResponse(
+    val success: Boolean = false,
+    val status: String = "",
+    val message: String = "",
+    val accountName: String = "",
+    val accountNumber: String = "",
+    val bankName: String = "",
+    val amount: Double = 0.0,
+    val paymentReference: String = "",
+    val paymentPurpose: String = "",
+    val expiry: String = ""
+) {
+    val isSuccessful: Boolean
+        get() =
+            success ||
+                    status.equals(
+                        "00",
+                        ignoreCase = true
+                    )
+}
+
