@@ -4296,8 +4296,18 @@ fun ConversationsScreen(
         )
     }
 
+    /*
+     * Conversations are cache-first. The Activity decides whether a
+     * middleware refresh is actually stale enough to run.
+     *
+     * While this screen stays visible we simply ask for a refresh check
+     * every 15 seconds. Leaving the screen cancels this coroutine.
+     */
     LaunchedEffect(Unit) {
-        onRefresh()
+        while (true) {
+            onRefresh()
+            delay(15_000)
+        }
     }
 }
 
@@ -4900,17 +4910,27 @@ fun ChatScreen(
         mutableStateOf<String?>(null)
     }
 
+    /*
+     * Older-history paging must be triggered by the user's scroll position,
+     * not by the loading flag changing back to false.
+     *
+     * Keeping isLoadingOlder OUT of the derived-state keys prevents this flow:
+     *
+     *   reach top -> load page -> loading=true -> loading=false
+     *              -> automatically load another page -> repeat
+     *
+     * The next older page is requested only after the user scrolls away from
+     * the threshold and returns to it.
+     */
     val shouldLoadOlder by remember(
         listState,
         visibleMessages,
         hasMoreOlder,
-        isLoadingOlder,
         isInitialLoading
     ) {
         derivedStateOf {
             visibleMessages.isNotEmpty() &&
                     hasMoreOlder &&
-                    !isLoadingOlder &&
                     !isInitialLoading &&
                     listState.firstVisibleItemIndex <= 2
         }
@@ -4920,7 +4940,10 @@ fun ChatScreen(
         shouldLoadOlder,
         activeExtension
     ) {
-        if (shouldLoadOlder) {
+        if (
+            shouldLoadOlder &&
+            !isLoadingOlder
+        ) {
             onLoadOlderMessages()
         }
     }

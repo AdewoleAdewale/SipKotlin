@@ -2,6 +2,7 @@ package com.sipcore.mobile
 
 import android.Manifest
 import android.os.Build
+import android.content.Intent
 import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -165,6 +166,27 @@ class SipFirebaseMessagingService : FirebaseMessagingService() {
                 otherExtension = senderExtension
             )
 
+            /*
+             * Room has now been synchronized. Tell a running MainActivity to
+             * re-read this conversation immediately instead of waiting for the
+             * fallback polling interval.
+             */
+            sendBroadcast(
+                Intent(
+                    "com.sipcore.mobile.CHAT_UPDATED"
+                ).apply {
+                    setPackage(packageName)
+                    putExtra(
+                        "extension",
+                        senderExtension
+                    )
+                    putExtra(
+                        "pushType",
+                        pushType
+                    )
+                }
+            )
+
             if (
                 pushType == "message" ||
                 pushType == "incoming_message"
@@ -315,14 +337,16 @@ class SipFirebaseMessagingService : FirebaseMessagingService() {
                 val existingConversation =
                     dao.getConversationByExtension(other)
 
-                val shouldIncreaseUnread =
-                    cleanExtension(latest.senderExtension) != me
-
                 val unread =
-                    if (shouldIncreaseUnread) {
-                        (existingConversation?.unreadCount ?: 0) + 1
-                    } else {
-                        existingConversation?.unreadCount ?: 0
+                    remoteMessages.count { remote ->
+                        cleanExtension(
+                            remote.receiverExtension
+                        ) == me &&
+                                !remote.status.equals(
+                                    "Read",
+                                    ignoreCase = true
+                                ) &&
+                                !remote.isDeleted
                     }
 
                 dao.saveConversation(

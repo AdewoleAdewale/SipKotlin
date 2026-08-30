@@ -3,6 +3,8 @@ package com.sipcore.mobile
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -57,6 +59,13 @@ class MainActivity : ComponentActivity(), SipEvents {
     private var conversationOldestSentAtUtc by mutableStateOf<String?>(null)
     private var conversationOldestMessageId by mutableStateOf("")
     private var conversationLoadError by mutableStateOf("")
+
+    /*
+     * True after at least one older page has been loaded for the currently
+     * selected chat. While true, background refreshes must MERGE into the
+     * visible history instead of replacing it with a recent Room/API window.
+     */
+    private var conversationHistoryExpanded by mutableStateOf(false)
 
     private var chatSearchQuery by mutableStateOf("")
     private var chatSearchLoading by mutableStateOf(false)
@@ -235,6 +244,72 @@ class MainActivity : ComponentActivity(), SipEvents {
     private var presenceHeartbeatJob: Job? = null
 
     private var chatRefreshJob: Job? = null
+
+    /*
+     * Conversation list freshness.
+     *
+     * Room remains the immediate source shown by the UI. Middleware is only
+     * queried when this cache is stale or a caller explicitly forces it.
+     */
+    private var conversationsLastRemoteSyncAt = 0L
+    private val conversationsStaleAfterMs = 15_000L
+
+    private val chatUpdatedAction =
+        "com.sipcore.mobile.CHAT_UPDATED"
+
+    /*
+     * FCM runs in a service process component and writes the newest chat rows
+     * to Room. This receiver bridges that write into the live Compose state so
+     * an already-open ChatScreen does not wait for the fallback poll.
+     */
+    private val chatUpdateReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context?,
+                intent: Intent?
+            ) {
+                if (intent?.action != chatUpdatedAction) {
+                    return
+                }
+
+                val otherExtension =
+                    normalizeChatExtension(
+                        intent.getStringExtra("extension")
+                            .orEmpty()
+                    )
+
+                if (otherExtension.isBlank()) {
+                    return
+                }
+
+                lifecycleScope.launch {
+                    safeRunSuspend("push chat ui refresh") {
+                        /*
+                         * Refresh only local state here. The Firebase service
+                         * has already synchronized this conversation from the
+                         * middleware before broadcasting this event.
+                         */
+                        loadConversationsFromDatabase()
+
+                        if (
+                            uiState.currentScreen == Screen.Chat &&
+                            uiState.selectedConversation.equals(
+                                otherExtension,
+                                ignoreCase = true
+                            )
+                        ) {
+                            reloadSelectedConversationFromDb(
+                                otherExtension
+                            )
+
+                            markVisibleIncomingMessagesRead(
+                                otherExtension
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
     private fun convertMailThreadToTask(threadMessages: List<MailMessageDetailDto>) {
         if (threadMessages.isEmpty()) {
@@ -1776,9 +1851,18 @@ class MainActivity : ComponentActivity(), SipEvents {
 
     fun startWorkDeskAssigneeMeeting(
         task: WorkTaskDto,
-        assignees: List<WorkTaskAssigneeDto>
+        assignees: List<WorkTaskAssigneeDto>,
+        isRecorded: Boolean = false,
+        allowGuestJoin: Boolean = true,
+        requireGuestApproval: Boolean = false,
+        enableAiNotetaker: Boolean = false,
+        onComplete: ((Boolean, String) -> Unit)? = null
     ) {
         if (meetingActionLoading) {
+            onComplete?.invoke(
+                false,
+                "Another meeting action is already in progress."
+            )
             return
         }
 
@@ -1788,11 +1872,10 @@ class MainActivity : ComponentActivity(), SipEvents {
                 .substringBefore("@")
 
         /*
-         * The meeting must be created in the logged-in host's company.
+         * A federated WorkDesk task can belong to another company.
          *
-         * Do not use task.companyId here. A federated WorkDesk task can
-         * belong to another company, while the meeting creator belongs
-         * to uiState.companyId.
+         * The generated meeting must always be owned by the logged-in
+         * meeting creator's company.
          */
         val meetingCompanyId =
             uiState.companyId
@@ -1827,15 +1910,19 @@ class MainActivity : ComponentActivity(), SipEvents {
         Log.d(
             "WORKDESK_TEAM_CALL",
             """
-        ========================================
-        STARTING WORKDESK ASSIGNEE MEETING
-        taskId=${task.taskId}
-        taskCompanyId=${task.companyId}
-        hostCompanyId=$meetingCompanyId
-        actorExtension=$actorExtension
-        participants=$participantExtensions
-        ========================================
-        """.trimIndent()
+            ========================================
+            STARTING WORKDESK ASSIGNEE MEETING
+            taskId=${task.taskId}
+            taskCompanyId=${task.companyId}
+            hostCompanyId=$meetingCompanyId
+            actorExtension=$actorExtension
+            participants=$participantExtensions
+            isRecorded=$isRecorded
+            allowGuestJoin=$allowGuestJoin
+            requireGuestApproval=$requireGuestApproval
+            enableAiNotetaker=$enableAiNotetaker
+            ========================================
+            """.trimIndent()
         )
 
         if (meetingCompanyId <= 0) {
@@ -1852,6 +1939,11 @@ class MainActivity : ComponentActivity(), SipEvents {
 
             Log.e(
                 "WORKDESK_TEAM_CALL",
+                message
+            )
+
+            onComplete?.invoke(
+                false,
                 message
             )
 
@@ -1875,6 +1967,11 @@ class MainActivity : ComponentActivity(), SipEvents {
                 message
             )
 
+            onComplete?.invoke(
+                false,
+                message
+            )
+
             return
         }
 
@@ -1892,6 +1989,11 @@ class MainActivity : ComponentActivity(), SipEvents {
 
             Log.e(
                 "WORKDESK_TEAM_CALL",
+                message
+            )
+
+            onComplete?.invoke(
+                false,
                 message
             )
 
@@ -1927,8 +2029,9 @@ class MainActivity : ComponentActivity(), SipEvents {
                                 }
 
                                 /*
-                                 * Preserve the originating task company for
-                                 * reference without using it as the meeting owner.
+                                 * Keep the originating task company for
+                                 * reference, but do not use it as the meeting
+                                 * owner.
                                  */
                                 if (task.companyId > 0) {
                                     appendLine(
@@ -1943,22 +2046,66 @@ class MainActivity : ComponentActivity(), SipEvents {
                         participantExtensions =
                             participantExtensions,
 
+                        /*
+                         * WorkDesk assignees are SIPCore extension
+                         * participants, therefore no external participant
+                         * entries are required here.
+                         *
+                         * Middleware resolves registered participant email
+                         * addresses from their extensions for meeting email
+                         * notifications.
+                         */
+                        externalParticipants =
+                            emptyList(),
+
+                        /*
+                         * Call Assignees always creates an immediate meeting.
+                         */
                         isInstant =
                             true,
 
                         isRecorded =
-                            false
+                            isRecorded,
+
+                        /*
+                         * Public link support now follows the same meeting
+                         * creation contract as the Meetings page.
+                         */
+                        allowGuestJoin =
+                            allowGuestJoin,
+
+                        /*
+                         * Guest approval only makes sense when public guest
+                         * access is enabled.
+                         */
+                        requireGuestApproval =
+                            allowGuestJoin &&
+                                    requireGuestApproval,
+
+                        /*
+                         * Enables the SIPCore AI meeting notetaker when the
+                         * creator selected it in the WorkDesk confirmation
+                         * dialog.
+                         */
+                        enableAiNotetaker =
+                            enableAiNotetaker
                     )
 
                 Log.d(
                     "WORKDESK_TEAM_CALL",
                     """
-                CREATE REQUEST
-                endpointCompanyId=$meetingCompanyId
-                createdByExtension=${request.createdByExtension}
-                participants=${request.participantExtensions}
-                title=${request.title}
-                """.trimIndent()
+                    CREATE REQUEST
+                    endpointCompanyId=$meetingCompanyId
+                    createdByExtension=${request.createdByExtension}
+                    participants=${request.participantExtensions}
+                    externalParticipants=${request.externalParticipants}
+                    title=${request.title}
+                    isInstant=${request.isInstant}
+                    isRecorded=${request.isRecorded}
+                    allowGuestJoin=${request.allowGuestJoin}
+                    requireGuestApproval=${request.requireGuestApproval}
+                    enableAiNotetaker=${request.enableAiNotetaker}
+                    """.trimIndent()
                 )
 
                 val result =
@@ -1973,12 +2120,19 @@ class MainActivity : ComponentActivity(), SipEvents {
                 Log.d(
                     "WORKDESK_TEAM_CALL",
                     """
-                CREATE RESPONSE
-                success=${result.success}
-                meetingId=${result.meetingId}
-                conferenceNumber=${result.conferenceNumber}
-                message=${result.message}
-                """.trimIndent()
+                    CREATE RESPONSE
+                    success=${result.success}
+                    meetingId=${result.meetingId}
+                    conferenceNumber=${result.conferenceNumber}
+                    publicMeetingCode=${result.publicMeetingCode}
+                    joinUrl=${result.joinUrl}
+                    allowGuestJoin=${result.allowGuestJoin}
+                    requireGuestApproval=${result.requireGuestApproval}
+                    enableAiNotetaker=${result.enableAiNotetaker}
+                    aiNotetakerStatus=${result.aiNotetakerStatus}
+                    hasAiReport=${result.hasAiReport}
+                    message=${result.message}
+                    """.trimIndent()
                 )
 
                 if (!result.success) {
@@ -2022,8 +2176,16 @@ class MainActivity : ComponentActivity(), SipEvents {
                     )
 
                 /*
-                 * Use the host company as fallback because that is now
-                 * the company that owns the generated meeting.
+                 * Reload the authoritative meeting after creation.
+                 *
+                 * This ensures Meeting Detail receives:
+                 * - PublicMeetingCode
+                 * - JoinUrl
+                 * - AllowGuestJoin
+                 * - RequireGuestApproval
+                 * - EnableAiNotetaker
+                 * - AiNotetakerStatus
+                 * - HasAiReport
                  */
                 loadSelectedMeeting(
                     meetingId =
@@ -2035,7 +2197,15 @@ class MainActivity : ComponentActivity(), SipEvents {
 
                 loadMeetings()
 
-            } catch (httpException: retrofit2.HttpException) {
+                onComplete?.invoke(
+                    true,
+                    result.message
+                        ?: "Assignee meeting created."
+                )
+
+            } catch (
+                httpException: retrofit2.HttpException
+            ) {
                 val errorBody =
                     try {
                         httpException
@@ -2071,7 +2241,14 @@ class MainActivity : ComponentActivity(), SipEvents {
                         status = message
                     )
 
-            } catch (exception: Exception) {
+                onComplete?.invoke(
+                    false,
+                    message
+                )
+
+            } catch (
+                exception: Exception
+            ) {
                 val message =
                     exception.message
                         ?: "Unable to create the assignee meeting."
@@ -2089,6 +2266,11 @@ class MainActivity : ComponentActivity(), SipEvents {
                     uiState.copy(
                         status = message
                     )
+
+                onComplete?.invoke(
+                    false,
+                    message
+                )
 
             } finally {
                 meetingActionLoading =
@@ -4690,6 +4872,13 @@ class MainActivity : ComponentActivity(), SipEvents {
                 SipCoreDatabase
                     .getDatabase(applicationContext)
                     .dao()
+
+            ContextCompat.registerReceiver(
+                this,
+                chatUpdateReceiver,
+                IntentFilter(chatUpdatedAction),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
         }
 
         requestBatteryOptimizationExemption()
@@ -7175,6 +7364,15 @@ class MainActivity : ComponentActivity(), SipEvents {
         if (uiState.registered) {
             loadContacts()
             startPresenceRefresh()
+
+            if (
+                uiState.currentScreen == Screen.Chat &&
+                uiState.selectedConversation.isNotBlank()
+            ) {
+                startChatRefresh()
+            } else {
+                loadConversations()
+            }
         }
 
         if (SipCoreHolder.isCallActive) {
@@ -7644,38 +7842,87 @@ class MainActivity : ComponentActivity(), SipEvents {
     // Replace every existing conversation-loading/helper block in MainActivity
 // with this single block. Do not keep older versions of these functions.
 
-    private fun loadConversations() {
-        val currentExtension = uiState.extension.trim()
+    private fun loadConversations(
+        forceRemote: Boolean = false
+    ) {
+        val currentExtension =
+            normalizeChatExtension(
+                uiState.extension
+            )
 
         if (currentExtension.isBlank()) {
             conversations = emptyList()
             conversationsError = "Extension is missing."
-            uiState = uiState.copy(status = conversationsError)
+            uiState = uiState.copy(
+                status = conversationsError
+            )
             return
         }
 
         lifecycleScope.launch {
-            conversationsLoading = true
+            /*
+             * Always paint Room first. This keeps the Conversations screen
+             * instant even when a middleware request is required afterward.
+             */
+            try {
+                loadConversationsFromDatabase()
+            } catch (localException: Exception) {
+                Log.w(
+                    "SIPCORE_CONVERSATIONS",
+                    "Unable to preload conversations from Room.",
+                    localException
+                )
+            }
+
+            val now =
+                System.currentTimeMillis()
+
+            val cacheIsFresh =
+                conversationsLastRemoteSyncAt > 0L &&
+                        now - conversationsLastRemoteSyncAt <
+                        conversationsStaleAfterMs
+
+            if (!forceRemote && cacheIsFresh) {
+                conversationsLoading = false
+                conversationsError = ""
+                return@launch
+            }
+
+            /*
+             * Keep existing rows visible while silently refreshing.
+             * The full-screen loader is only meaningful when the cache is empty.
+             */
+            conversationsLoading =
+                conversations.isEmpty()
+
             conversationsError = ""
 
             try {
-                val remoteMessages: List<RemoteChatMessage> =
-                    ApiClient.api.getAllMessagesForExtension(
-                        extension = currentExtension,
-                        after = null,
-                        take = 1000
-                    )
+                val remoteMessages:
+                        List<RemoteChatMessage> =
+                    ApiClient.api
+                        .getAllMessagesForExtension(
+                            extension =
+                                currentExtension,
+                            after = null,
+                            take = 1000
+                        )
 
                 saveRemoteMessagesLocally(
-                    currentExtension = currentExtension,
-                    remoteMessages = remoteMessages
+                    currentExtension =
+                        currentExtension,
+                    remoteMessages =
+                        remoteMessages
                 )
 
-                conversations =
-                    buildConversationsFromMessages(
-                        currentExtension = currentExtension,
-                        remoteMessages = remoteMessages
-                    )
+                /*
+                 * Re-read Room after the merge so FCM writes, optimistic local
+                 * messages and middleware rows all converge into one list.
+                 */
+                loadConversationsFromDatabase()
+
+                conversationsLastRemoteSyncAt =
+                    System.currentTimeMillis()
 
                 conversations
                     .map {
@@ -7692,37 +7939,44 @@ class MainActivity : ComponentActivity(), SipEvents {
                         resolveUnknownExtension(it)
                     }
 
-                uiState = uiState.copy(
-                    status =
-                        if (conversations.isEmpty()) {
-                            "No conversations yet"
-                        } else {
-                            "${conversations.size} conversations loaded"
-                        }
-                )
+                if (conversations.isEmpty()) {
+                    uiState =
+                        uiState.copy(
+                            status =
+                                "No conversations yet"
+                        )
+                }
+
             } catch (exception: Exception) {
                 Log.e(
                     "SIPCORE_CONVERSATIONS",
-                    "Unable to load conversations from API",
+                    "Unable to refresh conversations from API",
                     exception
                 )
 
                 conversationsError =
                     exception.message
                         ?.trim()
-                        ?.ifBlank { "Unable to load conversations." }
-                        ?: "Unable to load conversations."
-
-                loadConversationsFromDatabase()
-
-                uiState = uiState.copy(
-                    status =
-                        if (conversations.isEmpty()) {
-                            conversationsError
-                        } else {
-                            "Loaded saved conversations"
+                        ?.ifBlank {
+                            "Unable to refresh conversations."
                         }
-                )
+                        ?: "Unable to refresh conversations."
+
+                /*
+                 * Do not clear cached rows because a background refresh failed.
+                 */
+                try {
+                    loadConversationsFromDatabase()
+                } catch (_: Exception) {
+                }
+
+                if (conversations.isEmpty()) {
+                    uiState =
+                        uiState.copy(
+                            status =
+                                conversationsError
+                        )
+                }
             } finally {
                 conversationsLoading = false
             }
@@ -8267,6 +8521,7 @@ class MainActivity : ComponentActivity(), SipEvents {
         conversationOldestSentAtUtc = null
         conversationOldestMessageId = ""
         conversationLoadError = ""
+        conversationHistoryExpanded = false
 
         chatSearchQuery = ""
         chatSearchResults = emptyList()
@@ -8393,7 +8648,13 @@ class MainActivity : ComponentActivity(), SipEvents {
                         remoteMessages
                 )
 
-                loadConversations()
+                /*
+                 * The conversation summary was already updated while saving
+                 * these remote rows. Refresh only the local conversation list;
+                 * do not run a global 1000-message API request just because one
+                 * thread was opened.
+                 */
+                loadConversationsFromDatabase()
             } catch (exception: Exception) {
                 Log.e(
                     "SIPCORE_CHAT",
@@ -8418,6 +8679,12 @@ class MainActivity : ComponentActivity(), SipEvents {
                     )
                 ) {
                     conversationInitialLoading = false
+
+                    /*
+                     * Five-second polling is only a fallback. FCM pushes update
+                     * the open thread immediately through chatUpdateReceiver.
+                     */
+                    startChatRefresh()
                 }
             }
         }
@@ -8446,6 +8713,7 @@ class MainActivity : ComponentActivity(), SipEvents {
 
         conversationOlderLoading = true
         conversationLoadError = ""
+        conversationHistoryExpanded = true
 
         lifecycleScope.launch {
             try {
@@ -8974,7 +9242,17 @@ class MainActivity : ComponentActivity(), SipEvents {
     }
 
     override fun onDestroy() {
+        stopChatRefresh()
+
+        try {
+            unregisterReceiver(
+                chatUpdateReceiver
+            )
+        } catch (_: Exception) {
+        }
+
         super.onDestroy()
+
         // Do not stop SIP here. Only stop SIP from logout().
     }
 
@@ -10339,30 +10617,68 @@ class MainActivity : ComponentActivity(), SipEvents {
 
         chatRefreshJob =
             lifecycleScope.launch {
+                /*
+                 * Push is the primary real-time path.
+                 * This loop is only a safety net for delayed/missed pushes.
+                 */
                 while (
-                    uiState.currentScreen == Screen.Chat &&
-                    uiState.selectedConversation.isNotBlank()
+                    uiState.currentScreen ==
+                    Screen.Chat &&
+                    uiState.selectedConversation
+                        .isNotBlank()
                 ) {
-                    safeRunSuspend("chat auto refresh") {
-                        val conversationExtension =
-                            uiState.selectedConversation.trim()
+                    delay(5_000)
 
-                        if (conversationExtension.isBlank()) {
+                    safeRunSuspend(
+                        "chat fallback refresh"
+                    ) {
+                        val conversationExtension =
+                            normalizeChatExtension(
+                                uiState
+                                    .selectedConversation
+                            )
+
+                        if (
+                            conversationExtension
+                                .isBlank()
+                        ) {
                             return@safeRunSuspend
                         }
 
-                        syncConversationFromMiddleware(conversationExtension)
+                        /*
+                         * Never refresh the recent window while an older-page
+                         * prepend is in flight. This prevents two list mutations
+                         * from competing for the LazyColumn anchor.
+                         */
+                        if (conversationOlderLoading) {
+                            return@safeRunSuspend
+                        }
 
-                        markVisibleIncomingMessagesRead(conversationExtension)
+                        syncConversationFromMiddleware(
+                            conversationExtension
+                        )
 
-                        reloadSelectedConversationFromDb(conversationExtension)
+                        reloadSelectedConversationFromDb(
+                            conversationExtension
+                        )
 
-                        loadConversations()
+                        markVisibleIncomingMessagesRead(
+                            conversationExtension
+                        )
+
+                        /*
+                         * Only rebuild the list from Room. A separate global
+                         * middleware fetch is unnecessary here.
+                         */
+                        loadConversationsFromDatabase()
                     }
-
-                    delay(2000)
                 }
             }
+    }
+
+    private fun stopChatRefresh() {
+        chatRefreshJob?.cancel()
+        chatRefreshJob = null
     }
 
     private suspend fun reloadSelectedConversationFromDb(
@@ -10376,9 +10692,28 @@ class MainActivity : ComponentActivity(), SipEvents {
         val rows =
             dao.getMessages(cleanExtension)
 
-        selectedMessages =
+        val roomMessages =
             rows.map { it.toChatMessage() }
                 .sortedBy { it.time }
+
+        /*
+         * Some Room queries/cache windows may contain only the recent portion
+         * of a thread. Once the user has expanded older history, replacing the
+         * visible list with that recent window causes the exact jump back to
+         * the latest-message boundary.
+         *
+         * Merge instead. Existing older rows stay in memory while fresh rows
+         * and status changes from Room are reconciled by message id.
+         */
+        selectedMessages =
+            if (conversationHistoryExpanded) {
+                (selectedMessages + roomMessages)
+                    .associateBy { it.id }
+                    .values
+                    .sortedBy { it.time }
+            } else {
+                roomMessages
+            }
 
         messages =
             (

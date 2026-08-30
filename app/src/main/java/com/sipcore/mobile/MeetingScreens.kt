@@ -1,6 +1,11 @@
 package com.sipcore.mobile
 
 import android.util.Log
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,6 +46,11 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VideoCall
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -79,6 +89,7 @@ import kotlinx.coroutines.launch
 import retrofit2.HttpException
 import java.util.Locale
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalContext
 
 private enum class MeetingsScreen {
     Home,
@@ -282,7 +293,13 @@ fun MeetingsPage(
                 )
 
                 if (response.success && response.meeting != null) {
-                    val returnedMeeting = response.meeting
+                    val returnedMeeting =
+                        response.meeting.copy(
+                            joinUrl =
+                                response.meeting.joinUrl.ifBlank {
+                                    response.joinUrl
+                                }
+                        )
                     val resolvedId =
                         returnedMeeting.meetingId
                             .trim()
@@ -635,8 +652,12 @@ fun MeetingsPage(
                             title,
                             description,
                             participants,
+                            externalParticipants,
                             isInstant,
-                            isRecorded ->
+                            isRecorded,
+                            allowGuestJoin,
+                            requireGuestApproval,
+                            enableAiNotetaker ->
 
                         if (isCreatingMeeting) {
                             return@MeetingCreateView
@@ -655,8 +676,16 @@ fun MeetingsPage(
                                             currentExtension.trim(),
                                         participantExtensions =
                                             participants,
+                                        externalParticipants =
+                                            externalParticipants,
                                         isInstant = isInstant,
-                                        isRecorded = isRecorded
+                                        isRecorded = isRecorded,
+                                        allowGuestJoin =
+                                            allowGuestJoin,
+                                        requireGuestApproval =
+                                            requireGuestApproval,
+                                        enableAiNotetaker =
+                                            enableAiNotetaker
                                     )
                                 )
 
@@ -1487,33 +1516,37 @@ fun MeetingCreateView(
         title: String,
         description: String,
         participants: List<String>,
+        externalParticipants: List<MeetingExternalParticipantRequest>,
         isInstant: Boolean,
-        isRecorded: Boolean
+        isRecorded: Boolean,
+        allowGuestJoin: Boolean,
+        requireGuestApproval: Boolean,
+        enableAiNotetaker: Boolean
     ) -> Unit
 ) {
-    var title by remember {
-        mutableStateOf("")
-    }
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var isInstant by remember { mutableStateOf(true) }
+    var isRecorded by remember { mutableStateOf(false) }
 
-    var description by remember {
-        mutableStateOf("")
-    }
-
-    var isInstant by remember {
-        mutableStateOf(true)
-    }
-
-    var isRecorded by remember {
-        mutableStateOf(false)
-    }
+    var allowGuestJoin by remember { mutableStateOf(true) }
+    var requireGuestApproval by remember { mutableStateOf(false) }
+    var enableAiNotetaker by remember { mutableStateOf(false) }
 
     var selectedParticipants by remember {
         mutableStateOf(setOf<String>())
     }
 
-    var participantSearch by remember {
-        mutableStateOf("")
+    var participantSearch by remember { mutableStateOf("") }
+
+    var externalName by remember { mutableStateOf("") }
+    var externalEmail by remember { mutableStateOf("") }
+
+    var externalParticipants by remember {
+        mutableStateOf<List<MeetingExternalParticipantRequest>>(emptyList())
     }
+
+    var externalValidation by remember { mutableStateOf("") }
 
     val filteredContacts =
         remember(
@@ -1544,12 +1577,68 @@ fun MeetingCreateView(
                 }
         }
 
+    fun addExternalParticipant() {
+        val cleanName = externalName.trim()
+        val cleanEmail = externalEmail.trim()
+
+        when {
+            cleanName.isBlank() -> {
+                externalValidation =
+                    "Enter the participant's name."
+            }
+
+            cleanEmail.isBlank() ||
+                    !android.util.Patterns.EMAIL_ADDRESS
+                        .matcher(cleanEmail)
+                        .matches() -> {
+                externalValidation =
+                    "Enter a valid email address."
+            }
+
+            externalParticipants.any {
+                it.email.equals(
+                    cleanEmail,
+                    ignoreCase = true
+                )
+            } -> {
+                externalValidation =
+                    "This email has already been added."
+            }
+
+            else -> {
+                externalParticipants =
+                    externalParticipants +
+                            MeetingExternalParticipantRequest(
+                                name = cleanName,
+                                email =
+                                    cleanEmail.lowercase(
+                                        Locale.getDefault()
+                                    )
+                            )
+
+                externalName = ""
+                externalEmail = ""
+                externalValidation = ""
+
+                /*
+                 * External email participants use the public meeting
+                 * link, so guest access must remain enabled.
+                 */
+                allowGuestJoin = true
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(SIPCoreColors.Background)
             .systemBarsPadding()
-            .padding(18.dp)
+            .padding(
+                start = 18.dp,
+                end = 18.dp,
+                top = 10.dp
+            )
     ) {
         Row(
             verticalAlignment =
@@ -1567,7 +1656,9 @@ fun MeetingCreateView(
                 )
             }
 
-            Column {
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
                 Text(
                     text = "Create Meeting",
                     color = SIPCoreColors.DarkBlue,
@@ -1577,134 +1668,463 @@ fun MeetingCreateView(
 
                 Text(
                     text =
-                        "Set up a SIPCore conference room.",
+                        "Create a secure SIPCore meeting and optional public invite.",
                     color =
                         SIPCoreColors.TextSecondary,
-                    fontSize = 14.sp
+                    fontSize = 13.sp
                 )
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-
-        OutlinedTextField(
-            value = title,
-            onValueChange = {
-                title = it
-            },
-            label = {
-                Text("Meeting title")
-            },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !isCreating,
-            singleLine = true,
-            colors = sipCoreTextFieldColors(),
-            shape = RoundedCornerShape(14.dp)
-        )
-
-        Spacer(Modifier.height(7.dp))
-
-        OutlinedTextField(
-            value = description,
-            onValueChange = {
-                description = it
-            },
-            label = {
-                Text("Description")
-            },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !isCreating,
-            minLines = 3,
-            colors = sipCoreTextFieldColors(),
-            shape = RoundedCornerShape(14.dp)
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        MeetingOptionRow(
-            checked = isInstant,
-            title = "Start immediately",
-            subtitle =
-                "Create the meeting as live and unlock it.",
-            enabled = !isCreating,
-            onCheckedChange = {
-                isInstant = it
-            }
-        )
-
-        MeetingOptionRow(
-            checked = isRecorded,
-            title = "Record meeting",
-            subtitle =
-                "Enable recording for the conference.",
-            enabled = !isCreating,
-            onCheckedChange = {
-                isRecorded = it
-            }
-        )
-
-        Spacer(Modifier.height(14.dp))
-
-        Row(
-            verticalAlignment =
-                Alignment.CenterVertically
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalArrangement =
+                Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(
+                top = 12.dp,
+                bottom = 18.dp
+            )
         ) {
-            Text(
-                text = "Invite participants",
-                color = SIPCoreColors.DarkBlue,
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp,
-                modifier = Modifier.weight(1f)
-            )
+            item {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = {
+                        title = it
+                    },
+                    label = {
+                        Text("Meeting title")
+                    },
+                    modifier =
+                        Modifier.fillMaxWidth(),
+                    enabled = !isCreating,
+                    singleLine = true,
+                    colors = sipCoreTextFieldColors(),
+                    shape =
+                        RoundedCornerShape(14.dp)
+                )
+            }
 
-            Text(
-                text =
-                    "${selectedParticipants.size} selected",
-                color =
-                    SIPCoreColors.TextSecondary,
-                fontSize = 12.sp
-            )
-        }
+            item {
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = {
+                        description = it
+                    },
+                    label = {
+                        Text("Description")
+                    },
+                    modifier =
+                        Modifier.fillMaxWidth(),
+                    enabled = !isCreating,
+                    minLines = 2,
+                    colors = sipCoreTextFieldColors(),
+                    shape =
+                        RoundedCornerShape(14.dp)
+                )
+            }
 
-        Spacer(Modifier.height(8.dp))
+            item {
+                MeetingOptionRow(
+                    checked = isInstant,
+                    title = "Start immediately",
+                    subtitle =
+                        "Create the meeting as live and unlock it.",
+                    enabled = !isCreating,
+                    onCheckedChange = {
+                        isInstant = it
+                    }
+                )
+            }
 
-        MeetingSearchField(
-            value = participantSearch,
-            onValueChange = {
-                participantSearch = it
-            },
-            placeholder = "Search participants",
-            enabled = !isCreating
-        )
+            item {
+                MeetingOptionRow(
+                    checked = isRecorded,
+                    title = "Record meeting",
+                    subtitle =
+                        "Enable recording for the conference.",
+                    enabled = !isCreating,
+                    onCheckedChange = {
+                        isRecorded = it
+                    }
+                )
+            }
 
-        Spacer(Modifier.height(10.dp))
+            item {
+                MeetingOptionRow(
+                    checked = enableAiNotetaker,
+                    title = "SIPCore AI Notetaker",
+                    subtitle =
+                        "AI joins the LiveKit room when the meeting is live and prepares meeting notes.",
+                    enabled = !isCreating,
+                    onCheckedChange = {
+                        enableAiNotetaker = it
+                    }
+                )
+            }
 
-        if (filteredContacts.isEmpty()) {
-            EmptyMeetingCard(
-                title = "No participants found",
-                body =
-                    "Try another name or extension."
-            )
+            item {
+                MeetingOptionRow(
+                    checked = allowGuestJoin,
+                    title = "Public meeting link",
+                    subtitle =
+                        if (externalParticipants.isEmpty()) {
+                            "Allow invited guests to join from meet.sipcore.org."
+                        } else {
+                            "Required because external email participants have been added."
+                        },
+                    /*
+                     * Keep this control visible and interactive even after
+                     * external participants are added. The middleware requires
+                     * guest access for external participants, so attempts to
+                     * turn it off are ignored while external guests exist.
+                     */
+                    enabled = !isCreating,
+                    onCheckedChange = { requestedEnabled ->
+                        if (
+                            externalParticipants.isNotEmpty() &&
+                            !requestedEnabled
+                        ) {
+                            allowGuestJoin = true
+                        } else {
+                            allowGuestJoin = requestedEnabled
 
-            Spacer(Modifier.weight(1f))
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement =
-                    Arrangement.spacedBy(8.dp),
-                contentPadding =
-                    PaddingValues(bottom = 16.dp)
-            ) {
+                            if (!requestedEnabled) {
+                                requireGuestApproval = false
+                            }
+                        }
+                    }
+                )
+            }
+
+            item {
+                MeetingOptionRow(
+                    checked = requireGuestApproval,
+                    title = "Require guest approval",
+                    subtitle =
+                        "Keep public guests in the approval flow before room access.",
+                    enabled =
+                        !isCreating &&
+                                allowGuestJoin,
+                    onCheckedChange = {
+                        requireGuestApproval = it
+                    }
+                )
+            }
+
+            /*
+             * External participants come first.
+             */
+            item {
+                Spacer(
+                    Modifier.height(6.dp)
+                )
+
+                Row(
+                    verticalAlignment =
+                        Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector =
+                            Icons.Default.PersonAdd,
+                        contentDescription = null,
+                        tint =
+                            SIPCoreColors.Primary,
+                        modifier =
+                            Modifier.size(20.dp)
+                    )
+
+                    Spacer(
+                        Modifier.width(7.dp)
+                    )
+
+                    Column(
+                        modifier =
+                            Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text =
+                                "External participants",
+                            color =
+                                SIPCoreColors.DarkBlue,
+                            fontWeight =
+                                FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+
+                        Text(
+                            text =
+                                "Optional. Name and email are used for meeting invitations and reminders.",
+                            color =
+                                SIPCoreColors.TextSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    modifier =
+                        Modifier.fillMaxWidth(),
+                    shape =
+                        RoundedCornerShape(16.dp),
+                    colors =
+                        CardDefaults.cardColors(
+                            containerColor =
+                                Color.White
+                        )
+                ) {
+                    Column(
+                        modifier =
+                            Modifier.padding(12.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = externalName,
+                            onValueChange = {
+                                externalName = it
+                                externalValidation = ""
+                            },
+                            label = {
+                                Text("Full name")
+                            },
+                            enabled = !isCreating,
+                            modifier =
+                                Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            colors =
+                                sipCoreTextFieldColors(),
+                            shape =
+                                RoundedCornerShape(13.dp)
+                        )
+
+                        Spacer(
+                            Modifier.height(8.dp)
+                        )
+
+                        OutlinedTextField(
+                            value = externalEmail,
+                            onValueChange = {
+                                externalEmail = it
+                                externalValidation = ""
+                            },
+                            label = {
+                                Text("Email address")
+                            },
+                            enabled = !isCreating,
+                            modifier =
+                                Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            colors =
+                                sipCoreTextFieldColors(),
+                            shape =
+                                RoundedCornerShape(13.dp)
+                        )
+
+                        if (
+                            externalValidation
+                                .isNotBlank()
+                        ) {
+                            Spacer(
+                                Modifier.height(6.dp)
+                            )
+
+                            Text(
+                                text =
+                                    externalValidation,
+                                color =
+                                    SIPCoreColors.Danger,
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        Spacer(
+                            Modifier.height(10.dp)
+                        )
+
+                        Button(
+                            onClick =
+                                ::addExternalParticipant,
+                            enabled = !isCreating,
+                            modifier =
+                                Modifier.fillMaxWidth(),
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor =
+                                        SIPCoreColors.Primary,
+                                    contentColor =
+                                        Color.White,
+                                    disabledContainerColor =
+                                        SIPCoreColors.Primary
+                                            .copy(alpha = 0.30f),
+                                    disabledContentColor =
+                                        Color.White
+                                            .copy(alpha = 0.80f)
+                                ),
+                            shape =
+                                RoundedCornerShape(13.dp)
+                        ) {
+                            Icon(
+                                imageVector =
+                                    Icons.Default.PersonAdd,
+                                contentDescription = null,
+                                tint = Color.White
+                            )
+
+                            Spacer(
+                                Modifier.width(6.dp)
+                            )
+
+                            Text(
+                                text =
+                                    "Add email participant",
+                                color = Color.White,
+                                fontWeight =
+                                    FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
+            items(
+                items = externalParticipants,
+                key = {
+                    "external-${
+                        it.email.lowercase(
+                            Locale.getDefault()
+                        )
+                    }"
+                }
+            ) { external ->
+                Card(
+                    modifier =
+                        Modifier.fillMaxWidth(),
+                    shape =
+                        RoundedCornerShape(14.dp),
+                    colors =
+                        CardDefaults.cardColors(
+                            containerColor =
+                                SIPCoreColors.Primary
+                                    .copy(alpha = 0.06f)
+                        )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(11.dp),
+                        verticalAlignment =
+                            Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier =
+                                Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = external.name,
+                                color =
+                                    SIPCoreColors.DarkBlue,
+                                fontWeight =
+                                    FontWeight.SemiBold
+                            )
+
+                            Text(
+                                text = external.email,
+                                color =
+                                    SIPCoreColors.TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                externalParticipants =
+                                    externalParticipants
+                                        .filterNot {
+                                            it.email.equals(
+                                                external.email,
+                                                ignoreCase = true
+                                            )
+                                        }
+                            },
+                            enabled = !isCreating
+                        ) {
+                            Icon(
+                                imageVector =
+                                    Icons.Default.Close,
+                                contentDescription =
+                                    "Remove email participant",
+                                tint =
+                                    SIPCoreColors.Danger
+                            )
+                        }
+                    }
+                }
+            }
+
+            /*
+             * SIPCore participants now come after external participants.
+             */
+            item {
+                Spacer(
+                    Modifier.height(8.dp)
+                )
+
+                Text(
+                    text =
+                        "SIPCore participants",
+                    color =
+                        SIPCoreColors.DarkBlue,
+                    fontWeight =
+                        FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+
+                Text(
+                    text =
+                        "${selectedParticipants.size} selected",
+                    color =
+                        SIPCoreColors.TextSecondary,
+                    fontSize = 12.sp
+                )
+
+                Spacer(
+                    Modifier.height(8.dp)
+                )
+
+                MeetingSearchField(
+                    value = participantSearch,
+                    onValueChange = {
+                        participantSearch = it
+                    },
+                    placeholder =
+                        "Search name or extension",
+                    enabled = !isCreating
+                )
+            }
+
+            if (filteredContacts.isEmpty()) {
+                item {
+                    EmptyMeetingCard(
+                        title =
+                            "No participants found",
+                        body =
+                            "Try another name or extension."
+                    )
+                }
+            } else {
                 items(
                     items = filteredContacts,
                     key = {
-                        it.extension
+                        "sip-${it.extension}"
                     }
                 ) { contact ->
                     val selected =
-                        selectedParticipants.contains(
-                            contact.extension
-                        )
+                        selectedParticipants
+                            .contains(
+                                contact.extension
+                            )
 
                     Card(
                         modifier =
@@ -1789,62 +2209,130 @@ fun MeetingCreateView(
             }
         }
 
+        /*
+         * Bottom action buttons are outside the LazyColumn and therefore
+         * always visible. Explicit content/border colors avoid theme-related
+         * invisible labels.
+         */
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .padding(
+                    top = 8.dp,
+                    bottom = 8.dp
+                ),
             horizontalArrangement =
-                Arrangement.spacedBy(7.dp)
+                Arrangement.spacedBy(10.dp)
         ) {
             OutlinedButton(
                 onClick = onBack,
                 enabled = !isCreating,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(52.dp),
                 colors =
                     ButtonDefaults.outlinedButtonColors(
                         contentColor =
-                            SIPCoreColors.Primary
+                            SIPCoreColors.Primary,
+                        disabledContentColor =
+                            SIPCoreColors.TextSecondary
                     ),
-                shape = RoundedCornerShape(14.dp)
+                border =
+                    androidx.compose.foundation.BorderStroke(
+                        width = 1.5.dp,
+                        color =
+                            if (isCreating) {
+                                SIPCoreColors.TextSecondary
+                                    .copy(alpha = 0.35f)
+                            } else {
+                                SIPCoreColors.Primary
+                            }
+                    ),
+                shape =
+                    RoundedCornerShape(16.dp)
             ) {
-                Text("Cancel")
+                Text(
+                    text = "Cancel",
+                    color =
+                        if (isCreating) {
+                            SIPCoreColors.TextSecondary
+                        } else {
+                            SIPCoreColors.Primary
+                        },
+                    fontWeight =
+                        FontWeight.SemiBold
+                )
             }
 
             Button(
                 onClick = {
-                    onCreate(
-                        title.ifBlank {
-                            "SIPCore Meeting"
-                        },
-                        description,
-                        selectedParticipants.toList(),
-                        isInstant,
-                        isRecorded
-                    )
+                    if (
+                        externalName.isNotBlank() ||
+                        externalEmail.isNotBlank()
+                    ) {
+                        externalValidation =
+                            "Tap 'Add email participant' before creating the meeting."
+                    } else {
+                        onCreate(
+                            title.ifBlank {
+                                "SIPCore Meeting"
+                            },
+                            description,
+                            selectedParticipants
+                                .toList(),
+                            externalParticipants,
+                            isInstant,
+                            isRecorded,
+                            allowGuestJoin,
+                            requireGuestApproval,
+                            enableAiNotetaker
+                        )
+                    }
                 },
                 enabled = !isCreating,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(52.dp),
                 colors =
                     ButtonDefaults.buttonColors(
                         containerColor =
                             SIPCoreColors.Primary,
                         contentColor =
+                            Color.White,
+                        disabledContainerColor =
+                            SIPCoreColors.Primary
+                                .copy(alpha = 0.35f),
+                        disabledContentColor =
                             Color.White
+                                .copy(alpha = 0.75f)
                     ),
-                shape = RoundedCornerShape(14.dp)
+                shape =
+                    RoundedCornerShape(16.dp)
             ) {
                 if (isCreating) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
+                        modifier =
+                            Modifier.size(18.dp),
                         strokeWidth = 2.dp,
                         color = Color.White
                     )
 
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(
+                        Modifier.width(8.dp)
+                    )
 
-                    Text("Creating")
+                    Text(
+                        text = "Creating",
+                        color = Color.White
+                    )
                 } else {
-                    Text("Create")
+                    Text(
+                        text = "Create",
+                        color = Color.White,
+                        fontWeight =
+                            FontWeight.SemiBold
+                    )
                 }
             }
         }
@@ -2105,6 +2593,29 @@ fun MeetingDetailView(
                             SIPCoreColors.TextSecondary,
                         fontSize = 13.sp
                     )
+                }
+
+
+                val publicJoinUrl =
+                    meeting?.publicJoinUrl().orEmpty()
+
+                if (publicJoinUrl.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    PublicMeetingLinkCard(
+                        joinUrl = publicJoinUrl
+                    )
+                }
+
+                if (meeting?.enableAiNotetaker == true ||
+                    meeting?.aiNotetakerStatus?.isNotBlank() == true ||
+                    meeting?.hasAiReport == true
+                ) {
+                    meeting?.let { currentMeeting ->
+                        Spacer(Modifier.height(10.dp))
+                        MeetingAiStatusCard(
+                            meeting = currentMeeting
+                        )
+                    }
                 }
             }
         }
@@ -2939,6 +3450,210 @@ private fun LiveMeetingMemberCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PublicMeetingLinkCard(
+    joinUrl: String
+) {
+    val context = LocalContext.current
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    SIPCoreColors.Primary.copy(alpha = 0.06f)
+            )
+    ) {
+        Column(
+            modifier = Modifier.padding(11.dp)
+        ) {
+            Text(
+                text = "Public meeting link",
+                color = SIPCoreColors.DarkBlue,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
+            )
+
+            Spacer(Modifier.height(4.dp))
+
+            Text(
+                text = joinUrl,
+                color = SIPCoreColors.Primary,
+                fontSize = 12.sp,
+                maxLines = 2
+            )
+
+            Spacer(Modifier.height(7.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                TextButton(
+                    onClick = {
+                        val clipboard =
+                            context.getSystemService(
+                                Context.CLIPBOARD_SERVICE
+                            ) as ClipboardManager
+
+                        clipboard.setPrimaryClip(
+                            ClipData.newPlainText(
+                                "SIPCore meeting link",
+                                joinUrl
+                            )
+                        )
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Copy")
+                }
+
+                TextButton(
+                    onClick = {
+                        val share =
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    joinUrl
+                                )
+                            }
+
+                        context.startActivity(
+                            Intent.createChooser(
+                                share,
+                                "Share SIPCore meeting"
+                            )
+                        )
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Share")
+                }
+
+                TextButton(
+                    onClick = {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse(joinUrl)
+                            )
+                        )
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.OpenInBrowser,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Open")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeetingAiStatusCard(
+    meeting: SipCoreMeetingDto
+) {
+    val cleanStatus =
+        meeting.aiNotetakerStatus
+            .trim()
+            .ifBlank {
+                if (meeting.enableAiNotetaker) {
+                    "Pending"
+                } else {
+                    "Disabled"
+                }
+            }
+
+    val detail =
+        when {
+            meeting.hasAiReport ->
+                "AI meeting report is ready."
+
+            cleanStatus.equals("Active", ignoreCase = true) ->
+                "SIPCore AI is in the meeting and taking notes."
+
+            cleanStatus.equals("Pending", ignoreCase = true) ->
+                "SIPCore AI will join when the meeting is live."
+
+            cleanStatus.equals("Completed", ignoreCase = true) ->
+                "AI note-taking has completed."
+
+            cleanStatus.equals("Failed", ignoreCase = true) ->
+                "The AI notetaker could not complete this meeting."
+
+            else ->
+                "AI notetaker status: $cleanStatus"
+        }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    Color(0xFF7C3AED).copy(alpha = 0.08f)
+            )
+    ) {
+        Row(
+            modifier = Modifier.padding(11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = null,
+                tint = Color(0xFF7C3AED),
+                modifier = Modifier.size(22.dp)
+            )
+
+            Spacer(Modifier.width(8.dp))
+
+            Column {
+                Text(
+                    text = "SIPCore AI Notetaker • $cleanStatus",
+                    color = SIPCoreColors.DarkBlue,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+
+                Text(
+                    text = detail,
+                    color = SIPCoreColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        }
+    }
+}
+
+private fun SipCoreMeetingDto.publicJoinUrl(): String {
+    val direct = joinUrl.trim()
+    if (direct.isNotBlank()) {
+        return direct
+    }
+
+    val code = publicMeetingCode.trim()
+    return if (code.isBlank()) {
+        ""
+    } else {
+        "https://meet.sipcore.org/${Uri.encode(code)}"
     }
 }
 

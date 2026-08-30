@@ -1099,6 +1099,14 @@ data class WorkTaskCreatorDto(
 )
 
 
+data class MeetingExternalParticipantRequest(
+    @SerializedName(value = "name", alternate = ["Name"])
+    val name: String = "",
+
+    @SerializedName(value = "email", alternate = ["Email"])
+    val email: String = ""
+)
+
 data class CreateMeetingRequest(
     @SerializedName(value = "title", alternate = ["Title"])
     val title: String,
@@ -1106,11 +1114,28 @@ data class CreateMeetingRequest(
     @SerializedName(value = "description", alternate = ["Description"])
     val description: String = "",
 
-    @SerializedName(value = "createdByExtension", alternate = ["hostExtension", "host_extension", "CreatedByExtension"])
+    @SerializedName(
+        value = "createdByExtension",
+        alternate = ["hostExtension", "host_extension", "CreatedByExtension"]
+    )
     val createdByExtension: String,
 
-    @SerializedName(value = "participantExtensions", alternate = ["participants", "invitedExtensions", "ParticipantExtensions"])
+    @SerializedName(
+        value = "participantExtensions",
+        alternate = ["participants", "invitedExtensions", "ParticipantExtensions"]
+    )
     val participantExtensions: List<String> = emptyList(),
+
+    /*
+     * Optional guests who do not have SIPCore extensions.
+     * The middleware validates the name/email and uses the public meeting link
+     * for their invitation/reminder emails.
+     */
+    @SerializedName(
+        value = "externalParticipants",
+        alternate = ["ExternalParticipants"]
+    )
+    val externalParticipants: List<MeetingExternalParticipantRequest> = emptyList(),
 
     @SerializedName(value = "startDateTime", alternate = ["StartDateTime", "startedAt"])
     val startDateTime: String? = null,
@@ -1130,6 +1155,15 @@ data class CreateMeetingRequest(
     @SerializedName(value = "maxMembers", alternate = ["MaxMembers", "limit"])
     val maxMembers: Int = 0,
 
+    @SerializedName(value = "allowGuestJoin", alternate = ["AllowGuestJoin"])
+    val allowGuestJoin: Boolean = true,
+
+    @SerializedName(value = "requireGuestApproval", alternate = ["RequireGuestApproval"])
+    val requireGuestApproval: Boolean = false,
+
+    @SerializedName(value = "enableAiNotetaker", alternate = ["EnableAiNotetaker"])
+    val enableAiNotetaker: Boolean = false,
+
     @SerializedName(value = "companyId", alternate = ["CompanyId"])
     val companyId: Int? = null
 )
@@ -1146,123 +1180,93 @@ data class MeetingMemberActionRequest(
 data class SipCoreMeetingDto(
     @SerializedName(
         value = "meetingId",
-        alternate = [
-            "MeetingId",
-            "meetingID",
-            "MeetingID",
-            "id",
-            "Id"
-        ]
+        alternate = ["MeetingId", "meetingID", "MeetingID", "id", "Id"]
     )
     val meetingId: String = "",
 
-    @SerializedName(
-        value = "companyId",
-        alternate = ["CompanyId"]
-    )
+    @SerializedName(value = "publicMeetingCode", alternate = ["PublicMeetingCode"])
+    val publicMeetingCode: String = "",
+
+    /*
+     * Get/start/create endpoints may return JoinUrl outside the meeting object.
+     * MeetingsPage copies that value here. When it is absent the app can build
+     * the public URL from publicMeetingCode.
+     */
+    @SerializedName(value = "joinUrl", alternate = ["JoinUrl"])
+    val joinUrl: String = "",
+
+    @SerializedName(value = "companyId", alternate = ["CompanyId"])
     val companyId: Int = 0,
 
-    @SerializedName(
-        value = "companyName",
-        alternate = ["CompanyName"]
-    )
+    @SerializedName(value = "companyName", alternate = ["CompanyName"])
     val companyName: String = "",
 
-    @SerializedName(
-        value = "title",
-        alternate = ["Title"]
-    )
+    @SerializedName(value = "title", alternate = ["Title"])
     val title: String = "",
 
-    @SerializedName(
-        value = "description",
-        alternate = ["Description"]
-    )
+    @SerializedName(value = "description", alternate = ["Description"])
     val description: String = "",
 
     @SerializedName(
         value = "conferenceNumber",
-        alternate = [
-            "ConferenceNumber",
-            "conference",
-            "Conference"
-        ]
+        alternate = ["ConferenceNumber", "conference", "Conference"]
     )
     val conferenceNumber: String = "",
 
-    @SerializedName(
-        value = "moderatorPin",
-        alternate = ["ModeratorPin"]
-    )
+    @SerializedName(value = "moderatorPin", alternate = ["ModeratorPin"])
     val moderatorPin: String = "",
 
-    @SerializedName(
-        value = "participantPin",
-        alternate = ["ParticipantPin"]
-    )
+    @SerializedName(value = "participantPin", alternate = ["ParticipantPin"])
     val participantPin: String = "",
 
     @SerializedName(
         value = "createdByExtension",
-        alternate = [
-            "CreatedByExtension",
-            "hostExtension",
-            "HostExtension"
-        ]
+        alternate = ["CreatedByExtension", "hostExtension", "HostExtension"]
     )
     val createdByExtension: String = "",
 
-    @SerializedName(
-        value = "status",
-        alternate = ["Status"]
-    )
+    @SerializedName(value = "status", alternate = ["Status"])
     val status: String = "",
 
-    @SerializedName(
-        value = "isInstant",
-        alternate = ["IsInstant"]
-    )
+    @SerializedName(value = "isInstant", alternate = ["IsInstant"])
     val isInstant: Boolean = true,
 
-    @SerializedName(
-        value = "isLocked",
-        alternate = ["IsLocked"]
-    )
+    @SerializedName(value = "isLocked", alternate = ["IsLocked"])
     val isLocked: Boolean = false,
 
-    @SerializedName(
-        value = "isRecorded",
-        alternate = ["IsRecorded"]
-    )
+    @SerializedName(value = "isRecorded", alternate = ["IsRecorded"])
     val isRecorded: Boolean = false,
+
+    @SerializedName(value = "allowGuestJoin", alternate = ["AllowGuestJoin"])
+    val allowGuestJoin: Boolean = true,
+
+    @SerializedName(value = "requireGuestApproval", alternate = ["RequireGuestApproval"])
+    val requireGuestApproval: Boolean = false,
+
+    @SerializedName(value = "enableAiNotetaker", alternate = ["EnableAiNotetaker"])
+    val enableAiNotetaker: Boolean = false,
+
+    @SerializedName(value = "aiNotetakerStatus", alternate = ["AiNotetakerStatus"])
+    val aiNotetakerStatus: String = "",
+
+    @SerializedName(value = "hasAiReport", alternate = ["HasAiReport"])
+    val hasAiReport: Boolean = false,
 
     @SerializedName(
         value = "startDateTime",
-        alternate = [
-            "StartDateTime",
-            "startedAt",
-            "StartedAt"
-        ]
+        alternate = ["StartDateTime", "startedAt", "StartedAt"]
     )
     val startDateTime: String? = null,
 
     @SerializedName(
         value = "endDateTime",
-        alternate = [
-            "EndDateTime",
-            "endedAt",
-            "EndedAt"
-        ]
+        alternate = ["EndDateTime", "endedAt", "EndedAt"]
     )
     val endDateTime: String? = null,
 
     @SerializedName(
         value = "createdAt",
-        alternate = [
-            "CreatedAt",
-            "createdAtUtc",
-            "CreatedAtUtc"
-        ]
+        alternate = ["CreatedAt", "createdAtUtc", "CreatedAtUtc"]
     )
     val createdAt: String = ""
 )
@@ -1272,25 +1276,35 @@ data class CreateMeetingResponse(
 
     @SerializedName(
         value = "meetingId",
-        alternate = [
-            "MeetingId",
-            "meetingID",
-            "MeetingID",
-            "id",
-            "Id"
-        ]
+        alternate = ["MeetingId", "meetingID", "MeetingID", "id", "Id"]
     )
     val meetingId: String = "",
+
+    val publicMeetingCode: String = "",
     val title: String = "",
+    val description: String = "",
+    val companyId: Int = 0,
+    val companyName: String = "",
     val conferenceNumber: String = "",
     val moderatorPin: String = "",
     val participantPin: String = "",
     val status: String = "",
     val isInstant: Boolean = true,
     val isRecorded: Boolean = false,
+    val enableAiNotetaker: Boolean = false,
+    val aiNotetakerStatus: String = "",
+    val hasAiReport: Boolean = false,
     val startDateTime: String? = null,
     val endDateTime: String? = null,
+    val allowGuestJoin: Boolean = true,
+    val requireGuestApproval: Boolean = false,
+
+    @SerializedName(value = "joinUrl", alternate = ["JoinUrl"])
+    val joinUrl: String = "",
+
+    @SerializedName(value = "joinInstruction", alternate = ["JoinInstruction"])
     val joinInstruction: String = "",
+
     val message: String? = null
 )
 
@@ -1299,13 +1313,10 @@ data class MeetingListResponse(
 
     @SerializedName(
         value = "meetings",
-        alternate = [
-            "Meetings",
-            "items",
-            "Items"
-        ]
+        alternate = ["Meetings", "items", "Items"]
     )
     val meetings: List<SipCoreMeetingDto> = emptyList(),
+
     val message: String? = null
 )
 
@@ -1314,23 +1325,25 @@ data class MeetingSingleResponse(
 
     @SerializedName(
         value = "meeting",
-        alternate = [
-            "Meeting",
-            "data",
-            "Data"
-        ]
+        alternate = ["Meeting", "data", "Data"]
     )
     val meeting: SipCoreMeetingDto? = null,
+
+    @SerializedName(value = "joinUrl", alternate = ["JoinUrl"])
+    val joinUrl: String = "",
+
     val message: String? = null
 )
 
 data class MeetingControlResponse(
     val success: Boolean = false,
     val meeting: SipCoreMeetingDto? = null,
+
+    @SerializedName(value = "joinUrl", alternate = ["JoinUrl"])
+    val joinUrl: String = "",
+
     val message: String? = null
 )
-
-
 
 data class MeetingMediaTokenRequest(
     val actorExtension: String
@@ -1421,4 +1434,3 @@ data class OsoftPayVirtualAccountResponse(
                         ignoreCase = true
                     )
 }
-

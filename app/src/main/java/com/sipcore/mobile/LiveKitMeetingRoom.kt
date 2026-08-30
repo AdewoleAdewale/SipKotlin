@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.view.WindowManager
 import android.media.projection.MediaProjectionManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,10 +25,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items as lazyRowItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,6 +44,8 @@ import androidx.compose.material.icons.filled.PresentToAll
 import androidx.compose.material.icons.filled.StopScreenShare
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
+import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -94,6 +100,14 @@ private data class MeetingVideoTile(
     val isScreenShare: Boolean
 )
 
+
+private data class LiveKitParticipantUi(
+    val identity: String,
+    val displayName: String,
+    val isLocal: Boolean,
+    val isAiNotetaker: Boolean
+)
+
 /**
  * Native Android LiveKit meeting room.
  *
@@ -123,6 +137,7 @@ fun LiveKitMeetingRoom(
     }
     val room = remember(context) { LiveKit.create(context.applicationContext) }
     val videoTiles = remember { mutableStateListOf<MeetingVideoTile>() }
+    val roomParticipants = remember { mutableStateListOf<LiveKitParticipantUi>() }
 
     var connecting by remember { mutableStateOf(true) }
     var connected by remember { mutableStateOf(false) }
@@ -168,6 +183,86 @@ fun LiveKitMeetingRoom(
             videoTiles[index] = tile
         } else {
             videoTiles.add(tile)
+        }
+    }
+
+
+    fun looksLikeAiNotetaker(
+        identity: String,
+        displayName: String
+    ): Boolean {
+        val combined =
+            "$identity $displayName"
+                .lowercase()
+
+        return combined.contains("sipcore-meeting-notetaker") ||
+                combined.contains("notetaker") ||
+                combined.contains("note taker") ||
+                combined.contains("sipcore ai")
+    }
+
+    fun upsertRoomParticipant(
+        identity: String,
+        displayName: String,
+        isLocal: Boolean
+    ) {
+        val cleanIdentity =
+            identity.trim().ifBlank {
+                if (isLocal) {
+                    mediaAccess.participantIdentity.ifBlank {
+                        currentExtension.trim()
+                    }
+                } else {
+                    displayName.trim()
+                }
+            }
+
+        val cleanName =
+            displayName.trim().ifBlank {
+                if (isLocal) {
+                    participantDisplayName.ifBlank {
+                        currentExtension.trim()
+                    }
+                } else {
+                    cleanIdentity
+                }
+            }
+
+        val ui =
+            LiveKitParticipantUi(
+                identity = cleanIdentity,
+                displayName = cleanName.ifBlank { "Participant" },
+                isLocal = isLocal,
+                isAiNotetaker =
+                    looksLikeAiNotetaker(
+                        cleanIdentity,
+                        cleanName
+                    )
+            )
+
+        val index =
+            roomParticipants.indexOfFirst {
+                it.identity.equals(
+                    ui.identity,
+                    ignoreCase = true
+                )
+            }
+
+        if (index >= 0) {
+            roomParticipants[index] = ui
+        } else {
+            roomParticipants.add(ui)
+        }
+    }
+
+    fun removeRoomParticipant(
+        identity: String
+    ) {
+        roomParticipants.removeAll {
+            it.identity.equals(
+                identity.trim(),
+                ignoreCase = true
+            )
         }
     }
 
@@ -234,6 +329,24 @@ fun LiveKitMeetingRoom(
         connected = false
         connecting = false
         videoTiles.clear()
+        roomParticipants.clear()
+    }
+
+
+    /*
+     * Keep the display awake only while this meeting screen is composed.
+     * Android's normal timeout policy is restored automatically on leave.
+     */
+    DisposableEffect(activity) {
+        activity?.window?.addFlags(
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        )
+
+        onDispose {
+            activity?.window?.clearFlags(
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            )
+        }
     }
 
     DisposableEffect(
@@ -367,6 +480,34 @@ fun LiveKitMeetingRoom(
         eventJob = launch {
             room.events.collect { event ->
                 when (event) {
+                    is RoomEvent.ParticipantConnected -> {
+                        upsertRoomParticipant(
+                            identity =
+                                event.participant.identity?.value.orEmpty(),
+                            displayName =
+                                event.participant.name
+                                    ?.ifBlank {
+                                        event.participant.identity
+                                            ?.value.orEmpty()
+                                    }
+                                    ?: event.participant.identity
+                                        ?.value.orEmpty(),
+                            isLocal = false
+                        )
+                    }
+
+                    is RoomEvent.ParticipantDisconnected -> {
+                        removeRoomParticipant(
+                            event.participant.identity?.value.orEmpty()
+                        )
+
+                        videoTiles.removeAll { tile ->
+                            tile.key.contains(
+                                "remote:${event.participant.identity?.value.orEmpty()}:"
+                            )
+                        }
+                    }
+
                     is RoomEvent.TrackSubscribed -> {
                         val track = event.track
                         if (track is VideoTrack) {
@@ -413,6 +554,35 @@ fun LiveKitMeetingRoom(
             connected = true
             connecting = false
             statusText = "Connected to ${meeting.title.ifBlank { "SIPCore Meeting" }}"
+
+            upsertRoomParticipant(
+                identity =
+                    mediaAccess.participantIdentity.ifBlank {
+                        currentExtension.trim()
+                    },
+                displayName =
+                    participantDisplayName.ifBlank {
+                        mediaAccess.participantName.ifBlank {
+                            currentExtension.trim()
+                        }
+                    },
+                isLocal = true
+            )
+
+            room.remoteParticipants.values.forEach { participant ->
+                upsertRoomParticipant(
+                    identity =
+                        participant.identity?.value.orEmpty(),
+                    displayName =
+                        participant.name
+                            ?.ifBlank {
+                                participant.identity?.value.orEmpty()
+                            }
+                            ?: participant.identity?.value.orEmpty(),
+                    isLocal = false
+                )
+            }
+
             reportPresence(joined = true)
 
             monitorJob = launch {
@@ -552,6 +722,56 @@ fun LiveKitMeetingRoom(
                     strokeWidth = 2.dp,
                     color = Color.White
                 )
+            }
+        }
+
+
+        if (roomParticipants.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Participants",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+
+                    Spacer(Modifier.width(6.dp))
+
+                    Text(
+                        text = "${roomParticipants.size} connected",
+                        color = Color.White.copy(alpha = 0.62f),
+                        fontSize = 11.sp
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    contentPadding = PaddingValues(end = 8.dp)
+                ) {
+                    lazyRowItems(
+                        items = roomParticipants,
+                        key = { participant ->
+                            participant.identity.ifBlank {
+                                participant.displayName
+                            }
+                        }
+                    ) { participant ->
+                        LiveKitParticipantChip(
+                            participant = participant
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(5.dp))
             }
         }
 
@@ -868,6 +1088,78 @@ fun LiveKitMeetingRoom(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LiveKitParticipantChip(
+    participant: LiveKitParticipantUi
+) {
+    val background =
+        if (participant.isAiNotetaker) {
+            Color(0xFF7C3AED).copy(alpha = 0.24f)
+        } else {
+            Color.White.copy(alpha = 0.10f)
+        }
+
+    Card(
+        shape = RoundedCornerShape(50),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = background
+            )
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = 10.dp,
+                vertical = 7.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector =
+                    if (participant.isAiNotetaker) {
+                        Icons.Default.SmartToy
+                    } else {
+                        Icons.Default.Person
+                    },
+                contentDescription = null,
+                tint =
+                    if (participant.isAiNotetaker) {
+                        Color(0xFFD8B4FE)
+                    } else {
+                        Color.White.copy(alpha = 0.82f)
+                    },
+                modifier = Modifier.size(16.dp)
+            )
+
+            Spacer(Modifier.width(5.dp))
+
+            Text(
+                text = buildString {
+                    append(
+                        if (participant.isAiNotetaker) {
+                            "SIPCore AI Notetaker"
+                        } else {
+                            participant.displayName
+                        }
+                    )
+
+                    if (participant.isLocal) {
+                        append(" (You)")
+                    }
+                },
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight =
+                    if (participant.isAiNotetaker) {
+                        FontWeight.Bold
+                    } else {
+                        FontWeight.Medium
+                    },
+                maxLines = 1
+            )
         }
     }
 }

@@ -50,6 +50,18 @@ fun WorkDeskTaskDetailView(
     var broadcastSending by remember { mutableStateOf(false) }
     var broadcastError by remember { mutableStateOf("") }
 
+    /*
+     * Call Assignees now creates a real SIPCore meeting using the same
+     * meeting options available from the Meetings module.
+     */
+    var showAssigneeMeetingDialog by remember { mutableStateOf(false) }
+    var assigneeMeetingCreating by remember { mutableStateOf(false) }
+    var assigneeMeetingError by remember { mutableStateOf("") }
+    var assigneeMeetingRecorded by remember { mutableStateOf(false) }
+    var assigneeMeetingAiEnabled by remember { mutableStateOf(false) }
+    var assigneeMeetingPublicLink by remember { mutableStateOf(true) }
+    var assigneeMeetingRequireGuestApproval by remember { mutableStateOf(false) }
+
     val resolvedTeamLeadExtension =
         displayTask.teamLeadExtension.ifBlank {
             detail?.assignees
@@ -169,12 +181,14 @@ fun WorkDeskTaskDetailView(
                 task = resolvedDisplayTask,
                 assignees = detail.assignees,
                 currentExtension = extensionNumber,
-                meetingLoading = false,
+                meetingLoading = assigneeMeetingCreating,
                 onCallAssignees = {
-                    activity?.startWorkDeskAssigneeMeeting(
-                        task = resolvedDisplayTask,
-                        assignees = detail.assignees
-                    )
+                    assigneeMeetingError = ""
+                    assigneeMeetingRecorded = false
+                    assigneeMeetingAiEnabled = false
+                    assigneeMeetingPublicLink = true
+                    assigneeMeetingRequireGuestApproval = false
+                    showAssigneeMeetingDialog = true
                 },
                 onBroadcastAssignees = {
                     broadcastError = ""
@@ -252,6 +266,257 @@ fun WorkDeskTaskDetailView(
             Spacer(modifier = Modifier.height(24.dp))
         }
     }
+
+    if (showAssigneeMeetingDialog) {
+        val assigneeRecipients =
+            detail.assignees
+                .map { it.extensionNumber.trim() }
+                .filter { it.isNotBlank() }
+                .filterNot {
+                    it.equals(
+                        extensionNumber.trim(),
+                        ignoreCase = true
+                    )
+                }
+                .distinctBy { it.lowercase() }
+
+        AlertDialog(
+            onDismissRequest = {
+                if (!assigneeMeetingCreating) {
+                    showAssigneeMeetingDialog = false
+                }
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Groups,
+                    contentDescription = null,
+                    tint = SIPCoreColors.Primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Start Assignee Meeting",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 520.dp)
+                        .verticalScroll(
+                            rememberScrollState()
+                        )
+                ) {
+                    Text(
+                        text =
+                            "Task Meeting: ${
+                                resolvedDisplayTask.title
+                                    .trim()
+                                    .ifBlank { "WorkDesk Task" }
+                            }",
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    Spacer(
+                        modifier = Modifier.height(6.dp)
+                    )
+
+                    Text(
+                        text =
+                            "${assigneeRecipients.size} SIPCore participant${
+                                if (assigneeRecipients.size == 1) "" else "s"
+                            } will be invited.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
+                    if (assigneeRecipients.isNotEmpty()) {
+                        Spacer(
+                            modifier = Modifier.height(8.dp)
+                        )
+
+                        assigneeRecipients.forEach { recipient ->
+                            Text(
+                                text =
+                                    "• ${
+                                        workDeskDisplayName(
+                                            recipient,
+                                            contacts
+                                        )
+                                    }",
+                                style =
+                                    MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+
+                    Spacer(
+                        modifier = Modifier.height(16.dp)
+                    )
+
+                    Text(
+                        text = "Meeting options",
+                        fontWeight = FontWeight.Bold,
+                        style =
+                            MaterialTheme.typography.titleSmall
+                    )
+
+                    Spacer(
+                        modifier = Modifier.height(8.dp)
+                    )
+
+                    WorkDeskMeetingOptionRow(
+                        checked = assigneeMeetingRecorded,
+                        title = "Record meeting",
+                        subtitle =
+                            "Enable meeting recording.",
+                        enabled = !assigneeMeetingCreating,
+                        onCheckedChange = {
+                            assigneeMeetingRecorded = it
+                        }
+                    )
+
+                    WorkDeskMeetingOptionRow(
+                        checked = assigneeMeetingAiEnabled,
+                        title = "SIPCore AI Notetaker",
+                        subtitle =
+                            "Allow SIPCore AI to join the live meeting and prepare notes.",
+                        enabled = !assigneeMeetingCreating,
+                        onCheckedChange = {
+                            assigneeMeetingAiEnabled = it
+                        }
+                    )
+
+                    WorkDeskMeetingOptionRow(
+                        checked = assigneeMeetingPublicLink,
+                        title = "Public meeting link",
+                        subtitle =
+                            "Generate a meet.sipcore.org link that can be copied or shared.",
+                        enabled = !assigneeMeetingCreating,
+                        onCheckedChange = { enabled ->
+                            assigneeMeetingPublicLink = enabled
+
+                            if (!enabled) {
+                                assigneeMeetingRequireGuestApproval =
+                                    false
+                            }
+                        }
+                    )
+
+                    WorkDeskMeetingOptionRow(
+                        checked =
+                            assigneeMeetingRequireGuestApproval,
+                        title = "Require guest approval",
+                        subtitle =
+                            "Public guests must be approved before receiving room access.",
+                        enabled =
+                            !assigneeMeetingCreating &&
+                                    assigneeMeetingPublicLink,
+                        onCheckedChange = {
+                            assigneeMeetingRequireGuestApproval = it
+                        }
+                    )
+
+                    Spacer(
+                        modifier = Modifier.height(8.dp)
+                    )
+
+                    Text(
+                        text =
+                            "This is an instant meeting. SIPCore assignees use their existing extensions, and the middleware resolves their registered email addresses for meeting notifications.",
+                        style =
+                            MaterialTheme.typography.labelSmall,
+                        color =
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    if (assigneeMeetingError.isNotBlank()) {
+                        Spacer(
+                            modifier = Modifier.height(10.dp)
+                        )
+
+                        Text(
+                            text = assigneeMeetingError,
+                            color =
+                                MaterialTheme.colorScheme.error,
+                            style =
+                                MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled =
+                        !assigneeMeetingCreating &&
+                                assigneeRecipients.isNotEmpty(),
+                    onClick = {
+                        assigneeMeetingCreating = true
+                        assigneeMeetingError = ""
+
+                        activity
+                            ?.startWorkDeskAssigneeMeeting(
+                                task = resolvedDisplayTask,
+                                assignees = detail.assignees,
+                                isRecorded =
+                                    assigneeMeetingRecorded,
+                                allowGuestJoin =
+                                    assigneeMeetingPublicLink,
+                                requireGuestApproval =
+                                    assigneeMeetingRequireGuestApproval,
+                                enableAiNotetaker =
+                                    assigneeMeetingAiEnabled
+                            ) { success, resultMessage ->
+                                assigneeMeetingCreating = false
+
+                                if (success) {
+                                    showAssigneeMeetingDialog = false
+                                } else {
+                                    assigneeMeetingError =
+                                        resultMessage
+                                }
+                            }
+                            ?: run {
+                                assigneeMeetingCreating = false
+                                assigneeMeetingError =
+                                    "Unable to access the application activity."
+                            }
+                    }
+                ) {
+                    if (assigneeMeetingCreating) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+
+                        Spacer(
+                            modifier = Modifier.width(8.dp)
+                        )
+                    }
+
+                    Text(
+                        text =
+                            if (assigneeMeetingCreating) {
+                                "Creating..."
+                            } else {
+                                "Start Meeting"
+                            }
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !assigneeMeetingCreating,
+                    onClick = {
+                        showAssigneeMeetingDialog = false
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     if (showBroadcastDialog) {
         val recipients =
             detail.assignees
@@ -788,6 +1053,77 @@ private fun WorkDeskAssigneeCommunicationSection(
                 color = Color(0xFFFACC15),
                 style = MaterialTheme.typography.labelSmall
             )
+        }
+    }
+}
+
+
+@Composable
+private fun WorkDeskMeetingOptionRow(
+    checked: Boolean,
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    MaterialTheme.colorScheme.surfaceVariant
+                        .copy(alpha = 0.45f)
+            ),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = enabled) {
+                    onCheckedChange(!checked)
+                }
+                .padding(
+                    horizontal = 10.dp,
+                    vertical = 8.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(
+                checked = checked,
+                enabled = enabled,
+                onCheckedChange = onCheckedChange,
+                colors =
+                    CheckboxDefaults.colors(
+                        checkedColor =
+                            SIPCoreColors.Primary
+                    )
+            )
+
+            Spacer(
+                modifier = Modifier.width(6.dp)
+            )
+
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = title,
+                    fontWeight =
+                        FontWeight.SemiBold,
+                    style =
+                        MaterialTheme.typography.bodyMedium
+                )
+
+                Text(
+                    text = subtitle,
+                    style =
+                        MaterialTheme.typography.labelSmall,
+                    color =
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
