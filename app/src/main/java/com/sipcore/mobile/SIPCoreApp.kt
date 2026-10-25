@@ -445,6 +445,7 @@ fun SIPCoreApp(
                         CallHistoryScreen(
                             callLogs = callLogs,
                             contacts = contacts,
+                            phoneContacts = phoneContacts,
                             resolvedExtensions =
                                 resolvedExtensions,
                             onBack = onBackToDialPad,
@@ -482,6 +483,7 @@ fun SIPCoreApp(
                         ActiveCallScreen(
                             state = state,
                             contacts = contacts,
+                            phoneContacts = phoneContacts,
                             resolvedExtensions =
                                 resolvedExtensions,
                             onHangup = onHangup,
@@ -645,6 +647,8 @@ fun SIPCoreApp(
                             initialBody = emailComposeInitialBody,
                             onBack = onBackToEmail,
                             onSend = onSendMail,
+                            sending = mailLoading,
+                            sendError = mailError,
 
                             selectedAttachments = selectedEmailAttachments,
 
@@ -2062,6 +2066,7 @@ fun IncomingCallScreen(
 fun ActiveCallScreen(
     state: SipUiState,
     contacts: List<ContactUi>,
+    phoneContacts: List<PhoneContactUi>,
     resolvedExtensions:
     Map<String, ResolveExtensionResponse> =
         emptyMap(),
@@ -2098,13 +2103,7 @@ fun ActiveCallScreen(
         }
 
     val rawActiveExtension =
-        state.activeNumber
-            .substringAfter("(", "")
-            .substringBefore(")", "")
-            .trim()
-            .ifBlank {
-                state.activeNumber.trim()
-            }
+        PhonebookNameResolver.dialableNumber(state.activeNumber)
 
     val savedActiveContact =
         contacts.firstOrNull {
@@ -2119,11 +2118,18 @@ fun ActiveCallScreen(
             rawActiveExtension.lowercase()
         ]
 
+    val phonebookActiveName =
+        PhonebookNameResolver.findName(
+            rawActiveExtension,
+            phoneContacts
+        )
+
     val activeName =
         savedActiveContact
             ?.displayName
             ?.trim()
             ?.ifBlank { null }
+            ?: phonebookActiveName
             ?: resolvedActiveContact
                 ?.name
                 ?.trim()
@@ -3062,6 +3068,7 @@ fun buildHistorySubtitle(log: CallLogUi): String {
 fun CallHistoryScreen(
     callLogs: List<CallLogUi>,
     contacts: List<ContactUi>,
+    phoneContacts: List<PhoneContactUi>,
     resolvedExtensions:
     Map<String, ResolveExtensionResponse> =
         emptyMap(),
@@ -3075,21 +3082,26 @@ fun CallHistoryScreen(
     onOpenDrawer: () -> Unit = {}
 ) {
     fun callDisplayName(number: String): String {
-        val cleanNumber = number
-            .substringAfter("(")
-            .substringBefore(")")
-            .ifBlank { number }
-            .trim()
+        val cleanNumber = PhonebookNameResolver.dialableNumber(number)
 
         val contact = contacts.firstOrNull {
-            it.extension == cleanNumber
+            it.extension.trim().equals(cleanNumber, ignoreCase = true)
         }
 
         if (
             contact != null &&
             contact.displayName.isNotBlank()
         ) {
-            return "${contact.displayName} ($cleanNumber)"
+            return PhonebookNameResolver.formatName(contact.displayName, cleanNumber)
+        }
+
+        val phonebookName = PhonebookNameResolver.findName(
+            cleanNumber,
+            phoneContacts
+        )
+
+        if (phonebookName != null) {
+            return PhonebookNameResolver.formatName(phonebookName, cleanNumber)
         }
 
         val resolved =
@@ -3109,11 +3121,7 @@ fun CallHistoryScreen(
     }
 
     fun callExtension(number: String): String {
-        return number
-            .substringAfter("(")
-            .substringBefore(")")
-            .ifBlank { number }
-            .trim()
+        return PhonebookNameResolver.dialableNumber(number)
     }
 
     fun normalizedCallTime(raw: Long): Long {

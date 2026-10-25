@@ -27,6 +27,7 @@ import com.sipcore.mobile.ui.theme.SIPCoreTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 import retrofit2.http.Query
 import java.time.Instant
@@ -42,6 +43,8 @@ import androidx.core.content.FileProvider
 import java.io.File
 import android.util.Log
 import android.provider.ContactsContract
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 
 class MainActivity : ComponentActivity(), SipEvents {
@@ -607,6 +610,22 @@ class MainActivity : ComponentActivity(), SipEvents {
                             contact.displayName
                                 .lowercase()
                         }
+
+                // Refresh the visible caller after an asynchronous phonebook
+                // load, without changing the number used by the SIP session.
+                if (currentCallNumber.isNotBlank() &&
+                    uiState.currentScreen in listOf(
+                        Screen.IncomingCall,
+                        Screen.ActiveCall
+                    )
+                ) {
+                    val label = getDisplayNameForExtension(currentCallNumber)
+                    uiState = uiState.copy(
+                        activeNumber = label,
+                        caller = if (currentCallIncoming) label else uiState.caller
+                    )
+                    SipCoreHolder.activeNumber = label
+                }
 
                 Log.i(
                     "PHONE_CONTACTS",
@@ -1357,6 +1376,7 @@ class MainActivity : ComponentActivity(), SipEvents {
             return
         }
 
+        mailError = ""
         emailComposeMode = "reply"
         emailComposeSource = original
         emailComposeInitialBody = cleanReply
@@ -4608,6 +4628,7 @@ class MainActivity : ComponentActivity(), SipEvents {
         )
     }
     private fun composeReplyAll(mail: MailMessageDetailDto) {
+        mailError = ""
         emailComposeMode = "replyAll"
         emailComposeSource = mail
         emailComposeInitialBody = ""
@@ -4616,16 +4637,21 @@ class MainActivity : ComponentActivity(), SipEvents {
         uiState = uiState.copy(currentScreen = Screen.EmailCompose)
     }
     private fun sendComposedMail(request: EmailComposeRequest) {
-        lifecycleScope.launch {
-            mailError = ""
-            mailLoading = true
-            uiState = uiState.copy(status = "Sending email...")
+        if (mailLoading) return
 
-            safeRunSuspend("send composed email") {
+        // Keep compose state intact until the send API has completed.
+        // In particular, do not clear emailComposeSource before navigating.
+        mailError = ""
+        mailLoading = true
+        uiState = uiState.copy(status = "Sending email...")
+
+        lifecycleScope.launch {
+            try {
                 val extension = uiState.extension.trim()
                 val source = emailComposeSource
+                val composeMode = emailComposeMode
 
-                when (emailComposeMode) {
+                when (composeMode) {
                     "reply" -> {
                         if (source == null) throw Exception("Original email not found.")
 
@@ -4684,23 +4710,49 @@ class MainActivity : ComponentActivity(), SipEvents {
                     }
                 }
 
+                // The reply/send API returned successfully. Return to the
+                // mailbox immediately; refresh is not part of send success.
+                uiState = uiState.copy(
+                    currentScreen = Screen.Email,
+                    status = "Email sent successfully."
+                )
+
                 emailComposeMode = "new"
                 emailComposeSource = null
                 emailComposeInitialBody = ""
                 selectedEmailAttachments = emptyList()
 
-                activeMailAccount?.id?.let { accountId ->
-                    ApiClient.api.syncMailAccount(accountId, extension)
-                    loadMailMessages(accountId, selectedMailFolderId)
+                try {
+                    activeMailAccount?.id?.let { accountId ->
+                        ApiClient.api.syncMailAccount(accountId, extension)
+                        loadMailMessages(accountId, selectedMailFolderId)
+                    }
+                } catch (refreshException: CancellationException) {
+                    throw refreshException
+                } catch (refreshException: Exception) {
+                    // The email was sent. A mailbox refresh error must not
+                    // take the user back to the now-empty compose form.
+                    Log.w("SIPCORE_EMAIL", "Sent; mailbox refresh failed", refreshException)
+                    uiState = uiState.copy(
+                        status = "Email sent. Mailbox refresh will be needed."
+                    )
                 }
 
+            } catch (sendException: CancellationException) {
+                throw sendException
+            } catch (sendException: Exception) {
+                // Preserve recipient, subject, body and attachments so the
+                // user can retry or save the draft.
+                Log.e("SIPCORE_EMAIL", "Unable to send email", sendException)
+                mailError = sendException.message
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "Unable to send email. Please try again."
                 uiState = uiState.copy(
-                    currentScreen = Screen.Email,
-                    status = "Email sent successfully."
+                    status = mailError
                 )
+            } finally {
+                mailLoading = false
             }
-
-            mailLoading = false
         }
     }
 
@@ -4884,6 +4936,15 @@ class MainActivity : ComponentActivity(), SipEvents {
         requestBatteryOptimizationExemption()
 
         tryAutoLogin()
+
+        // Names should be available even before the user opens Contacts.
+        if (ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.READ_CONTACTS
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            loadPhoneContacts()
+        }
 
         setContent {
             SIPCoreTheme {
@@ -5325,6 +5386,7 @@ class MainActivity : ComponentActivity(), SipEvents {
                     },
 
                     onComposeMail = {
+                        mailError = ""
                         emailComposeMode = "new"
                         emailComposeSource = null
                         emailComposeInitialBody = ""
@@ -5335,6 +5397,7 @@ class MainActivity : ComponentActivity(), SipEvents {
                     },
 
                     onReplyMail = { mail ->
+                        mailError = ""
                         emailComposeMode = "reply"
                         emailComposeSource = mail
                         emailComposeInitialBody = ""
@@ -5349,6 +5412,7 @@ class MainActivity : ComponentActivity(), SipEvents {
                     },
 
                     onForwardMail = { mail ->
+                        mailError = ""
                         emailComposeMode = "forward"
                         emailComposeSource = mail
                         emailComposeInitialBody = ""
@@ -7009,19 +7073,7 @@ class MainActivity : ComponentActivity(), SipEvents {
             return
         }
 
-        val displayName =
-            when {
-                contact != null &&
-                        contact.displayName.isNotBlank() ->
-                    "${contact.displayName} ($cleanNumber)"
-
-                resolved != null &&
-                        resolved.name.isNotBlank() ->
-                    "${resolved.name} ($cleanNumber)"
-
-                else ->
-                    cleanNumber
-            }
+        val displayName = getDisplayNameForExtension(cleanNumber)
 
         currentCallNumber = cleanNumber
         currentCallIncoming = false
@@ -7544,6 +7596,41 @@ class MainActivity : ComponentActivity(), SipEvents {
                     currentScreen = Screen.IncomingCall,
                     callDurationSeconds = 0
                 )
+            }
+
+            // A SIP INVITE can arrive before Android contacts finish loading.
+            // Resolve the display name on IO, keeping currentCallNumber raw.
+            if (findSavedContact(cleanCaller) == null &&
+                PhonebookNameResolver.findName(cleanCaller, phoneContacts) == null
+            ) {
+                lifecycleScope.launch {
+                    val deviceName = withContext(Dispatchers.IO) {
+                        PhonebookNameResolver.findNameOnDevice(
+                            this@MainActivity,
+                            cleanCaller
+                        )
+                    }
+
+                    if (deviceName != null &&
+                        currentCallIncoming &&
+                        PhonebookNameResolver.numberKey(currentCallNumber) ==
+                        PhonebookNameResolver.numberKey(cleanCaller) &&
+                        uiState.currentScreen in listOf(
+                            Screen.IncomingCall,
+                            Screen.ActiveCall
+                        )
+                    ) {
+                        val label = PhonebookNameResolver.formatName(
+                            deviceName,
+                            cleanCaller
+                        )
+                        uiState = uiState.copy(
+                            caller = label,
+                            activeNumber = label
+                        )
+                        SipCoreHolder.activeNumber = label
+                    }
+                }
             }
         }
     }
@@ -9763,17 +9850,24 @@ class MainActivity : ComponentActivity(), SipEvents {
     }
 
     private fun getDisplayNameForExtension(extension: String): String {
-        val cleanExt = extractExtensionFromDisplay(extension)
+        val cleanExt = PhonebookNameResolver.dialableNumber(extension)
 
-        val contact = contacts.firstOrNull {
-            it.extension == cleanExt
+        val contact = findSavedContact(cleanExt)
+        if (contact?.displayName?.isNotBlank() == true) {
+            return PhonebookNameResolver.formatName(contact.displayName, cleanExt)
         }
 
-        return if (contact != null && contact.displayName.isNotBlank()) {
-            "${contact.displayName} ($cleanExt)"
-        } else {
-            cleanExt
+        val phonebookName = PhonebookNameResolver.findName(cleanExt, phoneContacts)
+        if (phonebookName != null) {
+            return PhonebookNameResolver.formatName(phonebookName, cleanExt)
         }
+
+        val resolvedName = resolvedExtension(cleanExt)?.name
+        if (!resolvedName.isNullOrBlank()) {
+            return PhonebookNameResolver.formatName(resolvedName, cleanExt)
+        }
+
+        return cleanExt
     }
 
     private fun loadGroups() {
@@ -10450,23 +10544,7 @@ class MainActivity : ComponentActivity(), SipEvents {
     }
 
     fun callerDisplayName(number: String): String {
-        val cleanNumber =
-            number
-                .substringAfter("(")
-                .substringBefore(")")
-                .ifBlank { number }
-                .trim()
-
-        val contact =
-            contacts.firstOrNull {
-                it.extension == cleanNumber
-            }
-
-        return if (contact != null && contact.displayName.isNotBlank()) {
-            "${contact.displayName} ($cleanNumber)"
-        } else {
-            cleanNumber
-        }
+        return getDisplayNameForExtension(number)
     }
 
     private suspend fun syncConversationFromMiddleware(otherExtension: String) {

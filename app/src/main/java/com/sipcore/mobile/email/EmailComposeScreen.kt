@@ -29,6 +29,8 @@ fun EmailComposeScreen(
     initialBody: String = "",
     onBack: () -> Unit,
     onSend: (EmailComposeRequest) -> Unit,
+    sending: Boolean = false,
+    sendError: String = "",
     selectedAttachments: List<EmailComposeAttachment> = emptyList(),
     onPickAttachments: () -> Unit = {},
     onRemoveAttachment: (EmailComposeAttachment) -> Unit = {},
@@ -59,7 +61,9 @@ fun EmailComposeScreen(
     var signatureEnabled by remember { mutableStateOf(true) }
     var selectedTemplate by remember { mutableStateOf("None") }
     var linkText by remember { mutableStateOf("") }
-    var isSending by remember { mutableStateOf(false) }
+    // This state is owned by MainActivity so a failed request can re-enable
+    // Send without resetting the recipient, subject or message body.
+    val isSending = sending
 
     val accountId = activeMailAccount?.id ?: 0L
 
@@ -286,7 +290,6 @@ fun EmailComposeScreen(
             }
         }
 
-        isSending = false
     }
 
     val htmlBody =
@@ -537,6 +540,23 @@ fun EmailComposeScreen(
                             }
                         }
 
+                        if (sendError.isNotBlank()) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = Color(0xFFFFEBEE)
+                                )
+                            ) {
+                                Text(
+                                    text = sendError,
+                                    modifier = Modifier.padding(14.dp),
+                                    color = Color(0xFFB71C1C),
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -577,8 +597,6 @@ fun EmailComposeScreen(
                             Button(
                                 onClick = {
                                     if (accountId > 0L && !isSending) {
-                                        isSending = true
-
                                         onSend(
                                             EmailComposeRequest(
                                                 accountId = accountId,

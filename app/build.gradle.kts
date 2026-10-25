@@ -7,14 +7,13 @@ plugins {
 
 android {
     namespace = "com.sipcore.mobile"
-
     compileSdk = 37
 
     defaultConfig {
         applicationId = "com.sipcore.mobile"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 37
-        versionCode = 62
+        versionCode = 63
         versionName = "2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -24,7 +23,9 @@ android {
     }
 
     packaging {
-        jniLibs { useLegacyPackaging = true }
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes.add("META-INF/INDEX.LIST")
             excludes.add("META-INF/DEPENDENCIES")
@@ -48,7 +49,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+    }
 }
 
 kotlin {
@@ -58,7 +61,9 @@ kotlin {
 }
 
 dependencies {
+    // Keep Compose modules aligned through one BOM.
     implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.runtime)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
@@ -66,6 +71,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.text)
     implementation(libs.androidx.compose.ui.tooling.preview)
+
     implementation(libs.androidx.core.ktx)
     implementation("androidx.security:security-crypto:1.1.0")
     implementation(libs.androidx.lifecycle.runtime.ktx)
