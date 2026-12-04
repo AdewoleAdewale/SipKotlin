@@ -214,6 +214,29 @@ class MainActivity : ComponentActivity(), SipEvents {
     mutableStateOf<List<WorkTaskTemplateDto>>(emptyList())
 
     private var autoRegistrationStarted = false
+    private var pendingLoginPassword: String? = null
+    private var pendingLoginExtension: String? = null
+
+    private fun formatLoginErrorMessage(reason: String?): String {
+        val clean = reason?.trim().orEmpty()
+        if (clean.isBlank()) {
+            return "Incorrect username or password. Please try again."
+        }
+        val lower = clean.lowercase()
+        if (
+            lower.contains("401") ||
+            lower.contains("403") ||
+            lower.contains("forbidden") ||
+            lower.contains("unauthorized") ||
+            lower.contains("authentication") ||
+            lower.contains("credential") ||
+            lower.contains("password") ||
+            lower.contains("reject")
+        ) {
+            return "Incorrect username or password. Please try again."
+        }
+        return clean
+    }
 
     var isDownloadingTaskReport by mutableStateOf(false)
 
@@ -6629,10 +6652,12 @@ class MainActivity : ComponentActivity(), SipEvents {
             return
         }
 
+        pendingLoginExtension = cleanExt
+        pendingLoginPassword = cleanPass
         isLoggingIn = true
 
         uiState = uiState.copy(
-            status = "Registering...",
+            status = "Authenticating...",
             extension = cleanExt,
             domain = cleanDomain,
             currentScreen = Screen.Login
@@ -6640,19 +6665,6 @@ class MainActivity : ComponentActivity(), SipEvents {
 
         lifecycleScope.launch {
             try {
-                SecureCredentialStore.savePassword(
-                    context = this@MainActivity,
-                    password = cleanPass
-                )
-
-                dao.saveCredentials(
-                    SipCredentialEntity(
-                        extension = cleanExt,
-                        password = "",
-                        domain = cleanDomain
-                    )
-                )
-
                 if (
                     sipManager.isStartingOrStarted() &&
                     !sipManager.hasActiveSession()
@@ -6672,14 +6684,13 @@ class MainActivity : ComponentActivity(), SipEvents {
 
                 autoRegistrationStarted = false
                 isLoggingIn = false
+                pendingLoginPassword = null
+                pendingLoginExtension = null
 
                 uiState = uiState.copy(
                     currentScreen = Screen.Login,
                     registered = false,
-                    status =
-                        ex.message
-                            ?.takeIf { it.isNotBlank() }
-                            ?: "Login failed"
+                    status = formatLoginErrorMessage(ex.message)
                 )
             }
         }
@@ -6911,7 +6922,7 @@ class MainActivity : ComponentActivity(), SipEvents {
                 isLoggingIn = true
 
                 uiState = uiState.copy(
-                    currentScreen = Screen.Home,
+                    currentScreen = Screen.Login,
                     registered = false,
                     extension = cleanExtension,
                     domain = cleanDomain,
@@ -6933,10 +6944,7 @@ class MainActivity : ComponentActivity(), SipEvents {
                     uiState = uiState.copy(
                         currentScreen = Screen.Login,
                         registered = false,
-                        status =
-                            ex.message
-                                ?.takeIf { it.isNotBlank() }
-                                ?: "Unable to connect"
+                        status = formatLoginErrorMessage(ex.message)
                     )
                 }
             }
@@ -7474,6 +7482,29 @@ class MainActivity : ComponentActivity(), SipEvents {
                 autoRegistrationStarted = false
                 isLoggingIn = false
 
+                val activeExt = pendingLoginExtension?.ifBlank { null } ?: uiState.extension
+                val activePass = pendingLoginPassword?.ifBlank { null }
+
+                if (!activePass.isNullOrBlank() && !activeExt.isNullOrBlank()) {
+                    SecureCredentialStore.savePassword(
+                        context = this@MainActivity,
+                        password = activePass
+                    )
+
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        dao.saveCredentials(
+                            SipCredentialEntity(
+                                extension = activeExt,
+                                password = "",
+                                domain = uiState.domain.ifBlank { "4.206.202.181:5083" }
+                            )
+                        )
+                    }
+                }
+
+                pendingLoginPassword = null
+                pendingLoginExtension = null
+
                 uiState = uiState.copy(
                     registered = true,
                     status = "Registered"
@@ -7520,19 +7551,22 @@ class MainActivity : ComponentActivity(), SipEvents {
 
                 autoRegistrationStarted = false
                 isLoggingIn = false
+                pendingLoginPassword = null
+                pendingLoginExtension = null
+
+                lifecycleScope.launch(Dispatchers.IO) {
+                    try {
+                        dao.clearCredentials()
+                        SecureCredentialStore.savePassword(this@MainActivity, "")
+                    } catch (_: Exception) {}
+                }
+
+                val errorMessage = formatLoginErrorMessage(reason)
 
                 uiState = uiState.copy(
                     registered = false,
-                    currentScreen =
-                        if (uiState.extension.isNotBlank()) {
-                            Screen.Home
-                        } else {
-                            Screen.Login
-                        },
-                    status =
-                        reason.ifBlank {
-                            "Unable to register"
-                        }
+                    currentScreen = Screen.Login,
+                    status = errorMessage
                 )
             }
         }

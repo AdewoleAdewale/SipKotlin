@@ -82,22 +82,41 @@ internal object AuroraPalette {
 }
 
 internal fun Modifier.auroraBackdrop(
-    cyanAlpha: Float = 0.26f,
-    violetAlpha: Float = 0.26f,
+    cyanAlpha: Float = 0.16f,
+    violetAlpha: Float = 0.14f,
     vertical: Boolean = false
 ): Modifier {
+    val baseGradient = if (vertical) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF070D1B),
+                Color(0xFF0F172A),
+                Color(0xFF091226)
+            )
+        )
+    } else {
+        AuroraPalette.HeroGradient
+    }
     return this
-        .background(if (vertical) AuroraPalette.VerticalDeepGradient else AuroraPalette.HeroGradient)
+        .background(baseGradient)
         .drawBehind {
             drawCircle(
-                color = AuroraPalette.Cyan.copy(alpha = cyanAlpha),
-                radius = size.width * 0.72f,
-                center = Offset(size.width * 0.85f, size.height * 0.12f)
+                brush = Brush.radialGradient(
+                    listOf(AuroraPalette.Cyan.copy(alpha = cyanAlpha), Color.Transparent),
+                    center = Offset(size.width * 0.88f, size.height * 0.08f),
+                    radius = size.width * 0.65f
+                ),
+                radius = size.width * 0.65f,
+                center = Offset(size.width * 0.88f, size.height * 0.08f)
             )
             drawCircle(
-                color = AuroraPalette.Violet.copy(alpha = violetAlpha),
-                radius = size.width * 0.78f,
-                center = Offset(size.width * 0.15f, size.height * 0.82f)
+                brush = Brush.radialGradient(
+                    listOf(AuroraPalette.Violet.copy(alpha = violetAlpha), Color.Transparent),
+                    center = Offset(size.width * 0.12f, size.height * 0.90f),
+                    radius = size.width * 0.60f
+                ),
+                radius = size.width * 0.60f,
+                center = Offset(size.width * 0.12f, size.height * 0.90f)
             )
         }
 }
@@ -351,7 +370,7 @@ object AuroraGradients {
 }
 
 fun Modifier.auroraFullCanvas(): Modifier =
-    this.auroraBackdrop(cyanAlpha = 0.28f, violetAlpha = 0.26f, vertical = true)
+    this.auroraBackdrop(cyanAlpha = 0.16f, violetAlpha = 0.14f, vertical = true)
 
 fun Modifier.auroraGlass(cornerRadius: Dp = 16.dp, fillAlpha: Float = 0.08f): Modifier =
     this.auroraGlassCard(cornerRadius = cornerRadius, fillAlpha = fillAlpha)

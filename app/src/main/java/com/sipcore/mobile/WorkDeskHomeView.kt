@@ -2,6 +2,7 @@ package com.sipcore.mobile
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -592,7 +593,7 @@ fun WorkDeskDashboardView(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .auroraBackdrop(cyanAlpha = 0.28f, violetAlpha = 0.26f, vertical = true)
+            .auroraFullCanvas()
     ) {
         LazyColumn(
             modifier = Modifier
@@ -689,8 +690,9 @@ private fun WorkDeskLiveTeamCard(
             .clickable { onOpenTeam() },
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White.copy(alpha = 0.08f)
-        )
+            containerColor = Color(0xFF1E293B).copy(alpha = 0.75f)
+        ),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
     ) {
         Row(
             modifier = Modifier.padding(18.dp),
@@ -907,6 +909,7 @@ private fun WorkDeskQuickActions(
             WorkDeskActionButton(
                 title = "New Task",
                 icon = Icons.Default.AddTask,
+                accentColor = AuroraColors.Cyan,
                 onClick = onCreateTask,
                 modifier = Modifier.weight(1f)
             )
@@ -914,6 +917,7 @@ private fun WorkDeskQuickActions(
             WorkDeskActionButton(
                 title = "Tasks",
                 icon = Icons.Default.Assignment,
+                accentColor = AuroraColors.ElectricBlue,
                 onClick = onOpenTasks,
                 modifier = Modifier.weight(1f)
             )
@@ -928,6 +932,7 @@ private fun WorkDeskQuickActions(
             WorkDeskActionButton(
                 title = "Approvals",
                 icon = Icons.Default.Verified,
+                accentColor = AuroraColors.Violet,
                 onClick = onOpenApprovals,
                 modifier = Modifier.weight(1f)
             )
@@ -935,6 +940,7 @@ private fun WorkDeskQuickActions(
             WorkDeskActionButton(
                 title = "Team",
                 icon = Icons.Default.Groups,
+                accentColor = AuroraColors.Mint,
                 onClick = onOpenTeam,
                 modifier = Modifier.weight(1f)
             )
@@ -946,39 +952,50 @@ private fun WorkDeskQuickActions(
 private fun WorkDeskActionButton(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accentColor: Color = AuroraColors.Cyan,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
         modifier = modifier
-            .height(92.dp)
+            .height(98.dp)
             .clickable { onClick() },
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White.copy(alpha = 0.09f)
-        )
+            containerColor = Color(0xFF1E293B).copy(alpha = 0.75f)
+        ),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp),
+                .padding(12.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = SIPCoreColors.Primary,
-                modifier = Modifier.size(28.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(accentColor.copy(alpha = 0.18f))
+                    .border(BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)), RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = accentColor,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = title,
                 color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.bodyMedium
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
             )
         }
     }
