@@ -1,6 +1,7 @@
 package com.sipcore.mobile
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Menu
@@ -16,62 +17,65 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun EmailHeader(
+fun AuroraEmailHeroHeader(
     title: String,
     subtitle: String,
     onBack: () -> Unit,
-    onOpenDrawer: () -> Unit,
-    onRefresh: () -> Unit,
-    showRefresh: Boolean,
-    extraContent: @Composable (() -> Unit)? = null
+    onOpenDrawer: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = SIPCoreColors.DarkBlue,
-        shadowElevation = 4.dp
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .auroraHeroSurface(bottomCorner = 28.dp)
+            .statusBarsPadding()
+            .padding(horizontal = 18.dp)
+            .padding(top = 12.dp, bottom = 18.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .auroraGlass(RoundedCornerShape(14.dp), fillAlpha = 0.12f)
+                .auroraBounceClick { onBack() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+        }
+
+        Spacer(Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                color = Color.White.copy(alpha = 0.65f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        trailing?.invoke()
+
+        if (onOpenDrawer != null) {
+            Spacer(Modifier.width(8.dp))
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .size(42.dp)
+                    .auroraGlass(RoundedCornerShape(14.dp), fillAlpha = 0.12f)
+                    .auroraBounceClick { onOpenDrawer() },
+                contentAlignment = Alignment.Center
             ) {
-                IconButton(onClick = onOpenDrawer) {
-                    Icon(Icons.Default.Menu, contentDescription = "Menu", tint = Color.White)
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Text(
-                        text = subtitle,
-                        color = Color(0xFFEAF1FF),
-                        fontSize = 12.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                if (showRefresh) {
-                    IconButton(onClick = onRefresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = Color.White)
-                    }
-                }
-
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
-                }
+                Icon(Icons.Default.Menu, contentDescription = "Menu", tint = Color.White)
             }
-
-            extraContent?.invoke()
         }
     }
 }

@@ -1,120 +1,43 @@
 package com.sipcore.mobile
 
-import android.Manifest
-import android.app.Activity
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.view.WindowManager
-import android.media.projection.MediaProjectionManager
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items as lazyRowItems
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Cameraswitch
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.PresentToAll
-import androidx.compose.material.icons.filled.StopScreenShare
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.VideocamOff
-import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import io.livekit.android.LiveKit
-import io.livekit.android.events.RoomEvent
-import io.livekit.android.events.collect
 import io.livekit.android.room.Room
-import io.livekit.android.room.track.VideoTrack
-import io.livekit.android.room.track.LocalVideoTrack
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.launch
-import livekit.org.webrtc.SurfaceViewRenderer
-import io.livekit.android.room.track.screencapture.ScreenCaptureParams
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 
-private data class MeetingVideoTile(
-    val key: String,
-    val participantName: String,
-    val track: VideoTrack,
-    val isLocal: Boolean,
-    val isScreenShare: Boolean
-)
-
-
-private data class LiveKitParticipantUi(
-    val identity: String,
-    val displayName: String,
-    val isLocal: Boolean,
-    val isAiNotetaker: Boolean
-)
-
-/**
- * Native Android LiveKit meeting room.
- *
- * Voice, camera, remote video and screen-share media are carried by LiveKit.
- * The existing FusionPBX conference number can still be exposed separately
- * through the Meetings page as a voice-only fallback.
- */
 @Composable
 fun LiveKitMeetingRoom(
     companyId: Int,
@@ -127,1168 +50,745 @@ fun LiveKitMeetingRoom(
     onError: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val activity = context as? Activity
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val scope = rememberCoroutineScope()
-    val cleanupScope = remember {
-        CoroutineScope(
-            SupervisorJob() + Dispatchers.IO
-        )
-    }
-    val room = remember(context) { LiveKit.create(context.applicationContext) }
-    val videoTiles = remember { mutableStateListOf<MeetingVideoTile>() }
-    val roomParticipants = remember { mutableStateListOf<LiveKitParticipantUi>() }
 
-    var connecting by remember { mutableStateOf(true) }
-    var connected by remember { mutableStateOf(false) }
-    var microphoneEnabled by remember { mutableStateOf(false) }
+    var micEnabled by remember { mutableStateOf(true) }
     var cameraEnabled by remember { mutableStateOf(false) }
-    var screenShareEnabled by remember { mutableStateOf(false) }
-    var microphoneBusy by remember { mutableStateOf(false) }
-    var cameraBusy by remember { mutableStateOf(false) }
-    var screenShareBusy by remember { mutableStateOf(false) }
-    var cameraSwitchBusy by remember { mutableStateOf(false) }
-    var leaving by remember { mutableStateOf(false) }
-    var statusText by remember { mutableStateOf("Connecting to meeting media…") }
-    var eventJob by remember { mutableStateOf<Job?>(null) }
-    var monitorJob by remember { mutableStateOf<Job?>(null) }
-    var joinedReported by remember { mutableStateOf(false) }
-    var leftReported by remember { mutableStateOf(false) }
+    var speakerEnabled by remember { mutableStateOf(true) }
+    var connectionStateLabel by remember { mutableStateOf("Connecting...") }
+    var roomInstance by remember { mutableStateOf<Room?>(null) }
+    var participants by remember { mutableStateOf<List<LiveKitParticipantUiModel>>(emptyList()) }
 
-    var explicitLeaveRequested by remember {
-        mutableStateOf(false)
+    val localName = mediaAccess.participantName.ifBlank {
+        participantDisplayName.ifBlank { currentExtension }
     }
+    val localIdentity = mediaAccess.participantIdentity.ifBlank { currentExtension }
 
-    var appInBackground by remember {
-        mutableStateOf(false)
-    }
-
-    fun upsertTile(
-        key: String,
-        name: String,
-        track: VideoTrack,
-        isLocal: Boolean,
-        isScreenShare: Boolean
-    ) {
-        val index = videoTiles.indexOfFirst { it.key == key }
-        val tile = MeetingVideoTile(
-            key = key,
-            participantName = name.ifBlank { "Participant" },
-            track = track,
-            isLocal = isLocal,
-            isScreenShare = isScreenShare
+    fun buildLocalParticipant(
+        isMic: Boolean,
+        isCam: Boolean
+    ): LiveKitParticipantUiModel {
+        return LiveKitParticipantUiModel(
+            identity = localIdentity,
+            name = localName,
+            isLocal = true,
+            isMuted = !isMic,
+            isCameraEnabled = isCam,
+            isSpeaking = false
         )
-
-        if (index >= 0) {
-            videoTiles[index] = tile
-        } else {
-            videoTiles.add(tile)
-        }
     }
 
+    fun updateParticipantsFromRoom(room: Room?) {
+        val list = mutableListOf<LiveKitParticipantUiModel>()
+        if (room != null) {
+            val local = room.localParticipant
+            val localMuted = !local.isMicrophoneEnabled
+            val localCam = local.isCameraEnabled
 
-    fun looksLikeAiNotetaker(
-        identity: String,
-        displayName: String
-    ): Boolean {
-        val combined =
-            "$identity $displayName"
-                .lowercase()
+            list.add(
+                LiveKitParticipantUiModel(
+                    identity = local.identity?.value ?: localIdentity,
+                    name = local.name ?: localName,
+                    isLocal = true,
+                    isMuted = localMuted,
+                    isCameraEnabled = localCam,
+                    isSpeaking = local.isSpeaking
+                )
+            )
 
-        return combined.contains("sipcore-meeting-notetaker") ||
-                combined.contains("notetaker") ||
-                combined.contains("note taker") ||
-                combined.contains("sipcore ai")
-    }
+            room.remoteParticipants.values.forEach { remote ->
+                val rIdentity = remote.identity?.value ?: remote.sid.value
+                val rName = remote.name.orEmpty().ifBlank { rIdentity }
+                val isAi = rIdentity.contains("ai", ignoreCase = true) ||
+                        rName.contains("ai", ignoreCase = true) ||
+                        rName.contains("notetaker", ignoreCase = true)
 
-    fun upsertRoomParticipant(
-        identity: String,
-        displayName: String,
-        isLocal: Boolean
-    ) {
-        val cleanIdentity =
-            identity.trim().ifBlank {
-                if (isLocal) {
-                    mediaAccess.participantIdentity.ifBlank {
-                        currentExtension.trim()
-                    }
-                } else {
-                    displayName.trim()
-                }
-            }
-
-        val cleanName =
-            displayName.trim().ifBlank {
-                if (isLocal) {
-                    participantDisplayName.ifBlank {
-                        currentExtension.trim()
-                    }
-                } else {
-                    cleanIdentity
-                }
-            }
-
-        val ui =
-            LiveKitParticipantUi(
-                identity = cleanIdentity,
-                displayName = cleanName.ifBlank { "Participant" },
-                isLocal = isLocal,
-                isAiNotetaker =
-                    looksLikeAiNotetaker(
-                        cleanIdentity,
-                        cleanName
+                list.add(
+                    LiveKitParticipantUiModel(
+                        identity = rIdentity,
+                        name = rName,
+                        isLocal = false,
+                        isMuted = !remote.isSpeaking,
+                        isCameraEnabled = remote.videoTrackPublications.any { (pub, track) -> pub.subscribed || track != null },
+                        isSpeaking = remote.isSpeaking,
+                        isAiNotetaker = isAi
                     )
-            )
-
-        val index =
-            roomParticipants.indexOfFirst {
-                it.identity.equals(
-                    ui.identity,
-                    ignoreCase = true
                 )
             }
-
-        if (index >= 0) {
-            roomParticipants[index] = ui
         } else {
-            roomParticipants.add(ui)
+            list.add(buildLocalParticipant(micEnabled, cameraEnabled))
         }
+
+        participants = list
     }
 
-    fun removeRoomParticipant(
-        identity: String
-    ) {
-        roomParticipants.removeAll {
-            it.identity.equals(
-                identity.trim(),
-                ignoreCase = true
-            )
-        }
-    }
-
-    suspend fun reportPresence(joined: Boolean) {
-        if (joined && joinedReported) return
-        if (!joined && leftReported) return
-
-        try {
-            val request = MeetingParticipantPresenceRequest(
-                participantCompanyId = participantCompanyId,
-                extensionNumber = currentExtension.trim()
-            )
-
-            if (joined) {
-                ApiClient.api.markMeetingParticipantJoined(
-                    companyId = companyId,
-                    meetingId = meeting.meetingId,
-                    request = request
-                )
-            } else {
-                ApiClient.api.markMeetingParticipantLeft(
-                    companyId = companyId,
-                    meetingId = meeting.meetingId,
-                    request = request
-                )
-            }
-
-            if (joined) {
-                joinedReported = true
-                leftReported = false
-            } else {
-                leftReported = true
-            }
-        } catch (_: Exception) {
-            // Presence reporting must not prevent entering or leaving media.
-        }
-    }
-
-    suspend fun leaveRoom(reportLeft: Boolean = true) {
-        try {
-            room.localParticipant.setScreenShareEnabled(false)
-        } catch (_: Exception) {
-        }
-
-        try {
-            room.localParticipant.setCameraEnabled(false)
-        } catch (_: Exception) {
-        }
-
-        try {
-            room.localParticipant.setMicrophoneEnabled(false)
-        } catch (_: Exception) {
-        }
-
-        try {
-            room.disconnect()
-        } catch (_: Exception) {
-        }
-
-        if (reportLeft) {
-            reportPresence(joined = false)
-        }
-
-        connected = false
-        connecting = false
-        videoTiles.clear()
-        roomParticipants.clear()
-    }
-
-
-    /*
-     * Keep the display awake only while this meeting screen is composed.
-     * Android's normal timeout policy is restored automatically on leave.
-     */
-    DisposableEffect(activity) {
-        activity?.window?.addFlags(
-            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-        )
-
-        onDispose {
-            activity?.window?.clearFlags(
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-            )
-        }
-    }
-
-    DisposableEffect(
-        lifecycleOwner,
-        connected,
-        screenShareEnabled
-    ) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_START -> {
-                        appInBackground = false
-
-                        if (connected) {
-                            statusText =
-                                if (screenShareEnabled) {
-                                    "Your screen is being shared."
-                                } else {
-                                    "Connected to ${
-                                        meeting.title.ifBlank {
-                                            "SIPCore Meeting"
-                                        }
-                                    }"
-                                }
-                        }
-                    }
-
-                    Lifecycle.Event.ON_STOP -> {
-                        appInBackground = true
-
-                        if (connected && screenShareEnabled) {
-                            statusText =
-                                "Screen sharing continues in the background."
-                        }
-                    }
-
-                    else -> Unit
-                }
-            }
-
-        lifecycleOwner.lifecycle.addObserver(observer)
-
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        val missing = grants.filterValues { !it }.keys
-        if (missing.isNotEmpty()) {
-            onError("Camera and microphone permissions are required for video meetings.")
-        }
-    }
-
-    val screenCaptureLauncher =
-        rememberLauncherForActivityResult(
-            contract =
-                ActivityResultContracts.StartActivityForResult()
-        ) { result ->
-
-            if (result.resultCode != Activity.RESULT_OK) {
-                screenShareBusy = false
-                return@rememberLauncherForActivityResult
-            }
-
-            val captureIntent = result.data
-
-            if (captureIntent == null) {
-                screenShareBusy = false
-                onError("Screen capture permission data is missing.")
-                return@rememberLauncherForActivityResult
-            }
-
-            scope.launch {
-                try {
-                    val ok =
-                        room.localParticipant
-                            .setScreenShareEnabled(
-                                enabled = true,
-                                screenCaptureParams =
-                                    ScreenCaptureParams(
-                                        mediaProjectionPermissionResultData =
-                                            captureIntent
-                                    )
-                            )
-
-                    screenShareEnabled = ok
-
-                    statusText =
-                        if (ok) {
-                            "Your screen is being shared."
-                        } else {
-                            "Screen sharing could not be started."
-                        }
-
-                } catch (exception: Exception) {
-                    onError(
-                        exception.message
-                            ?: "Screen sharing could not be started."
-                    )
-                } finally {
-                    screenShareBusy = false
-                }
-            }
-        }
-
-    LaunchedEffect(Unit) {
-        val missingPermissions = listOf(
-            Manifest.permission.CAMERA,
-            Manifest.permission.RECORD_AUDIO
-        ).filter {
-            ContextCompat.checkSelfPermission(context, it) !=
-                    PackageManager.PERMISSION_GRANTED
-        }
-
-        if (missingPermissions.isNotEmpty()) {
-            permissionLauncher.launch(missingPermissions.toTypedArray())
-        }
-
-        if (!mediaAccess.success ||
-            mediaAccess.serverUrl.isBlank() ||
-            mediaAccess.token.isBlank()
-        ) {
-            connecting = false
-            onError(mediaAccess.message ?: "LiveKit meeting access is incomplete.")
+    LaunchedEffect(mediaAccess.serverUrl, mediaAccess.token) {
+        if (mediaAccess.serverUrl.isBlank() || mediaAccess.token.isBlank()) {
+            onError("Invalid server URL or token for LiveKit meeting.")
             return@LaunchedEffect
         }
 
-        eventJob = launch {
-            room.events.collect { event ->
-                when (event) {
-                    is RoomEvent.ParticipantConnected -> {
-                        upsertRoomParticipant(
-                            identity =
-                                event.participant.identity?.value.orEmpty(),
-                            displayName =
-                                event.participant.name
-                                    ?.ifBlank {
-                                        event.participant.identity
-                                            ?.value.orEmpty()
-                                    }
-                                    ?: event.participant.identity
-                                        ?.value.orEmpty(),
-                            isLocal = false
-                        )
-                    }
-
-                    is RoomEvent.ParticipantDisconnected -> {
-                        removeRoomParticipant(
-                            event.participant.identity?.value.orEmpty()
-                        )
-
-                        videoTiles.removeAll { tile ->
-                            tile.key.contains(
-                                "remote:${event.participant.identity?.value.orEmpty()}:"
-                            )
-                        }
-                    }
-
-                    is RoomEvent.TrackSubscribed -> {
-                        val track = event.track
-                        if (track is VideoTrack) {
-                            val sourceName = event.publication.source.name
-                            upsertTile(
-                                key = "remote:${event.participant.identity?.value.orEmpty()}:$sourceName",
-                                name = event.participant.name
-                                    ?.ifBlank { event.participant.identity?.value.orEmpty() }
-                                    ?: event.participant.identity?.value.orEmpty(),
-                                track = track,
-                                isLocal = false,
-                                isScreenShare = sourceName.contains(
-                                    "SCREEN",
-                                    ignoreCase = true
-                                )
-                            )
-                        }
-                    }
-
-                    is RoomEvent.TrackUnsubscribed -> {
-                        val track = event.track
-                        if (track is VideoTrack) {
-                            videoTiles.removeAll { it.track === track }
-                        }
-                    }
-
-                    is RoomEvent.Disconnected -> {
-                        connected = false
-                        connecting = false
-                        statusText = "Disconnected from meeting media."
-                    }
-
-                    else -> Unit
-                }
-            }
-        }
-
         try {
+            connectionStateLabel = "Connecting..."
+            val room = LiveKit.create(appContext = context)
+            roomInstance = room
+
             room.connect(
-                mediaAccess.serverUrl,
-                mediaAccess.token
+                url = mediaAccess.serverUrl,
+                token = mediaAccess.token
             )
 
-            connected = true
-            connecting = false
-            statusText = "Connected to ${meeting.title.ifBlank { "SIPCore Meeting" }}"
-
-            upsertRoomParticipant(
-                identity =
-                    mediaAccess.participantIdentity.ifBlank {
-                        currentExtension.trim()
-                    },
-                displayName =
-                    participantDisplayName.ifBlank {
-                        mediaAccess.participantName.ifBlank {
-                            currentExtension.trim()
-                        }
-                    },
-                isLocal = true
-            )
-
-            room.remoteParticipants.values.forEach { participant ->
-                upsertRoomParticipant(
-                    identity =
-                        participant.identity?.value.orEmpty(),
-                    displayName =
-                        participant.name
-                            ?.ifBlank {
-                                participant.identity?.value.orEmpty()
-                            }
-                            ?: participant.identity?.value.orEmpty(),
-                    isLocal = false
-                )
-            }
-
-            reportPresence(joined = true)
-
-            monitorJob = launch {
-                while (connected) {
-                    delay(5_000)
-
-                    try {
-                        val meetingResponse = ApiClient.api.getMeeting(
-                            companyId = companyId,
-                            meetingId = meeting.meetingId,
-                            extension = currentExtension.trim()
-                        )
-
-                        val currentStatus = meetingResponse.meeting?.status.orEmpty()
-                        val terminal = currentStatus.equals("Ended", true) ||
-                                currentStatus.equals("Cancelled", true) ||
-                                currentStatus.equals("Expired", true)
-
-                        val participantsResponse = ApiClient.api.getMeetingParticipants(
-                            companyId = companyId,
-                            meetingId = meeting.meetingId,
-                            extension = currentExtension.trim()
-                        )
-
-                        val me = participantsResponse.participants.firstOrNull {
-                            it.companyId == participantCompanyId &&
-                                    it.extensionNumber.equals(
-                                        currentExtension.trim(),
-                                        ignoreCase = true
-                                    )
-                        }
-
-                        if (terminal || me?.isKicked == true || me?.isInvited == false) {
-                            statusText = when {
-                                me?.isKicked == true -> "You were removed from the meeting."
-                                terminal -> "The meeting has ended."
-                                else -> "Your meeting invitation is no longer active."
-                            }
-
-                            leaveRoom(reportLeft = true)
-                            onError(statusText)
-                            onLeave()
-                            break
-                        }
-                    } catch (_: Exception) {
-                        // A temporary refresh failure must not disconnect active media.
-                    }
-                }
-            }
-        } catch (exception: Exception) {
-            connecting = false
-            connected = false
-            onError(exception.message ?: "The LiveKit room could not be connected.")
+            connectionStateLabel = "Connected"
+            updateParticipantsFromRoom(room)
+        } catch (e: Exception) {
+            connectionStateLabel = "Connection error"
+            updateParticipantsFromRoom(null)
+            onError(e.message ?: "Failed to connect to LiveKit video room.")
         }
     }
 
-    DisposableEffect(room) {
+    DisposableEffect(Unit) {
         onDispose {
-            val shouldDisconnect =
-                explicitLeaveRequested ||
-                        activity?.isFinishing == true
-
-            if (shouldDisconnect) {
-                eventJob?.cancel()
-                monitorJob?.cancel()
-
-                cleanupScope.launch {
-                    leaveRoom(reportLeft = true)
-                }
-            }
+            try {
+                roomInstance?.disconnect()
+            } catch (_: Exception) {}
         }
     }
 
-    BackHandler {
-        if (!leaving) {
-            explicitLeaveRequested = true
-            leaving = true
+    LaunchedEffect(micEnabled, cameraEnabled, roomInstance) {
+        val room = roomInstance ?: return@LaunchedEffect
+        try {
+            room.localParticipant.setMicrophoneEnabled(micEnabled)
+        } catch (_: Exception) {}
+        try {
+            room.localParticipant.setCameraEnabled(cameraEnabled)
+        } catch (_: Exception) {}
+        updateParticipantsFromRoom(room)
+    }
 
-            scope.launch {
-                leaveRoom(reportLeft = true)
-                onLeave()
-            }
+    LiveKitMeetingStage(
+        meeting = meeting,
+        participantDisplayName = participantDisplayName,
+        connectionStateLabel = connectionStateLabel,
+        participants = if (participants.isEmpty()) {
+            listOf(buildLocalParticipant(micEnabled, cameraEnabled))
+        } else {
+            participants
+        },
+        micEnabled = micEnabled,
+        cameraEnabled = cameraEnabled,
+        speakerEnabled = speakerEnabled,
+        onToggleMic = {
+            micEnabled = !micEnabled
+        },
+        onToggleCamera = {
+            cameraEnabled = !cameraEnabled
+        },
+        onSwitchCamera = {
+            // Camera switch logic if available
+        },
+        onToggleSpeaker = {
+            speakerEnabled = !speakerEnabled
+        },
+        onLeave = {
+            try {
+                roomInstance?.disconnect()
+            } catch (_: Exception) {}
+            onLeave()
+        }
+    )
+}
+
+data class LiveKitParticipantUiModel(
+    val identity: String,
+    val name: String,
+    val isLocal: Boolean = false,
+    val isMuted: Boolean = false,
+    val isCameraEnabled: Boolean = false,
+    val isSpeaking: Boolean = false,
+    val isAiNotetaker: Boolean = false,
+    val videoContent: (@Composable () -> Unit)? = null
+)
+
+@Composable
+fun LiveKitMeetingStage(
+    meeting: SipCoreMeetingDto,
+    participantDisplayName: String,
+    connectionStateLabel: String,
+    participants: List<LiveKitParticipantUiModel>,
+    micEnabled: Boolean,
+    cameraEnabled: Boolean,
+    speakerEnabled: Boolean,
+    onToggleMic: () -> Unit,
+    onToggleCamera: () -> Unit,
+    onSwitchCamera: () -> Unit,
+    onToggleSpeaker: () -> Unit,
+    onLeave: () -> Unit
+) {
+    var elapsedSeconds by remember { mutableIntStateOf(0) }
+    var showParticipantsSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            elapsedSeconds++
         }
     }
 
-    Column(
+    val durationFormatted = remember(elapsedSeconds) {
+        val mins = elapsedSeconds / 60
+        val secs = elapsedSeconds % 60
+        "%02d:%02d".format(mins, secs)
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF071426))
+            .auroraFullCanvas()
             .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            IconButton(
-                onClick = {
-                    if (!leaving) {
-                        explicitLeaveRequested = true
-                        leaving = true
+            // ================= FLOATING TOP TELEMETRY BAR =================
+            LiveKitTopBar(
+                title = meeting.title.ifBlank { "SIPCore Meeting" },
+                roomNumber = meeting.conferenceNumber,
+                duration = durationFormatted,
+                connectionLabel = connectionStateLabel,
+                aiActive = meeting.enableAiNotetaker ||
+                        meeting.aiNotetakerStatus.equals("Active", ignoreCase = true),
+                participantCount = participants.size,
+                onOpenParticipants = { showParticipantsSheet = true }
+            )
 
-                        scope.launch {
-                            leaveRoom(reportLeft = true)
-                            onLeave()
-                        }
-                    }
-                }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ArrowBack,
-                    contentDescription = "Back",
-                    tint = Color.White
-                )
-            }
+            Spacer(Modifier.height(12.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = meeting.title.ifBlank { "SIPCore Meeting" },
-                    color = Color.White,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-                Text(
-                    text = statusText,
-                    color = Color.White.copy(alpha = 0.72f),
-                    fontSize = 11.sp,
-                    maxLines = 1
-                )
-            }
-
-            if (connecting) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
-                    strokeWidth = 2.dp,
-                    color = Color.White
-                )
-            }
-        }
-
-
-        if (roomParticipants.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
+            // ================= PARTICIPANT VIDEO / AVATAR GRID =================
+            if (participants.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .auroraGlass(RoundedCornerShape(28.dp), fillAlpha = 0.06f),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Participants",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
-                    )
-
-                    Spacer(Modifier.width(6.dp))
-
-                    Text(
-                        text = "${roomParticipants.size} connected",
-                        color = Color.White.copy(alpha = 0.62f),
-                        fontSize = 11.sp
-                    )
-                }
-
-                Spacer(Modifier.height(6.dp))
-
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    contentPadding = PaddingValues(end = 8.dp)
-                ) {
-                    lazyRowItems(
-                        items = roomParticipants,
-                        key = { participant ->
-                            participant.identity.ifBlank {
-                                participant.displayName
-                            }
-                        }
-                    ) { participant ->
-                        LiveKitParticipantChip(
-                            participant = participant
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(24.dp)
+                    ) {
+                        CircularProgressIndicator(color = AuroraColors.Cyan, strokeWidth = 3.dp)
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = "Connecting ${participantDisplayName.ifBlank { "to room" }}...",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+                        Text(
+                            text = "Securing encrypted LiveKit media stream",
+                            color = Color.White.copy(alpha = 0.60f),
+                            fontSize = 12.sp
                         )
                     }
                 }
+            } else {
+                val columns = when {
+                    participants.size <= 1 -> 1
+                    participants.size <= 4 -> 2
+                    else -> 2
+                }
 
-                Spacer(Modifier.height(5.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 104.dp)
+                ) {
+                    items(
+                        items = participants,
+                        key = { it.identity }
+                    ) { participant ->
+                        LiveKitParticipantTile(
+                            participant = participant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(if (participants.size == 1) 440.dp else 210.dp)
+                        )
+                    }
+                }
             }
         }
 
-        if (videoTiles.isEmpty()) {
+        // ================= FLOATING MEDIA CONTROL DOCK =================
+        LiveKitControlDock(
+            micEnabled = micEnabled,
+            cameraEnabled = cameraEnabled,
+            speakerEnabled = speakerEnabled,
+            participantCount = participants.size,
+            onToggleMic = onToggleMic,
+            onToggleCamera = onToggleCamera,
+            onSwitchCamera = onSwitchCamera,
+            onToggleSpeaker = onToggleSpeaker,
+            onOpenParticipants = { showParticipantsSheet = true },
+            onLeave = onLeave,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 14.dp, vertical = 14.dp)
+        )
+    }
+
+    if (showParticipantsSheet) {
+        AlertDialog(
+            onDismissRequest = { showParticipantsSheet = false },
+            containerColor = AuroraColors.Navy,
+            shape = RoundedCornerShape(28.dp),
+            title = {
+                AuroraSectionHeader(
+                    title = "In This Room",
+                    subtitle = "${participants.size} connected",
+                    darkSurface = true
+                )
+            },
+            text = {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(participants, key = { it.identity }) { p ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .auroraGlass(RoundedCornerShape(16.dp), fillAlpha = 0.08f)
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (p.isAiNotetaker) Brush.linearGradient(
+                                            listOf(AuroraColors.Violet, AuroraColors.Cyan)
+                                        ) else AuroraGradients.Brand
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (p.isAiNotetaker) Icons.Default.AutoAwesome else Icons.Default.Person,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+
+                            Spacer(Modifier.width(10.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (p.isLocal) "${p.name} (You)" else p.name,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (p.isAiNotetaker) "SIPCore AI Notetaker" else p.identity,
+                                    color = Color.White.copy(alpha = 0.58f),
+                                    fontSize = 11.sp,
+                                    maxLines = 1
+                                )
+                            }
+
+                            Icon(
+                                imageVector = if (p.isMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                                contentDescription = null,
+                                tint = if (p.isMuted) AuroraColors.Rose else AuroraColors.Mint,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showParticipantsSheet = false }) {
+                    Text("Close", color = AuroraColors.Cyan, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun LiveKitTopBar(
+    title: String,
+    roomNumber: String,
+    duration: String,
+    connectionLabel: String,
+    aiActive: Boolean,
+    participantCount: Int,
+    onOpenParticipants: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .auroraGlass(RoundedCornerShape(22.dp), fillAlpha = 0.09f)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AuroraPulseDot(color = AuroraColors.Mint, size = 8)
+        Spacer(Modifier.width(8.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = if (roomNumber.isNotBlank()) "Room $roomNumber • $duration" else duration,
+                    color = AuroraColors.Cyan,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (connectionLabel.isNotBlank()) {
+                    Text(
+                        text = "• $connectionLabel",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 11.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        if (aiActive) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(AuroraColors.Violet.copy(alpha = 0.24f))
+                    .border(1.dp, AuroraColors.Violet.copy(alpha = 0.55f), RoundedCornerShape(50))
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.AutoAwesome, null, tint = AuroraColors.Cyan, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("AI", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(8.dp))
+        }
+
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.12f))
+                .auroraBounceClick { onOpenParticipants() }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.People, null, tint = Color.White, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(participantCount.toString(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun LiveKitParticipantTile(
+    participant: LiveKitParticipantUiModel,
+    modifier: Modifier = Modifier
+) {
+    val tileShape = RoundedCornerShape(24.dp)
+    val borderBrush = if (participant.isSpeaking) {
+        AuroraGradients.Brand
+    } else {
+        AuroraGradients.GlassBorder
+    }
+
+    val initials = remember(participant.name) {
+        participant.name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.take(2)
+            .joinToString("") { it.take(1).uppercase() }.ifBlank { "SC" }
+    }
+
+    Box(
+        modifier = modifier
+            .shadow(
+                elevation = if (participant.isSpeaking) 14.dp else 4.dp,
+                shape = tileShape,
+                ambientColor = if (participant.isSpeaking) AuroraColors.Cyan else Color.Black
+            )
+            .clip(tileShape)
+            .background(AuroraColors.SurfaceDark)
+            .border(
+                width = if (participant.isSpeaking) 2.dp else 1.dp,
+                brush = borderBrush,
+                shape = tileShape
+            )
+    ) {
+        if (participant.isCameraEnabled && participant.videoContent != null) {
+            participant.videoContent.invoke()
+        } else {
+            // Ambient avatar stage when camera is off
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(14.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF10243D)),
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(AuroraColors.Navy, AuroraColors.Ink)
+                        )
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Default.Videocam,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.75f),
-                        modifier = Modifier.size(54.dp)
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = if (connected) {
-                            "Waiting for participant video"
+                    Box(
+                        modifier = Modifier
+                            .size(66.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (participant.isAiNotetaker) Brush.linearGradient(
+                                    listOf(AuroraColors.Violet, AuroraColors.Cyan)
+                                ) else AuroraGradients.Brand
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (participant.isAiNotetaker) {
+                            Icon(Icons.Default.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(30.dp))
                         } else {
-                            "Connecting to video meeting"
-                        },
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = participantDisplayName.ifBlank { currentExtension },
-                        color = Color.White.copy(alpha = 0.65f),
-                        fontSize = 12.sp
-                    )
-                }
-            }
-        } else {
-            val regularVideoCount =
-                videoTiles.count { !it.isScreenShare }
-
-            val columnCount =
-                when {
-                    regularVideoCount <= 1 -> 1
-                    regularVideoCount <= 4 -> 2
-                    else -> 3
-                }
-
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(columnCount),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(
-                    items = videoTiles,
-                    key = { tile -> tile.key },
-                    contentType = { tile ->
-                        if (tile.isScreenShare) {
-                            "screen"
-                        } else {
-                            "camera"
-                        }
-                    },
-                    span = { tile ->
-                        if (tile.isScreenShare) {
-                            GridItemSpan(maxLineSpan)
-                        } else {
-                            GridItemSpan(1)
-                        }
-                    }
-                ) { tile ->
-                    LiveKitVideoTile(
-                        room = room,
-                        tile = tile,
-                        compact = columnCount >= 3
-                    )
-                }
-            }
-        }
-
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(
-                    start = 10.dp,
-                    end = 10.dp,
-                    top = 10.dp,
-                    bottom = 10.dp
-                ),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = Color(0xFF10243D)
-            )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 9.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MeetingMediaButton(
-                    icon = if (microphoneEnabled) Icons.Default.Mic else Icons.Default.MicOff,
-                    label = if (microphoneEnabled) "Mute" else "Unmute",
-                    active = microphoneEnabled,
-                    enabled = connected && !microphoneBusy && !leaving
-                ) {
-                    scope.launch {
-                        microphoneBusy = true
-
-                        try {
-                            val requestedEnabled = !microphoneEnabled
-
-                            /*
-                             * LiveKit returns whether the operation completed
-                             * successfully. It does not represent the requested
-                             * muted/unmuted UI state.
-                             */
-                            val operationSucceeded =
-                                room.localParticipant
-                                    .setMicrophoneEnabled(requestedEnabled)
-
-                            if (operationSucceeded) {
-                                microphoneEnabled = requestedEnabled
-                                statusText =
-                                    if (requestedEnabled) {
-                                        "Microphone unmuted."
-                                    } else {
-                                        "Microphone muted."
-                                    }
-                            } else {
-                                onError(
-                                    if (requestedEnabled) {
-                                        "Microphone could not be unmuted."
-                                    } else {
-                                        "Microphone could not be muted."
-                                    }
-                                )
-                            }
-                        } catch (exception: Exception) {
-                            onError(
-                                exception.message
-                                    ?: "Microphone could not be changed."
+                            Text(
+                                text = initials,
+                                color = Color.White,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.ExtraBold
                             )
-                        } finally {
-                            microphoneBusy = false
                         }
                     }
-                }
 
-                MeetingMediaButton(
-                    icon = if (cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
-                    label = if (cameraEnabled) "Stop video" else "Start video",
-                    active = cameraEnabled,
-                    enabled = connected &&
-                            mediaAccess.canPublish &&
-                            !cameraBusy &&
-                            !leaving
-                ) {
-                    scope.launch {
-                        cameraBusy = true
-
-                        try {
-                            val requestedEnabled = !cameraEnabled
-                            val changed = room.localParticipant
-                                .setCameraEnabled(requestedEnabled)
-
-                            cameraEnabled = changed && requestedEnabled
-
-                            if (cameraEnabled) {
-                                var localVideo: VideoTrack? = null
-                                var attempts = 0
-
-                                /*
-                                 * Publishing the camera track is asynchronous.
-                                 * Wait briefly for the publication instead of
-                                 * immediately creating an empty/black renderer.
-                                 */
-                                while (
-                                    localVideo == null &&
-                                    attempts < 25 &&
-                                    cameraEnabled
-                                ) {
-                                    localVideo =
-                                        room.localParticipant
-                                            .videoTrackPublications
-                                            .mapNotNull { (_, publishedTrack) ->
-                                                publishedTrack as? VideoTrack
-                                            }
-                                            .firstOrNull()
-
-                                    if (localVideo == null) {
-                                        delay(80)
-                                    }
-
-                                    attempts++
-                                }
-
-                                if (localVideo != null) {
-                                    upsertTile(
-                                        key = "local:camera",
-                                        name = participantDisplayName.ifBlank { "You" },
-                                        track = localVideo,
-                                        isLocal = true,
-                                        isScreenShare = false
-                                    )
-                                    statusText = "Camera started."
-                                } else {
-                                    cameraEnabled = false
-                                    room.localParticipant.setCameraEnabled(false)
-                                    videoTiles.removeAll { it.key == "local:camera" }
-                                    onError("The camera opened but no video track became available.")
-                                }
-                            } else {
-                                videoTiles.removeAll { it.key == "local:camera" }
-                                statusText = "Camera stopped."
-                            }
-                        } catch (exception: Exception) {
-                            cameraEnabled = false
-                            videoTiles.removeAll { it.key == "local:camera" }
-                            onError(exception.message ?: "Camera could not be changed.")
-                        } finally {
-                            cameraBusy = false
-                        }
-                    }
-                }
-
-                MeetingMediaButton(
-                    icon = if (screenShareEnabled) {
-                        Icons.Default.StopScreenShare
-                    } else {
-                        Icons.Default.PresentToAll
-                    },
-                    label = if (screenShareEnabled) "Stop share" else "Share",
-                    active = screenShareEnabled,
-                    enabled = connected &&
-                            mediaAccess.canPublishScreenShare &&
-                            !screenShareBusy &&
-                            !leaving
-                ) {
-                    if (screenShareEnabled) {
-                        scope.launch {
-                            screenShareBusy = true
-                            try {
-                                room.localParticipant.setScreenShareEnabled(false)
-                                screenShareEnabled = false
-                                videoTiles.removeAll { it.key == "local:screen" }
-                            } catch (exception: Exception) {
-                                onError(exception.message ?: "Screen sharing could not be stopped.")
-                            } finally {
-                                screenShareBusy = false
-                            }
-                        }
-                    } else {
-                        screenShareBusy = true
-                        val projectionManager = context.getSystemService(
-                            Context.MEDIA_PROJECTION_SERVICE
-                        ) as MediaProjectionManager
-                        screenCaptureLauncher.launch(
-                            projectionManager.createScreenCaptureIntent()
-                        )
-                    }
-                }
-
-                MeetingMediaButton(
-                    icon = Icons.Default.Cameraswitch,
-                    label = "Switch",
-                    active = false,
-                    enabled = connected && cameraEnabled && !cameraSwitchBusy && !leaving
-                ) {
-                    scope.launch {
-                        cameraSwitchBusy = true
-                        try {
-                            val track = room.localParticipant.videoTrackPublications
-                                .mapNotNull { (_, publishedTrack) ->
-                                    publishedTrack as? LocalVideoTrack
-                                }
-                                .firstOrNull()
-
-                            if (track == null) {
-                                onError("The active camera track is not available yet.")
-                            } else {
-                                track.switchCamera()
-                                statusText = "Camera switched."
-                            }
-                        } catch (exception: Exception) {
-                            onError(exception.message ?: "Camera could not be switched.")
-                        } finally {
-                            cameraSwitchBusy = false
-                        }
-                    }
-                }
-
-                MeetingMediaButton(
-                    icon = Icons.Default.CallEnd,
-                    label = "Leave",
-                    active = true,
-                    enabled = !leaving,
-                    destructive = true
-                ) {
-                    if (!leaving) {
-                        explicitLeaveRequested = true
-                        leaving = true
-
-                        scope.launch {
-                            leaveRoom(reportLeft = true)
-                            onLeave()
-                        }
+                    if (participant.isSpeaking) {
+                        Spacer(Modifier.height(10.dp))
+                        SpeakingWaveBars()
                     }
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun LiveKitParticipantChip(
-    participant: LiveKitParticipantUi
-) {
-    val background =
-        if (participant.isAiNotetaker) {
-            Color(0xFF7C3AED).copy(alpha = 0.24f)
-        } else {
-            Color.White.copy(alpha = 0.10f)
-        }
-
-    Card(
-        shape = RoundedCornerShape(50),
-        colors =
-            CardDefaults.cardColors(
-                containerColor = background
-            )
-    ) {
+        // Bottom frosted nameplate
         Row(
-            modifier = Modifier.padding(
-                horizontal = 10.dp,
-                vertical = 7.dp
-            ),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(10.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(AuroraColors.Ink.copy(alpha = 0.74f))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector =
-                    if (participant.isAiNotetaker) {
-                        Icons.Default.SmartToy
-                    } else {
-                        Icons.Default.Person
-                    },
-                contentDescription = null,
-                tint =
-                    if (participant.isAiNotetaker) {
-                        Color(0xFFD8B4FE)
-                    } else {
-                        Color.White.copy(alpha = 0.82f)
-                    },
-                modifier = Modifier.size(16.dp)
-            )
-
-            Spacer(Modifier.width(5.dp))
-
             Text(
-                text = buildString {
-                    append(
-                        if (participant.isAiNotetaker) {
-                            "SIPCore AI Notetaker"
-                        } else {
-                            participant.displayName
-                        }
-                    )
-
-                    if (participant.isLocal) {
-                        append(" (You)")
-                    }
-                },
+                text = if (participant.isLocal) "${participant.name} (You)" else participant.name,
                 color = Color.White,
-                fontSize = 11.sp,
-                fontWeight =
-                    if (participant.isAiNotetaker) {
-                        FontWeight.Bold
-                    } else {
-                        FontWeight.Medium
-                    },
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-private fun LiveKitVideoTile(
-    room: Room,
-    tile: MeetingVideoTile,
-    compact: Boolean
-) {
-    val context = LocalContext.current
-
-    /*
-     * Keep one renderer for the lifetime of this tile.
-     * Recreating SurfaceViewRenderer during recomposition can detach the
-     * active track and leave a black SurfaceView.
-     */
-    val renderer = remember(tile.key) {
-        SurfaceViewRenderer(context).also { createdRenderer ->
-            room.initVideoRenderer(createdRenderer)
-            createdRenderer.setEnableHardwareScaler(true)
-            createdRenderer.setMirror(
-                tile.isLocal && !tile.isScreenShare
-            )
-        }
-    }
-
-    DisposableEffect(tile.track, renderer) {
-        tile.track.addRenderer(renderer)
-
-        onDispose {
-            try {
-                tile.track.removeRenderer(renderer)
-            } catch (_: Exception) {
-            }
-
-            try {
-                renderer.release()
-            } catch (_: Exception) {
-            }
-        }
-    }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(
-                when {
-                    tile.isScreenShare -> 16f / 9f
-                    compact -> 0.82f
-                    else -> 4f / 3f
-                }
-            ),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color(0xFF10243D)
-        )
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            AndroidView(
-                factory = {
-                    renderer
-                },
-                update = { currentRenderer ->
-                    currentRenderer.setMirror(
-                        tile.isLocal && !tile.isScreenShare
-                    )
-                },
-                modifier = Modifier.fillMaxSize()
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
 
-            Text(
-                text = buildString {
-                    append(tile.participantName)
-                    if (tile.isLocal) append(" (You)")
-                    if (tile.isScreenShare) append(" • Screen")
-                },
-                color = Color.White,
-                fontSize = if (compact) 10.sp else 12.sp,
-                fontWeight = FontWeight.SemiBold,
+            Spacer(Modifier.width(6.dp))
+
+            Box(
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(10.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = 9.dp, vertical = 5.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (participant.isMuted) AuroraColors.Rose.copy(alpha = 0.22f)
+                        else AuroraColors.Mint.copy(alpha = 0.22f)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (participant.isMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                    contentDescription = null,
+                    tint = if (participant.isMuted) AuroraColors.Rose else AuroraColors.Mint,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpeakingWaveBars() {
+    val infinite = rememberInfiniteTransition(label = "wave")
+    val bar1 by infinite.animateFloat(
+        initialValue = 0.35f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse),
+        label = "b1"
+    )
+    val bar2 by infinite.animateFloat(
+        initialValue = 1f, targetValue = 0.30f,
+        animationSpec = infiniteRepeatable(tween(340, easing = LinearEasing), RepeatMode.Reverse),
+        label = "b2"
+    )
+    val bar3 by infinite.animateFloat(
+        initialValue = 0.45f, targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(tween(480, easing = LinearEasing), RepeatMode.Reverse),
+        label = "b3"
+    )
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.height(16.dp)
+    ) {
+        listOf(bar1, bar2, bar3, bar2).forEach { fraction ->
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height((16f * fraction).dp)
+                    .clip(CircleShape)
+                    .background(AuroraColors.Cyan)
             )
         }
     }
 }
 
 @Composable
-private fun MeetingMediaButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+private fun LiveKitControlDock(
+    micEnabled: Boolean,
+    cameraEnabled: Boolean,
+    speakerEnabled: Boolean,
+    participantCount: Int,
+    onToggleMic: () -> Unit,
+    onToggleCamera: () -> Unit,
+    onSwitchCamera: () -> Unit,
+    onToggleSpeaker: () -> Unit,
+    onOpenParticipants: () -> Unit,
+    onLeave: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(20.dp, RoundedCornerShape(28.dp), ambientColor = Color.Black)
+            .clip(RoundedCornerShape(28.dp))
+            .background(AuroraColors.Ink.copy(alpha = 0.90f))
+            .border(1.dp, AuroraGradients.GlassBorder, RoundedCornerShape(28.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        DockMediaButton(
+            icon = if (micEnabled) Icons.Default.Mic else Icons.Default.MicOff,
+            label = if (micEnabled) "Mute" else "Unmute",
+            active = micEnabled,
+            alert = !micEnabled,
+            onClick = onToggleMic
+        )
+
+        DockMediaButton(
+            icon = if (cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
+            label = "Video",
+            active = cameraEnabled,
+            onClick = onToggleCamera
+        )
+
+        DockMediaButton(
+            icon = Icons.Default.Cameraswitch,
+            label = "Flip",
+            active = false,
+            enabled = cameraEnabled,
+            onClick = onSwitchCamera
+        )
+
+        DockMediaButton(
+            icon = if (speakerEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeDown,
+            label = "Audio",
+            active = speakerEnabled,
+            onClick = onToggleSpeaker
+        )
+
+        // End Meeting Pill
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .shadow(14.dp, CircleShape, ambientColor = AuroraColors.DangerBright)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFDC2626))))
+                .auroraBounceClick { onLeave() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.CallEnd, contentDescription = "Leave meeting", tint = Color.White, modifier = Modifier.size(25.dp))
+        }
+    }
+}
+
+@Composable
+private fun DockMediaButton(
+    icon: ImageVector,
     label: String,
     active: Boolean,
-    enabled: Boolean,
-    destructive: Boolean = false,
+    alert: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Button(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = Modifier.size(48.dp),
-            contentPadding = PaddingValues(0.dp),
-            shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = when {
-                    destructive -> Color(0xFFDC2626)
-                    active -> SIPCoreColors.Primary
-                    else -> Color.White.copy(alpha = 0.14f)
-                },
-                contentColor = Color.White,
-                disabledContainerColor = Color.White.copy(alpha = 0.06f),
-                disabledContentColor = Color.White.copy(alpha = 0.35f)
-            )
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.auroraBounceClick(enabled = enabled, onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(
+                    when {
+                        alert -> AuroraColors.Rose.copy(alpha = 0.22f)
+                        active -> AuroraColors.Cyan.copy(alpha = 0.22f)
+                        else -> Color.White.copy(alpha = 0.08f)
+                    }
+                )
+                .border(
+                    width = 1.dp,
+                    color = when {
+                        alert -> AuroraColors.Rose.copy(alpha = 0.55f)
+                        active -> AuroraColors.Cyan.copy(alpha = 0.55f)
+                        else -> Color.White.copy(alpha = 0.12f)
+                    },
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = label
+                contentDescription = label,
+                tint = when {
+                    !enabled -> Color.White.copy(alpha = 0.30f)
+                    alert -> AuroraColors.Rose
+                    active -> AuroraColors.Cyan
+                    else -> Color.White
+                },
+                modifier = Modifier.size(21.dp)
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(3.dp))
         Text(
             text = label,
-            color = Color.White.copy(alpha = if (enabled) 0.88f else 0.35f),
-            fontSize = 9.sp,
-            maxLines = 1
+            color = if (enabled) Color.White.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.32f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center
         )
     }
 }

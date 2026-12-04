@@ -28,7 +28,7 @@ fun EmailSearchScreen(
 ) {
     var searchText by remember(query) { mutableStateOf(query) }
     Column(modifier = Modifier.fillMaxSize().background(SIPCoreColors.Background).statusBarsPadding().navigationBarsPadding()) {
-        EmailHeader("Search Mail", "from:, to:, subject:, has:attachment", onBack, onOpenDrawer, {}, showRefresh = false)
+        AuroraEmailHeroHeader("Search Mail", "from:, to:, subject:, has:attachment", onBack, onOpenDrawer)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
@@ -38,12 +38,14 @@ fun EmailSearchScreen(
                 Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         OutlinedTextField(
+
                             value = searchText,
                             onValueChange = { searchText = it },
                             label = { Text("Search email") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             trailingIcon = { IconButton(onClick = { onSearch(searchText) }) { Icon(Icons.Default.Search, contentDescription = "Search") } }
+
                         )
                         Text("Try: from:carlos subject:proposal has:attachment", color = SIPCoreColors.TextSecondary)
                     }
@@ -52,8 +54,7 @@ fun EmailSearchScreen(
             if (loading) item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
             if (errorMessage.isNotBlank()) item { Text(errorMessage, color = SIPCoreColors.Danger) }
             if (!loading && results.isEmpty()) item { Text("No results found.", color = SIPCoreColors.TextSecondary, fontWeight = FontWeight.SemiBold) }
-            items(results, key = { it.id }) { mail ->
-                EmailMessageCard(mail, onOpen = { onOpenMessage(mail) }, onConvertToTask = { onConvertToTask(mail) })
+            items(results, key = { it.id }) { mail -> EmailMessageCard(mail, onOpen = { onOpenMessage(mail) }, onConvertToTask = { onConvertToTask(mail) })
             }
         }
     }

@@ -17,7 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @Composable
 fun WorkDeskTaskDetailView(
@@ -673,112 +676,92 @@ private fun WorkDeskTaskHeroCard(
     priorityColor: Color,
     progress: Float
 ) {
-    Card(
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White.copy(alpha = 0.08f)
-        ),
-        modifier = Modifier.fillMaxWidth()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(14.dp, RoundedCornerShape(28.dp), ambientColor = AuroraColors.Violet.copy(alpha = 0.4f))
+            .clip(RoundedCornerShape(28.dp))
+            .background(AuroraGradients.WorkDesk)
+            .border(1.dp, AuroraGradients.GlassBorder, RoundedCornerShape(28.dp))
+            .padding(20.dp)
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(statusColor.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Default.Assignment,
-                        contentDescription = null,
-                        tint = statusColor
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = task.title.ifBlank { "Untitled Task" },
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleLarge
-                    )
-
-                    Text(
-                        text = "Created by ${
-                            workDeskDisplayName(
-                                task.createdByExtension,
-                                contacts
-                            )
-                        }",
-                        color = Color.White.copy(alpha = 0.62f),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-
-                    val creatorCompany =
-                        workDeskCompanyLine(
-                            task.createdByExtension,
-                            contacts
-                        )
-
-                    if (creatorCompany.isNotBlank()) {
-                        Text(
-                            text = creatorCompany,
-                            color = Color.White.copy(alpha = 0.48f),
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = task.description?.ifBlank { "No description provided." }
-                    ?: "No description provided.",
-                color = Color.White.copy(alpha = 0.76f),
-                style = MaterialTheme.typography.bodyMedium
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WorkDeskDetailChip(task.status, statusColor)
-                WorkDeskDetailChip(task.priority, priorityColor)
-
-                if (task.requiresApproval) {
-                    WorkDeskDetailChip(
-                        task.approvalStatus,
-                        Color(0xFFA855F7)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            LinearProgressIndicator(
-                progress = { progress },
-                color = statusColor,
-                trackColor = Color.White.copy(alpha = 0.12f),
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(50))
-            )
+                    .size(48.dp)
+                    .auroraGlass(RoundedCornerShape(15.dp), fillAlpha = 0.18f),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Assignment, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+            }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(Modifier.width(12.dp))
 
-            Text(
-                text = "${(progress * 100).toInt()}% Progress",
-                color = Color.White.copy(alpha = 0.64f),
-                style = MaterialTheme.typography.labelSmall
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = task.title.ifBlank { "Untitled Task" },
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 19.sp
+                )
+                Text(
+                    text = "Created by ${workDeskDisplayName(task.createdByExtension, contacts)}",
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 12.sp
+                )
+                val creatorCompany = workDeskCompanyLine(task.createdByExtension, contacts)
+                if (creatorCompany.isNotBlank()) {
+                    Text(
+                        text = creatorCompany,
+                        color = Color.White.copy(alpha = 0.60f),
+                        fontSize = 11.sp
+                    )
+                }
+            }
         }
+
+        Spacer(Modifier.height(14.dp))
+
+        Text(
+            text = task.description?.ifBlank { "No description provided." } ?: "No description provided.",
+            color = Color.White.copy(alpha = 0.88f),
+            fontSize = 13.sp,
+            lineHeight = 19.sp
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AuroraGlassChip(text = task.status.ifBlank { "Open" }, accent = statusColor, showDot = true)
+            AuroraGlassChip(text = task.priority.ifBlank { "Normal" }, accent = priorityColor, showDot = true)
+            if (task.requiresApproval) {
+                AuroraGlassChip(text = task.approvalStatus.ifBlank { "Approval" }, accent = AuroraColors.Violet)
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Completion Progress", color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text("${(progress * 100).toInt()}%", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        LinearProgressIndicator(
+            progress = { progress },
+            color = AuroraColors.Cyan,
+            trackColor = Color.White.copy(alpha = 0.18f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(50))
+        )
     }
 }
-
 @Composable
 private fun WorkDeskDetailHeader(
     title: String,
@@ -787,41 +770,37 @@ private fun WorkDeskDetailHeader(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
     ) {
-        IconButton(
-            onClick = onBack,
+        Box(
             modifier = Modifier
                 .size(42.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f))
+                .auroraGlass(RoundedCornerShape(14.dp), fillAlpha = 0.12f)
+                .auroraBounceClick { onBack() },
+            contentAlignment = Alignment.Center
         ) {
-            Icon(
-                Icons.Default.ArrowBack,
-                contentDescription = "Back",
-                tint = Color.White
-            )
+            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(Modifier.width(12.dp))
 
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 color = Color.White,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontSize = 21.sp,
+                fontWeight = FontWeight.ExtraBold
             )
-
             Text(
                 text = subtitle,
                 color = Color.White.copy(alpha = 0.65f),
-                style = MaterialTheme.typography.bodySmall
+                fontSize = 12.sp
             )
         }
     }
 }
-
 @Composable
 private fun WorkDeskInfoSection(
     task: WorkTaskDto,
@@ -1742,51 +1721,38 @@ private fun WorkDeskCollapsibleSectionCard(
     initiallyExpanded: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    var expanded by remember {
-        mutableStateOf(initiallyExpanded)
-    }
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
 
-    Card(
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White.copy(alpha = 0.08f)
-        ),
-        modifier = Modifier.fillMaxWidth()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .auroraGlass(RoundedCornerShape(24.dp), fillAlpha = 0.08f)
+            .padding(16.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        expanded = !expanded
-                    },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = title,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f)
-                )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AuroraSectionHeader(
+                title = title,
+                darkSurface = true,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = null,
+                tint = AuroraColors.Cyan
+            )
+        }
 
-                Icon(
-                    imageVector =
-                        if (expanded) Icons.Default.ExpandLess
-                        else Icons.Default.ExpandMore,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.70f)
-                )
-            }
-
-            if (expanded) {
-                Spacer(modifier = Modifier.height(12.dp))
-                content()
-            }
+        if (expanded) {
+            Spacer(Modifier.height(12.dp))
+            content()
         }
     }
 }
-
 @Composable
 private fun WorkDeskInfoRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -1830,72 +1796,55 @@ private fun WorkDeskActionButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Surface(
+    Row(
         modifier = modifier
             .height(48.dp)
-            .clickable { onClick() },
-        color = color.copy(alpha = 0.16f),
-        shape = RoundedCornerShape(16.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(color.copy(alpha = 0.16f))
+            .border(1.dp, color.copy(alpha = 0.42f), RoundedCornerShape(16.dp))
+            .auroraBounceClick { onClick() }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(18.dp)
-            )
-
-            Spacer(modifier = Modifier.width(6.dp))
-
-            Text(
-                text = title,
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(7.dp))
+        Text(
+            text = title,
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            maxLines = 1
+        )
     }
 }
-
 @Composable
 private fun WorkDeskDisabledActionButton(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier.height(48.dp),
-        color = Color.White.copy(alpha = 0.08f),
-        shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.35f),
-                modifier = Modifier.size(18.dp)
-            )
-
-            Spacer(modifier = Modifier.width(6.dp))
-
-            Text(
-                text = title,
-                color = Color.White.copy(alpha = 0.45f),
-                fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
+        Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.30f), modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = title,
+            color = Color.White.copy(alpha = 0.40f),
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+            maxLines = 1
+        )
     }
 }
-
 @Composable
 private fun WorkDeskTimelineItem(
     icon: androidx.compose.ui.graphics.vector.ImageVector,

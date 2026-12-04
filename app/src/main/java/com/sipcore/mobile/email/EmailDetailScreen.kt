@@ -1,11 +1,13 @@
 package com.sipcore.mobile
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Forward
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -101,13 +103,11 @@ fun EmailDetailScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        EmailHeader(
+        AuroraEmailHeroHeader(
             title = "Email Detail",
             subtitle = senderName,
             onBack = onBack,
-            onOpenDrawer = onOpenDrawer,
-            onRefresh = {},
-            showRefresh = false
+            onOpenDrawer = onOpenDrawer
         )
 
         LazyColumn(
@@ -373,90 +373,56 @@ private fun EmailDetailActionBar(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White
-        )
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement =
-                Arrangement.spacedBy(10.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement =
-                    Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
                     onClick = onReply,
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors =
-                        ButtonDefaults
-                            .outlinedButtonColors(
-                                contentColor =
-                                    SIPCoreColors.DarkBlue,
-                                containerColor =
-                                    Color.White
-                            )
+                        .height(48.dp),
+                    shape = RoundedCornerShape(15.dp),
+                    border = BorderStroke(1.2.dp, Color(0xFFD0DDF0)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AuroraColors.Navy)
                 ) {
-                    Text(
-                        text = "Reply",
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
+                    Text("Reply", fontWeight = FontWeight.Bold, maxLines = 1)
                 }
 
                 OutlinedButton(
                     onClick = onReplyAll,
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors =
-                        ButtonDefaults
-                            .outlinedButtonColors(
-                                contentColor =
-                                    SIPCoreColors.DarkBlue,
-                                containerColor =
-                                    Color.White
-                            )
+                        .height(48.dp),
+                    shape = RoundedCornerShape(15.dp),
+                    border = BorderStroke(1.2.dp, Color(0xFFD0DDF0)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AuroraColors.Navy)
                 ) {
-                    Text(
-                        text = "Reply All",
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
+                    Text("Reply All", fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
 
-            Button(
+            AuroraGradientButton(
+                text = "Forward Message",
+                icon = Icons.Default.Forward,
                 onClick = onForward,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(46.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor =
-                            SIPCoreColors.Primary,
-                        contentColor = Color.White
-                    )
-            ) {
-                Text(
-                    text = "Forward",
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                modifier = Modifier.fillMaxWidth(),
+                height = 48.dp,
+                cornerRadius = 15.dp
+            )
         }
     }
 }
-
 @Composable
 private fun EmailDetailEmptyView(
     onBack: () -> Unit,
@@ -471,13 +437,11 @@ private fun EmailDetailEmptyView(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        EmailHeader(
+        AuroraEmailHeroHeader(
             title = "Email Detail",
             subtitle = "Message unavailable",
             onBack = onBack,
-            onOpenDrawer = onOpenDrawer,
-            onRefresh = {},
-            showRefresh = false
+            onOpenDrawer = onOpenDrawer
         )
 
         Box(

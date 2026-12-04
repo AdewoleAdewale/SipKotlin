@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -914,7 +915,7 @@ fun MeetingsPage(
                             refreshSelectedMeeting()
                             loadLiveMembers()
                         },
-                        onError = { message ->
+                        onError = { message: String ->
                             scope.launch { showMessage(message) }
                         }
                     )
@@ -3062,389 +3063,132 @@ private fun LiveMeetingMemberCard(
     onUnmute: () -> Unit,
     onKick: () -> Unit
 ) {
-    val isHost =
-        member.role.equals(
-            "Host",
-            ignoreCase = true
-        )
+    val isHost = member.role.equals("Host", ignoreCase = true)
+    val memberName = member.displayName.trim()
+        .ifBlank { member.extensionNumber.trim().ifBlank { "Conference Member" } }
 
-    val memberName =
-        member.displayName
-            .trim()
-            .ifBlank {
-                member.extensionNumber
-                    .trim()
-                    .ifBlank {
-                        "Conference Member"
-                    }
-            }
-
-    val muteActionKey =
-        "mute_${member.memberId}"
-
-    val unmuteActionKey =
-        "unmute_${member.memberId}"
-
-    val kickActionKey =
-        "kick_${member.memberId}"
-
-    val currentMuteActionKey =
-        if (member.isMuted) {
-            unmuteActionKey
-        } else {
-            muteActionKey
-        }
-
-    val muteButtonText =
-        if (member.isMuted) {
-            "Unmute"
-        } else {
-            "Mute"
-        }
-
-    val muteButtonIcon =
-        if (member.isMuted) {
-            Icons.Default.Mic
-        } else {
-            Icons.Default.MicOff
-        }
-
-    val muteButtonColor =
-        if (member.isMuted) {
-            SIPCoreColors.Success
-        } else {
-            SIPCoreColors.Primary
-        }
+    val currentMuteKey = if (member.isMuted) "unmute_${member.memberId}" else "mute_${member.memberId}"
+    val kickKey = "kick_${member.memberId}"
+    val muteColor = if (member.isMuted) Color(0xFF10B981) else AuroraColors.ElectricBlue
 
     Card(
-        modifier =
-            Modifier.fillMaxWidth(),
-        shape =
-            RoundedCornerShape(16.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor =
-                    SIPCoreColors.Background
-                        .copy(alpha = 0.55f)
-            )
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = 12.dp,
-                        vertical = 10.dp
-                    )
-        ) {
-            Row(
-                modifier =
-                    Modifier.fillMaxWidth(),
-                verticalAlignment =
-                    Alignment.CenterVertically
-            ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    modifier =
-                        Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (member.isMuted) {
-                                    SIPCoreColors.Danger
-                                        .copy(alpha = 0.12f)
-                                } else {
-                                    SIPCoreColors.Success
-                                        .copy(alpha = 0.12f)
-                                }
-                            ),
-                    contentAlignment =
-                        Alignment.Center
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (member.isMuted) AuroraColors.DangerBright.copy(alpha = 0.12f)
+                            else Color(0xFF10B981).copy(alpha = 0.14f)
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector =
-                            if (member.isMuted) {
-                                Icons.Default.MicOff
-                            } else {
-                                Icons.Default.Mic
-                            },
-                        contentDescription =
-                            if (member.isMuted) {
-                                "Muted"
-                            } else {
-                                "Live"
-                            },
-                        tint =
-                            if (member.isMuted) {
-                                SIPCoreColors.Danger
-                            } else {
-                                SIPCoreColors.Success
-                            },
-                        modifier =
-                            Modifier.size(21.dp)
+                        imageVector = if (member.isMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                        contentDescription = null,
+                        tint = if (member.isMuted) AuroraColors.DangerBright else Color(0xFF10B981),
+                        modifier = Modifier.size(21.dp)
                     )
                 }
 
-                Spacer(
-                    modifier =
-                        Modifier.width(10.dp)
-                )
+                Spacer(Modifier.width(12.dp))
 
-                Column(
-                    modifier =
-                        Modifier.weight(1f)
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text =
-                            memberName,
-                        color =
-                            SIPCoreColors.DarkBlue,
-                        fontWeight =
-                            FontWeight.Bold,
-                        fontSize =
-                            14.sp,
-                        maxLines =
-                            1
+                        text = memberName,
+                        color = AuroraColors.Navy,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        maxLines = 1
                     )
-
-                    Row(
-                        modifier =
-                            Modifier.fillMaxWidth(),
-                        horizontalArrangement =
-                            Arrangement.spacedBy(6.dp),
-                        verticalAlignment =
-                            Alignment.CenterVertically
-                    ) {
-                        if (
-                            member.extensionNumber
-                                .isNotBlank()
-                        ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (member.extensionNumber.isNotBlank()) {
                             Text(
-                                text =
-                                    "Ext. ${member.extensionNumber}",
-                                color =
-                                    SIPCoreColors.TextSecondary,
-                                fontSize =
-                                    12.sp,
-                                maxLines =
-                                    1
+                                text = "Ext. ${member.extensionNumber}",
+                                color = SIPCoreColors.TextSecondary,
+                                fontSize = 12.sp
                             )
                         }
-
                         if (member.role.isNotBlank()) {
                             Text(
-                                text =
-                                    member.role,
-                                color =
-                                    if (isHost) {
-                                        SIPCoreColors.Primary
-                                    } else {
-                                        SIPCoreColors.TextSecondary
-                                    },
-                                fontSize =
-                                    12.sp,
-                                fontWeight =
-                                    if (isHost) {
-                                        FontWeight.Bold
-                                    } else {
-                                        FontWeight.Normal
-                                    },
-                                maxLines =
-                                    1
+                                text = "• ${member.role}",
+                                color = if (isHost) AuroraColors.Violet else SIPCoreColors.TextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = if (isHost) FontWeight.Bold else FontWeight.Normal
                             )
                         }
                     }
                 }
 
-                Spacer(
-                    modifier =
-                        Modifier.width(8.dp)
-                )
-
                 Text(
-                    text =
-                        if (member.isMuted) {
-                            "Muted"
-                        } else {
-                            "Live"
-                        },
-                    color =
-                        if (member.isMuted) {
-                            SIPCoreColors.Danger
-                        } else {
-                            SIPCoreColors.Success
-                        },
-                    fontSize =
-                        11.sp,
-                    fontWeight =
-                        FontWeight.Bold
+                    text = if (member.isMuted) "Muted" else "Live",
+                    color = if (member.isMuted) AuroraColors.DangerBright else Color(0xFF10B981),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            (if (member.isMuted) AuroraColors.DangerBright else Color(0xFF10B981))
+                                .copy(alpha = 0.12f)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
 
             if (canControl && !isHost) {
-                Spacer(
-                    modifier =
-                        Modifier.height(10.dp)
-                )
-
-                HorizontalDivider(
-                    color =
-                        SIPCoreColors.TextSecondary
-                            .copy(alpha = 0.14f)
-                )
-
-                Spacer(
-                    modifier =
-                        Modifier.height(8.dp)
-                )
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = Color(0xFFF1F5F9))
+                Spacer(Modifier.height(10.dp))
 
                 Row(
-                    modifier =
-                        Modifier.fillMaxWidth(),
-                    horizontalArrangement =
-                        Arrangement.spacedBy(10.dp),
-                    verticalAlignment =
-                        Alignment.CenterVertically
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedButton(
-                        onClick = {
-                            if (member.isMuted) {
-                                onUnmute()
-                            } else {
-                                onMute()
-                            }
-                        },
-                        enabled =
-                            actionInProgress == null,
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .heightIn(
-                                    min = 44.dp
-                                ),
-                        shape =
-                            RoundedCornerShape(13.dp),
-                        colors =
-                            ButtonDefaults
-                                .outlinedButtonColors(
-                                    contentColor =
-                                        muteButtonColor,
-                                    disabledContentColor =
-                                        SIPCoreColors
-                                            .TextSecondary
-                                            .copy(alpha = 0.45f)
-                                ),
-                        contentPadding =
-                            PaddingValues(
-                                horizontal = 10.dp,
-                                vertical = 8.dp
-                            )
+                        onClick = { if (member.isMuted) onUnmute() else onMute() },
+                        enabled = actionInProgress == null,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp),
+                        shape = RoundedCornerShape(13.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, muteColor.copy(alpha = 0.45f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = muteColor)
                     ) {
-                        if (
-                            actionInProgress ==
-                            currentMuteActionKey
-                        ) {
-                            SmallActionProgress(
-                                color =
-                                    muteButtonColor
-                            )
+                        if (actionInProgress == currentMuteKey) {
+                            SmallActionProgress(color = muteColor)
                         } else {
                             Icon(
-                                imageVector =
-                                    muteButtonIcon,
-                                contentDescription =
-                                    muteButtonText,
-                                tint =
-                                    muteButtonColor,
-                                modifier =
-                                    Modifier.size(18.dp)
+                                imageVector = if (member.isMuted) Icons.Default.Mic else Icons.Default.MicOff,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp)
                             )
-
-                            Spacer(
-                                modifier =
-                                    Modifier.width(6.dp)
-                            )
-
-                            Text(
-                                text =
-                                    muteButtonText,
-                                color =
-                                    muteButtonColor,
-                                fontSize =
-                                    13.sp,
-                                fontWeight =
-                                    FontWeight.SemiBold,
-                                maxLines =
-                                    1
-                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (member.isMuted) "Unmute" else "Mute", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         }
                     }
 
                     OutlinedButton(
-                        onClick =
-                            onKick,
-                        enabled =
-                            actionInProgress == null,
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .heightIn(
-                                    min = 44.dp
-                                ),
-                        shape =
-                            RoundedCornerShape(13.dp),
-                        colors =
-                            ButtonDefaults
-                                .outlinedButtonColors(
-                                    contentColor =
-                                        SIPCoreColors.Danger,
-                                    disabledContentColor =
-                                        SIPCoreColors
-                                            .TextSecondary
-                                            .copy(alpha = 0.45f)
-                                ),
-                        contentPadding =
-                            PaddingValues(
-                                horizontal = 10.dp,
-                                vertical = 8.dp
-                            )
+                        onClick = onKick,
+                        enabled = actionInProgress == null,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp),
+                        shape = RoundedCornerShape(13.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, AuroraColors.DangerBright.copy(alpha = 0.45f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AuroraColors.DangerBright)
                     ) {
-                        if (
-                            actionInProgress ==
-                            kickActionKey
-                        ) {
-                            SmallActionProgress(
-                                color =
-                                    SIPCoreColors.Danger
-                            )
+                        if (actionInProgress == kickKey) {
+                            SmallActionProgress(color = AuroraColors.DangerBright)
                         } else {
-                            Icon(
-                                imageVector =
-                                    Icons.Default.PersonRemove,
-                                contentDescription =
-                                    "Remove participant",
-                                tint =
-                                    SIPCoreColors.Danger,
-                                modifier =
-                                    Modifier.size(18.dp)
-                            )
-
-                            Spacer(
-                                modifier =
-                                    Modifier.width(6.dp)
-                            )
-
-                            Text(
-                                text =
-                                    "Remove",
-                                color =
-                                    SIPCoreColors.Danger,
-                                fontSize =
-                                    13.sp,
-                                fontWeight =
-                                    FontWeight.SemiBold,
-                                maxLines =
-                                    1
-                            )
+                            Icon(Icons.Default.PersonRemove, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Remove", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         }
                     }
                 }
@@ -3452,197 +3196,137 @@ private fun LiveMeetingMemberCard(
         }
     }
 }
-
 @Composable
-private fun PublicMeetingLinkCard(
-    joinUrl: String
-) {
+private fun PublicMeetingLinkCard(joinUrl: String) {
     val context = LocalContext.current
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor =
-                    SIPCoreColors.Primary.copy(alpha = 0.06f)
-            )
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(11.dp)
-        ) {
-            Text(
-                text = "Public meeting link",
-                color = SIPCoreColors.DarkBlue,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp
-            )
-
-            Spacer(Modifier.height(4.dp))
-
+        Column(modifier = Modifier.padding(16.dp)) {
+            AuroraSectionHeader(title = "Public Invite Link")
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = joinUrl,
-                color = SIPCoreColors.Primary,
+                color = AuroraColors.ElectricBlue,
                 fontSize = 12.sp,
-                maxLines = 2
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(AuroraColors.ElectricBlue.copy(alpha = 0.08f))
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             )
-
-            Spacer(Modifier.height(7.dp))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                TextButton(
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
                     onClick = {
-                        val clipboard =
-                            context.getSystemService(
-                                Context.CLIPBOARD_SERVICE
-                            ) as ClipboardManager
-
-                        clipboard.setPrimaryClip(
-                            ClipData.newPlainText(
-                                "SIPCore meeting link",
-                                joinUrl
-                            )
-                        )
-                    }
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("SIPCore meeting link", joinUrl))
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.ContentCopy,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp)
-                    )
+                    Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Copy")
+                    Text("Copy", fontSize = 12.sp)
                 }
 
-                TextButton(
+                OutlinedButton(
                     onClick = {
-                        val share =
-                            Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(
-                                    Intent.EXTRA_TEXT,
-                                    joinUrl
-                                )
-                            }
-
-                        context.startActivity(
-                            Intent.createChooser(
-                                share,
-                                "Share SIPCore meeting"
-                            )
-                        )
-                    }
+                        val share = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, joinUrl)
+                        }
+                        context.startActivity(Intent.createChooser(share, "Share SIPCore meeting"))
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp)
-                    )
+                    Icon(Icons.Default.Share, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Share")
+                    Text("Share", fontSize = 12.sp)
                 }
 
-                TextButton(
+                OutlinedButton(
                     onClick = {
-                        context.startActivity(
-                            Intent(
-                                Intent.ACTION_VIEW,
-                                Uri.parse(joinUrl)
-                            )
-                        )
-                    }
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(joinUrl)))
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.OpenInBrowser,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp)
-                    )
+                    Icon(Icons.Default.OpenInBrowser, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Open")
+                    Text("Open", fontSize = 12.sp)
                 }
             }
         }
     }
 }
-
 @Composable
-private fun MeetingAiStatusCard(
-    meeting: SipCoreMeetingDto
-) {
-    val cleanStatus =
-        meeting.aiNotetakerStatus
-            .trim()
-            .ifBlank {
-                if (meeting.enableAiNotetaker) {
-                    "Pending"
-                } else {
-                    "Disabled"
-                }
-            }
+private fun MeetingAiStatusCard(meeting: SipCoreMeetingDto) {
+    val cleanStatus = meeting.aiNotetakerStatus.trim().ifBlank {
+        if (meeting.enableAiNotetaker) "Pending" else "Disabled"
+    }
+    val detail = when {
+        meeting.hasAiReport -> "AI meeting report & summary are ready."
+        cleanStatus.equals("Active", ignoreCase = true) -> "SIPCore AI is listening and compiling live notes."
+        cleanStatus.equals("Pending", ignoreCase = true) -> "SIPCore AI will join automatically once the room goes live."
+        cleanStatus.equals("Completed", ignoreCase = true) -> "AI note-taking has completed."
+        cleanStatus.equals("Failed", ignoreCase = true) -> "The AI notetaker could not complete this session."
+        else -> "AI notetaker status: $cleanStatus"
+    }
 
-    val detail =
-        when {
-            meeting.hasAiReport ->
-                "AI meeting report is ready."
-
-            cleanStatus.equals("Active", ignoreCase = true) ->
-                "SIPCore AI is in the meeting and taking notes."
-
-            cleanStatus.equals("Pending", ignoreCase = true) ->
-                "SIPCore AI will join when the meeting is live."
-
-            cleanStatus.equals("Completed", ignoreCase = true) ->
-                "AI note-taking has completed."
-
-            cleanStatus.equals("Failed", ignoreCase = true) ->
-                "The AI notetaker could not complete this meeting."
-
-            else ->
-                "AI notetaker status: $cleanStatus"
-        }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor =
-                    Color(0xFF7C3AED).copy(alpha = 0.08f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                    listOf(AuroraColors.Violet.copy(alpha = 0.14f), AuroraColors.Cyan.copy(alpha = 0.10f))
+                )
             )
+            .border(1.dp, AuroraColors.Violet.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(11.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(AuroraColors.Violet.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Default.AutoAwesome,
                 contentDescription = null,
-                tint = Color(0xFF7C3AED),
-                modifier = Modifier.size(22.dp)
+                tint = AuroraColors.Violet,
+                modifier = Modifier.size(21.dp)
             )
-
-            Spacer(Modifier.width(8.dp))
-
-            Column {
-                Text(
-                    text = "SIPCore AI Notetaker • $cleanStatus",
-                    color = SIPCoreColors.DarkBlue,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
-                )
-
-                Text(
-                    text = detail,
-                    color = SIPCoreColors.TextSecondary,
-                    fontSize = 11.sp
-                )
-            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(
+                text = "SIPCore AI Notetaker • $cleanStatus",
+                color = AuroraColors.Navy,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
+            )
+            Text(
+                text = detail,
+                color = SIPCoreColors.TextSecondary,
+                fontSize = 11.sp
+            )
         }
     }
 }
-
 private fun SipCoreMeetingDto.publicJoinUrl(): String {
     val direct = joinUrl.trim()
     if (direct.isNotBlank()) {
@@ -3718,54 +3402,48 @@ private fun MeetingOptionRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White
-        )
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment =
-                Alignment.CenterVertically
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = enabled) { onCheckedChange(!checked) }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Checkbox(
-                checked = checked,
-                enabled = enabled,
-                onCheckedChange =
-                    onCheckedChange,
-                colors =
-                    CheckboxDefaults.colors(
-                        checkedColor =
-                            SIPCoreColors.Primary,
-                        uncheckedColor =
-                            SIPCoreColors.TextSecondary
-                    )
-            )
-
-            Spacer(Modifier.width(8.dp))
-
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    color = SIPCoreColors.DarkBlue,
-                    fontWeight =
-                        FontWeight.Medium
+                    color = AuroraColors.Navy,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
                 )
-
                 Text(
                     text = subtitle,
-                    color =
-                        SIPCoreColors.TextSecondary,
+                    color = SIPCoreColors.TextSecondary,
                     fontSize = 12.sp
                 )
             }
+            Spacer(Modifier.width(10.dp))
+            androidx.compose.material3.Switch(
+                checked = checked,
+                enabled = enabled,
+                onCheckedChange = onCheckedChange,
+                colors = androidx.compose.material3.SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = AuroraColors.ElectricBlue,
+                    uncheckedThumbColor = Color.White,
+                    uncheckedTrackColor = Color(0xFFCBD5E1)
+                )
+            )
         }
     }
-
-    Spacer(Modifier.height(8.dp))
 }
-
 @Composable
 private fun EmptyMeetingCard(
     title: String,

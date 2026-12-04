@@ -87,13 +87,11 @@ fun EmailThreadScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        EmailHeader(
+        AuroraEmailHeroHeader(
             title = "Conversation",
             subtitle = conversationTitle,
             onBack = onBack,
-            onOpenDrawer = onOpenDrawer,
-            onRefresh = {},
-            showRefresh = false
+            onOpenDrawer = onOpenDrawer
         )
 
         ThreadActionBar(

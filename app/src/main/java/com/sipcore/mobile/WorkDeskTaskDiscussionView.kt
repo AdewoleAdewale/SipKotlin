@@ -22,7 +22,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
@@ -1114,93 +1117,68 @@ private fun WorkDeskDiscussionHeader(
     onToggleSearch: () -> Unit,
     onBack: () -> Unit
 ) {
-    Surface(
-        color = Color.White.copy(alpha = 0.06f),
-        tonalElevation = 0.dp
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .auroraGlass(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp), fillAlpha = 0.09f)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .size(40.dp)
+                .auroraGlass(RoundedCornerShape(13.dp), fillAlpha = 0.12f)
+                .auroraBounceClick { onBack() },
+            contentAlignment = Alignment.Center
         ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.10f))
-            ) {
-                Icon(
-                    Icons.Default.ArrowBack,
-                    contentDescription = "Back",
-                    tint = Color.White
-                )
-            }
+            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
+        }
 
-            Spacer(modifier = Modifier.width(12.dp))
+        Spacer(Modifier.width(12.dp))
 
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(SIPCoreColors.Primary.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Default.TaskAlt,
-                    contentDescription = null,
-                    tint = SIPCoreColors.Primary
-                )
-            }
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(AuroraGradients.Brand),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.TaskAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
 
-            Spacer(modifier = Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Task Discussion",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium
-                )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Task Discussion",
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 16.sp
+            )
+            Text(
+                text = task.title.ifBlank { "Untitled Task" },
+                color = Color.White.copy(alpha = 0.65f),
+                fontSize = 12.sp,
+                maxLines = 1
+            )
+        }
 
-                Text(
-                    text = task.title.ifBlank { "Untitled Task" },
-                    color = Color.White.copy(alpha = 0.65f),
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1
-                )
-            }
-
-            IconButton(
-                onClick = onToggleSearch,
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Color.White.copy(alpha = 0.10f)
-                    )
-            ) {
-                Icon(
-                    imageVector =
-                        if (searchVisible) {
-                            Icons.Default.Close
-                        } else {
-                            Icons.Default.Search
-                        },
-                    contentDescription =
-                        if (searchVisible) {
-                            "Close discussion search"
-                        } else {
-                            "Search task discussion"
-                        },
-                    tint = SIPCoreColors.Primary
-                )
-            }
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .auroraGlass(RoundedCornerShape(13.dp), fillAlpha = 0.12f)
+                .auroraBounceClick { onToggleSearch() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (searchVisible) Icons.Default.Close else Icons.Default.Search,
+                contentDescription = "Search",
+                tint = AuroraColors.Cyan,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }
-
 @Composable
 private fun WorkDeskDiscussionSearchPanel(
     query: String,
@@ -1821,107 +1799,75 @@ private fun WorkDeskCommentBubble(
     onOpenUrl: (String) -> Unit,
     onLongPress: () -> Unit
 ) {
-    val senderExtension =
-        comment.extensionNumber.ifBlank {
-            extensionNumber
-        }
-
-    val companyLine =
-        workDeskDiscussionCompanyLine(
-            senderExtension,
-            contacts
-        )
+    val senderExtension = comment.extensionNumber.ifBlank { extensionNumber }
+    val companyLine = workDeskDiscussionCompanyLine(senderExtension, contacts)
+    val bubbleShape = RoundedCornerShape(
+        topStart = 20.dp,
+        topEnd = 20.dp,
+        bottomStart = if (isMine) 20.dp else 6.dp,
+        bottomEnd = if (isMine) 6.dp else 20.dp
+    )
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement =
-            if (isMine) Arrangement.End else Arrangement.Start
+        horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
     ) {
-        Card(
-            shape = RoundedCornerShape(
-                topStart = 18.dp,
-                topEnd = 18.dp,
-                bottomStart = if (isMine) 18.dp else 4.dp,
-                bottomEnd = if (isMine) 4.dp else 18.dp
-            ),
-            colors = CardDefaults.cardColors(
-                containerColor =
-                    if (isMine)
-                        SIPCoreColors.Primary
-                    else
-                        Color.White.copy(alpha = 0.10f)
-            ),
+        Column(
             modifier = Modifier
-                .widthIn(max = if (isReply) 260.dp else 300.dp)
-                .combinedClickable(
-                    onClick = {},
-                    onLongClick = onLongPress
+                .widthIn(max = if (isReply) 265.dp else 305.dp)
+                .clip(bubbleShape)
+                .then(
+                    if (isMine) Modifier.background(AuroraGradients.ChatOutgoing)
+                    else Modifier.auroraGlass(bubbleShape, fillAlpha = 0.10f)
                 )
+                .combinedClickable(onClick = {}, onLongClick = onLongPress)
+                .padding(horizontal = 14.dp, vertical = 11.dp)
         ) {
-            Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = workDeskDiscussionDisplayName(senderExtension, contacts),
+                color = if (isMine) Color.White.copy(alpha = 0.85f) else AuroraColors.Cyan,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp
+            )
+
+            if (companyLine.isNotBlank()) {
                 Text(
-                    text = workDeskDiscussionDisplayName(
-                        senderExtension,
-                        contacts
-                    ),
-                    color = Color.White.copy(alpha = 0.78f),
-                    fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.labelSmall
+                    text = companyLine,
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = 10.sp
                 )
+            }
 
-                if (companyLine.isNotBlank()) {
-                    Text(
-                        text = companyLine,
-                        color = Color.White.copy(alpha = 0.52f),
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
+            Spacer(Modifier.height(5.dp))
 
-                Spacer(modifier = Modifier.height(5.dp))
+            WorkDeskLinkifiedDiscussionText(
+                text = comment.body.ifBlank { "No comment text" },
+                color = Color.White,
+                linkColor = if (isMine) Color.White else AuroraColors.Cyan,
+                style = MaterialTheme.typography.bodyMedium,
+                onOpenUrl = onOpenUrl
+            )
 
-                WorkDeskLinkifiedDiscussionText(
-                    text = comment.body.ifBlank { "No comment text" },
-                    color = Color.White,
-                    linkColor = if (isMine) Color.White else SIPCoreColors.Primary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    onOpenUrl = onOpenUrl
+            if (comment.createdAt.isNotBlank()) {
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    text = workDeskDiscussionFormatTime(comment.createdAt),
+                    color = Color.White.copy(alpha = 0.56f),
+                    fontSize = 10.sp
                 )
+            }
 
-                if (comment.createdAt.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(5.dp))
-
-                    Text(
-                        text = comment.createdAt,
-                        color = Color.White.copy(alpha = 0.55f),
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-
-                if (!isReply) {
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Default.Reply,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.65f),
-                            modifier = Modifier.size(14.dp)
-                        )
-
-                        Spacer(modifier = Modifier.width(4.dp))
-
-                        Text(
-                            text = "Long press to reply",
-                            color = Color.White.copy(alpha = 0.60f),
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
+            if (!isReply) {
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Reply, null, tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Long press to reply", color = Color.White.copy(alpha = 0.52f), fontSize = 10.sp)
                 }
             }
         }
     }
 }
-
 @Composable
 private fun WorkDeskDiscussionCommentOptionsDialog(
     comment: WorkTaskCommentDto,
@@ -2092,174 +2038,118 @@ private fun WorkDeskCommentInput(
     onUploadAttachment: () -> Unit,
     onSend: () -> Unit
 ) {
-    Surface(
+    Column(
         modifier = Modifier
-            .fillMaxWidth(),
-        color = Color.White.copy(alpha = 0.06f)
+            .fillMaxWidth()
+            .background(AuroraColors.Ink.copy(alpha = 0.92f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-        ) {
-            replyingTo?.let { parent ->
-                val parentCompanyLine =
-                    workDeskDiscussionCompanyLine(
-                        parent.extensionNumber,
-                        contacts
+        replyingTo?.let { parent ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .auroraGlass(RoundedCornerShape(14.dp), fillAlpha = 0.10f)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .width(3.dp)
+                        .height(34.dp)
+                        .clip(CircleShape)
+                        .background(AuroraGradients.Brand)
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Replying to ${workDeskDiscussionDisplayName(parent.extensionNumber, contacts)}",
+                        color = AuroraColors.Cyan,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp
                     )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.Reply,
-                        contentDescription = null,
-                        tint = SIPCoreColors.Primary,
-                        modifier = Modifier.size(18.dp)
+                    Text(
+                        text = parent.body.take(80),
+                        color = Color.White.copy(alpha = 0.70f),
+                        fontSize = 12.sp,
+                        maxLines = 1
                     )
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Replying to ${
-                                workDeskDiscussionDisplayName(
-                                    parent.extensionNumber,
-                                    contacts
-                                )
-                            }",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-
-                        if (parentCompanyLine.isNotBlank()) {
-                            Text(
-                                text = parentCompanyLine,
-                                color = Color.White.copy(alpha = 0.52f),
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-
-                        Text(
-                            text = parent.body.take(80),
-                            color = Color.White.copy(alpha = 0.62f),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onCancelReply,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Cancel Reply",
-                            tint = Color.White.copy(alpha = 0.75f)
-                        )
-                    }
                 }
+                IconButton(onClick = onCancelReply, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Cancel", tint = Color.White.copy(alpha = 0.72f))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
 
-                Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .auroraGlass(CircleShape, fillAlpha = 0.10f)
+                    .auroraBounceClick { onUploadAttachment() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.AttachFile, contentDescription = "Upload", tint = AuroraColors.Cyan, modifier = Modifier.size(21.dp))
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                IconButton(
-                    onClick = onUploadAttachment,
-                    modifier = Modifier
-                        .align(Alignment.Bottom)
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                ) {
-                    Icon(
-                        Icons.Default.AttachFile,
-                        contentDescription = "Upload Attachment",
-                        tint = SIPCoreColors.Primary
-                    )
-                }
+            Spacer(Modifier.width(8.dp))
 
-                Spacer(modifier = Modifier.width(8.dp))
-
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    placeholder = {
-                        Text(
-                            text =
-                                if (replyingTo == null)
-                                    "Write a comment..."
-                                else
-                                    "Write a reply...",
-                            color = Color.White.copy(alpha = 0.45f)
-                        )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(
-                            min = 50.dp,
-                            max = 104.dp
-                        ),
-                    minLines = 1,
-                    maxLines = 3,
-                    keyboardOptions = KeyboardOptions(
-                        imeAction = ImeAction.Default
-                    ),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedBorderColor = SIPCoreColors.Primary,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.18f),
-                        cursorColor = SIPCoreColors.Primary
+            OutlinedTextField(
+                value = value,
+                onValueChange = onValueChange,
+                placeholder = {
+                    Text(
+                        text = if (replyingTo == null) "Write a comment..." else "Write a reply...",
+                        color = Color.White.copy(alpha = 0.45f)
                     )
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 50.dp, max = 104.dp),
+                minLines = 1,
+                maxLines = 3,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                shape = RoundedCornerShape(22.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedContainerColor = Color.White.copy(alpha = 0.08f),
+                    unfocusedContainerColor = Color.White.copy(alpha = 0.06f),
+                    focusedBorderColor = AuroraColors.Cyan,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
+                    cursorColor = AuroraColors.Cyan
                 )
+            )
 
-                Spacer(modifier = Modifier.width(8.dp))
+            Spacer(Modifier.width(8.dp))
 
-                val canSend =
-                    value.text.isNotBlank()
-
-                FloatingActionButton(
-                    onClick = {
-                        if (canSend) {
-                            onSend()
-                        }
-                    },
-                    containerColor =
-                        if (canSend)
-                            SIPCoreColors.Primary
-                        else
-                            Color.White.copy(alpha = 0.16f),
-                    contentColor =
-                        if (canSend)
-                            Color.White
-                        else
-                            Color.White.copy(alpha = 0.45f),
-                    modifier = Modifier
-                        .align(Alignment.Bottom)
-                        .size(52.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Send,
-                        contentDescription = "Send Comment"
+            val canSend = value.text.isNotBlank()
+            Box(
+                modifier = Modifier
+                    .size(50.dp)
+                    .shadow(if (canSend) 12.dp else 0.dp, CircleShape, ambientColor = AuroraColors.Cyan, spotColor = AuroraColors.Violet)
+                    .clip(CircleShape)
+                    .then(
+                        if (canSend) Modifier.background(AuroraGradients.Brand)
+                        else Modifier.background(Color.White.copy(alpha = 0.12f))
                     )
-                }
+                    .auroraBounceClick(enabled = canSend) { onSend() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.Send,
+                    contentDescription = "Send",
+                    tint = if (canSend) Color.White else Color.White.copy(alpha = 0.40f),
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }
 }
-
 @Composable
 private fun WorkDeskMentionPicker(
     assignees: List<WorkTaskAssigneeDto>,
@@ -2480,36 +2370,24 @@ private fun workDeskDiscussionCompanyLine(
 
 @Composable
 private fun WorkDeskLockedDiscussionBar() {
-    Surface(
-        color = Color.White.copy(alpha = 0.06f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .auroraGlass(RoundedCornerShape(18.dp), fillAlpha = 0.08f)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color.White.copy(alpha = 0.08f))
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.Default.Lock,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.70f)
-            )
-
-            Spacer(modifier = Modifier.width(10.dp))
-
-            Text(
-                text = "Discussion is locked because this task is completed or awaiting approval.",
-                color = Color.White.copy(alpha = 0.72f),
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
+        Icon(Icons.Default.Lock, contentDescription = null, tint = AuroraColors.Amber, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = "Discussion is locked because this task is completed or awaiting approval.",
+            color = Color.White.copy(alpha = 0.74f),
+            fontSize = 12.sp
+        )
     }
 }
-
 private fun workDeskDiscussionFormatTime(
     value: String?
 ): String {

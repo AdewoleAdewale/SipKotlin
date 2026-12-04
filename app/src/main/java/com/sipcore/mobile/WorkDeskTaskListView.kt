@@ -15,10 +15,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -39,21 +43,13 @@ fun WorkDeskTaskListView(
 ) {
     var searchQuery by remember { mutableStateOf("") }
 
-    val filteredTasks =
+    val filteredTasks = remember(tasks, contacts, searchQuery) {
+        val query = searchQuery.trim()
         tasks.filter { task ->
-            val query = searchQuery.trim()
-
-            val creatorName =
-                workDeskTaskListDisplayName(task.createdByExtension, contacts)
-
-            val teamLeadName =
-                workDeskTaskListDisplayName(task.teamLeadExtension, contacts)
-
-            val creatorCompany =
-                workDeskTaskListCompanyLine(task.createdByExtension, contacts)
-
-            val teamLeadCompany =
-                workDeskTaskListCompanyLine(task.teamLeadExtension, contacts)
+            val creatorName = workDeskTaskListDisplayName(task.createdByExtension, contacts)
+            val teamLeadName = workDeskTaskListDisplayName(task.teamLeadExtension, contacts)
+            val creatorCompany = workDeskTaskListCompanyLine(task.createdByExtension, contacts)
+            val teamLeadCompany = workDeskTaskListCompanyLine(task.teamLeadExtension, contacts)
 
             query.isBlank() ||
                     task.title.contains(query, true) ||
@@ -68,56 +64,41 @@ fun WorkDeskTaskListView(
                     creatorCompany.contains(query, true) ||
                     teamLeadCompany.contains(query, true)
         }
+    }
 
-    val groupedTasks =
-        remember(filteredTasks) {
-            filteredTasks
-                .groupBy { task ->
-                    workDeskTaskListGroupFor(task)
-                }
+    val groupedTasks = remember(filteredTasks) {
+        filteredTasks.groupBy { workDeskTaskListGroupFor(it) }
+    }
+
+    val orderedGroups = remember(groupedTasks) {
+        WorkDeskTaskStatusGroup.displayOrder.mapNotNull { group ->
+            val groupTasks = groupedTasks[group]
+                .orEmpty()
+                .sortedWith(
+                    compareBy<WorkTaskDto> { workDeskTaskListDueSortValue(it.dueDate) }
+                        .thenByDescending { workDeskTaskListCreatedSortValue(it.createdAt) }
+                )
+            if (groupTasks.isEmpty()) null else group to groupTasks
         }
+    }
 
-    val orderedGroups =
-        remember(groupedTasks) {
-            WorkDeskTaskStatusGroup.displayOrder
-                .mapNotNull { group ->
-                    val groupTasks =
-                        groupedTasks[group]
-                            .orEmpty()
-                            .sortedWith(
-                                compareBy<WorkTaskDto> {
-                                    workDeskTaskListDueSortValue(it.dueDate)
-                                }.thenByDescending {
-                                    workDeskTaskListCreatedSortValue(it.createdAt)
-                                }
-                            )
-
-                    if (groupTasks.isEmpty()) {
-                        null
-                    } else {
-                        group to groupTasks
-                    }
-                }
-        }
-
-    val expandedGroups =
-        remember {
-            mutableStateMapOf<WorkDeskTaskStatusGroup, Boolean>()
-        }
+    val expandedGroups = remember { mutableStateMapOf<WorkDeskTaskStatusGroup, Boolean>() }
 
     LaunchedEffect(filteredTasks.size) {
         WorkDeskTaskStatusGroup.displayOrder.forEach { group ->
-            if (expandedGroups[group] == null) {
-                expandedGroups[group] =
-                    group.defaultExpanded
-            }
+            if (expandedGroups[group] == null) expandedGroups[group] = group.defaultExpanded
         }
     }
+
+    val overdueCount = groupedTasks[WorkDeskTaskStatusGroup.Overdue]?.size ?: 0
+    val inProgressCount = groupedTasks[WorkDeskTaskStatusGroup.InProgress]?.size ?: 0
+    val pendingCount = groupedTasks[WorkDeskTaskStatusGroup.Pending]?.size ?: 0
+    val completedCount = groupedTasks[WorkDeskTaskStatusGroup.Completed]?.size ?: 0
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(SIPCoreColors.DarkBlue)
+            .auroraFullCanvas()
     ) {
         Column(
             modifier = Modifier
@@ -129,97 +110,108 @@ fun WorkDeskTaskListView(
             WorkDeskTasksHeader(
                 extensionNumber = extensionNumber,
                 taskCount = filteredTasks.size,
+                overdueCount = overdueCount,
                 onBack = onBack
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(Modifier.height(14.dp))
 
-            WorkDeskTaskSearchBar(
+            // Compact Pipeline Telemetry Strip
+            if (filteredTasks.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .auroraGlass(RoundedCornerShape(20.dp), fillAlpha = 0.08f)
+                        .padding(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        AuroraGlassChip(text = "$inProgressCount Active", accent = AuroraColors.Cyan, showDot = true)
+                        AuroraGlassChip(text = "$pendingCount Pending", accent = AuroraColors.Amber, showDot = true)
+                        AuroraGlassChip(text = "$completedCount Done", accent = AuroraColors.Mint, showDot = true)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    AuroraSegmentedBar(
+                        segments = listOf(
+                            overdueCount.toFloat() to AuroraColors.Rose,
+                            inProgressCount.toFloat() to AuroraColors.Cyan,
+                            pendingCount.toFloat() to AuroraColors.Amber,
+                            completedCount.toFloat() to AuroraColors.Mint
+                        ),
+                        height = 6.dp
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+
+            AuroraDarkSearchBar(
                 value = searchQuery,
-                onValueChange = { searchQuery = it }
+                onValueChange = { searchQuery = it },
+                placeholder = "Search tasks, people, company, status..."
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
             when {
                 loading -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = SIPCoreColors.Primary)
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = AuroraColors.Cyan)
                     }
                 }
 
                 errorMessage.isNotBlank() -> {
-                    WorkDeskEmptyState(
-                        icon = Icons.Default.ErrorOutline,
-                        title = "Unable to load tasks",
-                        message = errorMessage
-                    )
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        WorkDeskEmptyState(
+                            icon = Icons.Default.ErrorOutline,
+                            title = "Unable to load tasks",
+                            message = errorMessage
+                        )
+                    }
                 }
 
                 filteredTasks.isEmpty() -> {
-                    WorkDeskEmptyState(
-                        icon = Icons.Default.SearchOff,
-                        title = "No tasks found",
-                        message =
-                            if (searchQuery.isBlank())
-                                "Create your first WorkDesk task."
-                            else
-                                "No task matches your search."
-                    )
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        WorkDeskEmptyState(
+                            icon = Icons.Default.SearchOff,
+                            title = "No tasks found",
+                            message = if (searchQuery.isBlank()) "Create your first WorkDesk task."
+                            else "No task matches your search."
+                        )
+                    }
                 }
 
                 else -> {
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(bottom = 90.dp)
+                        contentPadding = PaddingValues(bottom = 100.dp)
                     ) {
                         orderedGroups.forEach { (group, groupTasks) ->
-                            item(
-                                key = "header_${group.name}"
-                            ) {
+                            item(key = "header_${group.name}") {
                                 WorkDeskTaskStatusGroupHeader(
                                     group = group,
                                     taskCount = groupTasks.size,
-                                    expanded =
-                                        expandedGroups[group]
-                                            ?: group.defaultExpanded,
+                                    expanded = expandedGroups[group] ?: group.defaultExpanded,
                                     onToggle = {
-                                        val current =
-                                            expandedGroups[group]
-                                                ?: group.defaultExpanded
-
-                                        expandedGroups[group] =
-                                            !current
+                                        val current = expandedGroups[group] ?: group.defaultExpanded
+                                        expandedGroups[group] = !current
                                     }
                                 )
                             }
 
-                            if (
-                                expandedGroups[group]
-                                    ?: group.defaultExpanded
-                            ) {
+                            if (expandedGroups[group] ?: group.defaultExpanded) {
                                 items(
                                     items = groupTasks,
-                                    key = { task ->
-                                        "${group.name}_${task.taskId}"
-                                    }
+                                    key = { "${group.name}_${it.taskId}" }
                                 ) { task ->
                                     WorkDeskTaskCard(
                                         task = task,
-                                        detail =
-                                            taskDetailsById[task.taskId],
+                                        detail = taskDetailsById[task.taskId],
                                         contacts = contacts,
-                                        currentExtension =
-                                            extensionNumber,
-                                        onClick = {
-                                            onOpenTask(task)
-                                        },
-                                        onEditTask = {
-                                            onEditTask(task)
-                                        }
+                                        currentExtension = extensionNumber,
+                                        onClick = { onOpenTask(task) },
+                                        onEditTask = { onEditTask(task) }
                                     )
                                 }
                             }
@@ -229,58 +221,67 @@ fun WorkDeskTaskListView(
             }
         }
 
-        FloatingActionButton(
-            onClick = onCreateTask,
-            containerColor = SIPCoreColors.Primary,
-            contentColor = Color.White,
+        // Luminous BrandGradient FAB
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
                 .padding(end = 22.dp, bottom = 22.dp)
+                .size(58.dp)
+                .shadow(18.dp, CircleShape, ambientColor = AuroraColors.Cyan, spotColor = AuroraColors.Violet)
+                .clip(CircleShape)
+                .background(AuroraGradients.Brand)
+                .auroraBounceClick { onCreateTask() },
+            contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.Add, contentDescription = "Create Task")
+            Icon(Icons.Default.Add, contentDescription = "Create Task", tint = Color.White, modifier = Modifier.size(28.dp))
         }
     }
 }
-
 @Composable
 private fun WorkDeskTasksHeader(
     extensionNumber: String,
     taskCount: Int,
+    overdueCount: Int,
     onBack: () -> Unit
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
     ) {
-        IconButton(
-            onClick = onBack,
+        Box(
             modifier = Modifier
                 .size(42.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f))
+                .auroraGlass(RoundedCornerShape(14.dp), fillAlpha = 0.12f)
+                .auroraBounceClick { onBack() },
+            contentAlignment = Alignment.Center
         ) {
-            Icon(
-                Icons.Default.ArrowBack,
-                contentDescription = "Back",
-                tint = Color.White
-            )
+            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "My Tasks",
                 color = Color.White,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontSize = 21.sp,
+                fontWeight = FontWeight.ExtraBold
             )
-
             Text(
-                text = "Extension $extensionNumber • $taskCount Tasks",
+                text = "Ext. $extensionNumber • $taskCount tasks",
                 color = Color.White.copy(alpha = 0.65f),
-                style = MaterialTheme.typography.bodySmall
+                fontSize = 12.sp
+            )
+        }
+
+        if (overdueCount > 0) {
+            AuroraGlassChip(
+                text = "$overdueCount Overdue",
+                accent = AuroraColors.Rose,
+                showDot = true
             )
         }
     }
@@ -414,7 +415,6 @@ private enum class WorkDeskTaskStatusGroup(
             )
     }
 }
-
 @Composable
 private fun WorkDeskTaskStatusGroupHeader(
     group: WorkDeskTaskStatusGroup,
@@ -422,104 +422,65 @@ private fun WorkDeskTaskStatusGroupHeader(
     expanded: Boolean,
     onToggle: () -> Unit
 ) {
-    Card(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onToggle),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor =
-                group.color.copy(alpha = 0.12f)
-        )
+            .clip(RoundedCornerShape(20.dp))
+            .background(group.color.copy(alpha = 0.13f))
+            .border(1.dp, group.color.copy(alpha = 0.30f), RoundedCornerShape(20.dp))
+            .auroraBounceClick { onToggle() }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = 16.dp,
-                    vertical = 14.dp
-                ),
-            verticalAlignment = Alignment.CenterVertically
+                .size(40.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(group.color.copy(alpha = 0.20f)),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(
-                        group.color.copy(alpha = 0.18f)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = group.icon,
-                    contentDescription = null,
-                    tint = group.color,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Row(
-                    verticalAlignment =
-                        Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = group.title,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        style =
-                            MaterialTheme.typography.titleMedium
-                    )
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Surface(
-                        color =
-                            group.color.copy(alpha = 0.20f),
-                        shape = CircleShape
-                    ) {
-                        Text(
-                            text = taskCount.toString(),
-                            color = group.color,
-                            fontWeight = FontWeight.Bold,
-                            style =
-                                MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(
-                                horizontal = 9.dp,
-                                vertical = 4.dp
-                            )
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                Text(
-                    text = group.subtitle,
-                    color = Color.White.copy(alpha = 0.58f),
-                    style =
-                        MaterialTheme.typography.bodySmall
-                )
-            }
-
             Icon(
-                imageVector =
-                    if (expanded)
-                        Icons.Default.ExpandLess
-                    else
-                        Icons.Default.ExpandMore,
-                contentDescription =
-                    if (expanded)
-                        "Collapse ${group.title}"
-                    else
-                        "Expand ${group.title}",
-                tint = Color.White.copy(alpha = 0.72f)
+                imageVector = group.icon,
+                contentDescription = null,
+                tint = group.color,
+                modifier = Modifier.size(21.dp)
             )
         }
+
+        Spacer(Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = group.title,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp
+            )
+            Text(
+                text = group.subtitle,
+                color = Color.White.copy(alpha = 0.58f),
+                fontSize = 11.sp
+            )
+        }
+
+        Text(
+            text = taskCount.toString(),
+            color = group.color,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(group.color.copy(alpha = 0.18f))
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+
+        Spacer(Modifier.width(6.dp))
+
+        Icon(
+            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.72f)
+        )
     }
 }
 
@@ -728,283 +689,185 @@ private fun WorkDeskTaskCard(
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
-    val statusColor =
-        when (task.status.lowercase()) {
-            "completed", "done", "approved" -> Color(0xFF22C55E)
-            "inprogress", "in progress", "started" -> Color(0xFF3B82F6)
-            "hold", "on hold" -> Color(0xFFF59E0B)
-            "rejected" -> Color(0xFFEF4444)
-            else -> SIPCoreColors.Primary
+    val statusColor = when (task.status.lowercase()) {
+        "completed", "done", "approved" -> AuroraColors.Mint
+        "inprogress", "in progress", "started" -> AuroraColors.Cyan
+        "hold", "on hold" -> AuroraColors.Amber
+        "rejected" -> AuroraColors.Rose
+        else -> AuroraColors.ElectricBlue
+    }
+
+    val progress = when (task.status.lowercase()) {
+        "completed", "done", "approved" -> 1f
+        "inprogress", "in progress", "started" -> 0.65f
+        "hold", "on hold" -> 0.35f
+        "rejected" -> 0.1f
+        else -> 0.15f
+    }
+
+    val isMine = task.createdByExtension.trim().equals(currentExtension.trim(), ignoreCase = true)
+    val isClosed = task.status.equals("Completed", true) ||
+        task.status.equals("Done", true) ||
+        task.status.equals("Closed", true) ||
+        task.approvalStatus.equals("Approved", true)
+    val canEdit = isMine && !isClosed
+
+    val teamLeadExtension = task.teamLeadExtension.ifBlank {
+        detail?.task?.teamLeadExtension.orEmpty().ifBlank {
+            detail?.assignees?.firstOrNull()?.extensionNumber.orEmpty()
         }
+    }
 
-    val priorityColor =
-        when (task.priority.lowercase()) {
-            "high", "urgent" -> Color(0xFFEF4444)
-            "medium" -> Color(0xFFF59E0B)
-            else -> Color(0xFF22C55E)
-        }
+    val creatorName = workDeskTaskListDisplayName(task.createdByExtension, contacts)
+    val creatorCompanyLine = workDeskTaskListCompanyLine(task.createdByExtension, contacts)
+    val teamLeadName = workDeskTaskListDisplayName(teamLeadExtension, contacts)
+    val teamLeadContact = workDeskTaskListFindContact(teamLeadExtension, contacts)
 
-    val progress =
-        when (task.status.lowercase()) {
-            "completed", "done", "approved" -> 1f
-            "inprogress", "in progress", "started" -> 0.65f
-            "hold", "on hold" -> 0.35f
-            "rejected" -> 0.1f
-            else -> 0.15f
-        }
-
-    val isMine =
-        task.createdByExtension.trim()
-            .equals(currentExtension.trim(), ignoreCase = true)
-
-    val isClosed =
-        task.status.equals("Completed", true) ||
-                task.status.equals("Done", true) ||
-                task.status.equals("Closed", true) ||
-                task.approvalStatus.equals("Approved", true)
-
-    val canEdit =
-        isMine && !isClosed
-
-    val teamLeadExtension =
-        task.teamLeadExtension.ifBlank {
-            detail?.task?.teamLeadExtension.orEmpty().ifBlank {
-                detail?.assignees
-                    ?.firstOrNull()
-                    ?.extensionNumber
-                    .orEmpty()
-            }
-        }
-
-    val creatorName =
-        workDeskTaskListDisplayName(task.createdByExtension, contacts)
-
-    val creatorCompanyLine =
-        workDeskTaskListCompanyLine(task.createdByExtension, contacts)
-
-    val teamLeadName =
-        workDeskTaskListDisplayName(teamLeadExtension, contacts)
-
-    val teamLeadCompanyLine =
-        workDeskTaskListCompanyLine(teamLeadExtension, contacts)
-
-    val teamLeadContact =
-        workDeskTaskListFindContact(teamLeadExtension, contacts)
-
-    val teamLeadOnline =
-        teamLeadContact?.canViewPresence == true &&
-                (
-                        teamLeadContact.status.equals("Online", true) ||
-                                teamLeadContact.status.equals("Available", true) ||
-                                teamLeadContact.status.equals("Registered", true) ||
-                                teamLeadContact.status.equals("Active", true) ||
-                                teamLeadContact.status.equals("Reachable", true) ||
-                                teamLeadContact.status.equals("Ready", true) ||
-                                teamLeadContact.status.equals("Connected", true)
-                        )
+    val teamLeadOnline = teamLeadContact?.canViewPresence == true && (
+        teamLeadContact.isOnline || teamLeadContact.status.lowercase() in setOf(
+            "online", "available", "registered", "active", "reachable", "ready", "connected"
+        )
+    )
 
     val parentCommentCount = detail?.comments?.size ?: 0
     val attachmentCount = detail?.attachments?.size ?: 0
 
     Box {
-        Card(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .auroraGlass(RoundedCornerShape(24.dp), fillAlpha = 0.08f)
                 .combinedClickable(
                     onClick = onClick,
-                    onLongClick = {
-                        if (canEdit) {
-                            showMenu = true
-                        }
-                    }
-                ),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = Color.White.copy(alpha = 0.08f)
-            )
+                    onLongClick = { if (canEdit) showMenu = true }
+                )
+                .padding(16.dp)
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .background(statusColor.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.Assignment,
-                            contentDescription = null,
-                            tint = statusColor
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = task.title.ifBlank { "Untitled Task" },
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-
-                        Text(
-                            text =
-                                if (isMine) {
-                                    "Created by you ($currentExtension)"
-                                } else {
-                                    "Created by $creatorName"
-                                },
-                            color = Color.White.copy(alpha = 0.60f),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-
-                        if (creatorCompanyLine.isNotBlank()) {
-                            Text(
-                                text = creatorCompanyLine,
-                                color = Color.White.copy(alpha = 0.42f),
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-
-                        if (canEdit) {
-                            Text(
-                                text = "Long press to edit",
-                                color = SIPCoreColors.Primary,
-                                fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-                    }
-
-                    WorkDeskPresenceDot(isOnline = teamLeadOnline)
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Icon(
-                        Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.50f)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Text(
-                    text = task.description?.ifBlank { "No description provided." }
-                        ?: "No description provided.",
-                    color = Color.White.copy(alpha = 0.75f),
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WorkDeskChip(task.status, statusColor)
-                    WorkDeskChip(task.priority, priorityColor)
-
-                    if (task.requiresApproval) {
-                        WorkDeskChip(task.approvalStatus, Color(0xFFA855F7))
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                LinearProgressIndicator(
-                    progress = { progress },
-                    color = statusColor,
-                    trackColor = Color.White.copy(alpha = 0.12f),
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(50))
-                )
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(statusColor.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Assignment, contentDescription = null, tint = statusColor, modifier = Modifier.size(22.dp))
+                }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(Modifier.width(12.dp))
 
-                Text(
-                    text = "${(progress * 100).toInt()}% Progress",
-                    color = Color.White.copy(alpha = 0.62f),
-                    style = MaterialTheme.typography.labelSmall
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Column {
-                    WorkDeskSmallInfo(
-                        icon = Icons.Default.SupervisorAccount,
-                        text = "Lead: $teamLeadName"
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = task.title.ifBlank { "Untitled Task" },
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-
-                    if (teamLeadCompanyLine.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(3.dp))
-
+                    Text(
+                        text = if (isMine) "Created by you ($currentExtension)" else "By $creatorName",
+                        color = Color.White.copy(alpha = 0.62f),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (creatorCompanyLine.isNotBlank()) {
                         Text(
-                            text = teamLeadCompanyLine,
-                            color = Color.White.copy(alpha = 0.42f),
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(start = 22.dp)
+                            text = creatorCompanyLine,
+                            color = AuroraColors.Cyan.copy(alpha = 0.72f),
+                            fontSize = 10.sp
                         )
                     }
+                }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    WorkDeskSmallInfo(
-                        icon = Icons.Default.Schedule,
-                        text = task.dueDate ?: "No due date"
+                if (teamLeadOnline) {
+                    AuroraPulseDot(color = AuroraColors.Mint, size = 7)
+                } else {
+                    Box(
+                        Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.25f))
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(Modifier.width(6.dp))
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White.copy(alpha = 0.55f))
+            }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    WorkDeskMiniBadge(
-                        icon = Icons.Default.Business,
-                        text = "WorkDesk"
-                    )
+            Spacer(Modifier.height(10.dp))
 
-                    Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = task.description?.ifBlank { "No description provided." } ?: "No description provided.",
+                color = Color.White.copy(alpha = 0.74f),
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
 
-                    WorkDeskMiniBadge(
-                        icon = Icons.Default.ChatBubbleOutline,
-                        text = parentCommentCount.toString()
-                    )
+            Spacer(Modifier.height(12.dp))
 
-                    Spacer(modifier = Modifier.width(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WorkDeskStatusPill(status = task.status)
+                WorkDeskPriorityBadge(priority = task.priority)
+                if (task.requiresApproval) {
+                    WorkDeskStatusPill(status = task.approvalStatus.ifBlank { "Approval" })
+                }
+            }
 
-                    WorkDeskMiniBadge(
-                        icon = Icons.Default.AttachFile,
-                        text = attachmentCount.toString()
-                    )
+            Spacer(Modifier.height(12.dp))
 
-                    if (teamLeadContact?.isExternal == true) {
-                        Spacer(modifier = Modifier.width(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Progress", color = Color.White.copy(alpha = 0.52f), fontSize = 11.sp)
+                Text("${(progress * 100).toInt()}%", color = statusColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
 
-                        WorkDeskMiniBadge(
-                            icon = Icons.Default.Business,
-                            text = "External"
-                        )
+            Spacer(Modifier.height(5.dp))
+
+            LinearProgressIndicator(
+                progress = { progress },
+                color = statusColor,
+                trackColor = Color.White.copy(alpha = 0.10f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(50))
+            )
+
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    WorkDeskSmallInfo(icon = Icons.Default.SupervisorAccount, text = "Lead: $teamLeadName")
+                    Spacer(Modifier.height(4.dp))
+                    WorkDeskSmallInfo(icon = Icons.Default.Schedule, text = task.dueDate ?: "No due date")
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WorkDeskMiniBadge(icon = Icons.Default.ChatBubbleOutline, text = parentCommentCount.toString())
+                    WorkDeskMiniBadge(icon = Icons.Default.AttachFile, text = attachmentCount.toString())
+                    if (canEdit) {
+                        WorkDeskMiniBadge(icon = Icons.Default.Edit, text = "Edit")
                     }
                 }
             }
         }
 
-        DropdownMenu(
-            expanded = showMenu,
-            onDismissRequest = { showMenu = false }
-        ) {
+        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
             DropdownMenuItem(
-                text = {
-                    Text("Edit Task")
-                },
-                leadingIcon = {
-                    Icon(
-                        Icons.Default.Edit,
-                        contentDescription = null
-                    )
-                },
+                text = { Text("Edit Task") },
+                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                 onClick = {
                     showMenu = false
                     onEditTask()
@@ -1013,6 +876,12 @@ private fun WorkDeskTaskCard(
         }
     }
 }
+
+
+
+
+
+
 
 /* keep the rest of your helper functions from the old page unchanged */
 private fun workDeskTaskListFindContact(

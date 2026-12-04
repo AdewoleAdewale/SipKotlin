@@ -1,38 +1,42 @@
 package com.sipcore.mobile
 
+import android.view.ViewGroup
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import androidx.compose.ui.layout.ContentScale
-import android.view.ViewGroup
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
 
 @Composable
 fun EmailAttachmentPreviewScreen(
@@ -87,180 +91,176 @@ fun EmailAttachmentPreviewScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(SIPCoreColors.Background)
-            .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        EmailHeader(
-            title = "Attachment",
+        AuroraEmailHeroHeader(
+            title = previewTitle,
             subtitle = attachment.fileName.ifBlank { "Mail attachment" },
             onBack = onBack,
-            onOpenDrawer = onOpenDrawer,
-            onRefresh = {},
-            showRefresh = false
+            onOpenDrawer = onOpenDrawer
         )
 
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(26.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = SIPCoreColors.Primary,
-                    modifier = Modifier.size(72.dp)
-                )
-
-                Spacer(Modifier.height(14.dp))
-
-                Text(
-                    text = previewTitle,
-                    color = SIPCoreColors.DarkBlue,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
-                )
-
-                Spacer(Modifier.height(6.dp))
-
-                Text(
-                    text = attachment.fileName.ifBlank { "Attachment" },
-                    color = SIPCoreColors.DarkBlue,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(Modifier.height(6.dp))
-
-                Text(
-                    text = "${attachment.contentType.ifBlank { "Unknown type" }} • ${formatAttachmentSize(attachment.sizeBytes)}",
-                    color = SIPCoreColors.TextSecondary,
-                    fontSize = 13.sp
-                )
-
-                Spacer(Modifier.height(18.dp))
-
-                AttachmentPreviewHint(
-                    isImage = isImage,
-                    isPdf = isPdf,
-                    isVideo = isVideo,
-                    isAudio = isAudio,
-                    isOffice = isOffice,
-                    localUri = localUri
-                )
-
-                if (isImage && localUri != null) {
-                    Spacer(Modifier.height(16.dp))
-
-                    Card(
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(320.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF4F7FB))
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(AuroraGradients.Brand),
+                        contentAlignment = Alignment.Center
                     ) {
-                        AsyncImage(
-                            model = localUri,
-                            contentDescription = attachment.fileName,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Fit
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(36.dp)
                         )
                     }
-                }
 
-                if ((isVideo || isAudio) && localUri != null) {
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(14.dp))
 
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF4F7FB))
-                    ) {
-                        MediaAttachmentPlayer(
-                            localUri = localUri,
-                            isVideo = isVideo
+                    Text(
+                        text = attachment.fileName.ifBlank { "Attachment" },
+                        color = AuroraColors.Navy,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 16.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Spacer(Modifier.height(4.dp))
+
+                    Text(
+                        text = "${attachment.contentType.ifBlank { "File" }} • ${
+                            formatAttachmentSize(
+                                attachment.sizeBytes
+                            )
+                        }",
+                        color = SIPCoreColors.TextSecondary,
+                        fontSize = 12.sp
+                    )
+
+                    if (isImage && localUri != null) {
+                        Spacer(Modifier.height(16.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(300.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(AuroraColors.Navy)
+                        ) {
+                            AsyncImage(
+                                model = localUri,
+                                contentDescription = attachment.fileName,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Fit
+                            )
+                        }
+                    }
+
+                    if ((isVideo || isAudio) && localUri != null) {
+                        Spacer(Modifier.height(16.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(AuroraColors.Ink)
+                        ) {
+                            MediaAttachmentPlayer(localUri = localUri, isVideo = isVideo)
+                        }
+                    }
+
+                    if (progress in 1..99) {
+                        Spacer(Modifier.height(14.dp))
+                        LinearProgressIndicator(
+                            progress = { progress / 100f },
+                            color = AuroraColors.ElectricBlue,
+                            trackColor = Color(0xFFE2E8F0),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(50))
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Downloading $progress%",
+                            color = AuroraColors.ElectricBlue,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
                         )
                     }
-                }
 
-                if (progress in 1..99) {
-                    Spacer(Modifier.height(16.dp))
-                    LinearProgressIndicator(
-                        progress = { progress / 100f },
+                    if (localUri != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Ready to open",
+                            color = Color(0xFF10B981),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+
+                    if (errorMessage.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(errorMessage, color = SIPCoreColors.Danger, fontSize = 12.sp)
+                    }
+
+                    Spacer(Modifier.height(20.dp))
+
+                    AuroraGradientButton(
+                        text = "Download / Save",
+                        icon = Icons.Default.Download,
+                        onClick = { onDownload(attachment) },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Text("$progress%", color = SIPCoreColors.TextSecondary)
-                }
 
-                if (localUri != null) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = "Ready to open",
-                        color = Color(0xFF2E7D32),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                    Spacer(Modifier.height(10.dp))
 
-                if (errorMessage.isNotBlank()) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(errorMessage, color = SIPCoreColors.Danger)
-                }
-
-                Spacer(Modifier.height(20.dp))
-
-                Button(
-                    onClick = { onDownload(attachment) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = SIPCoreColors.Primary,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Icon(Icons.Default.Download, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Download / Save")
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                OutlinedButton(
-                    onClick = { onOpenWith(attachment) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Icon(Icons.Default.OpenInNew, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        when {
-                            isImage -> "Open Image"
-                            isPdf -> "Open PDF"
-                            isVideo -> "Play Video"
-                            isAudio -> "Play Audio"
-                            isOffice -> "Open Document"
-                            else -> "Open with"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { onOpenWith(attachment) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            shape = RoundedCornerShape(15.dp),
+                            border = BorderStroke(1.2.dp, Color(0xFFD0DDF0))
+                        ) {
+                            Icon(Icons.Default.OpenInNew, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Open", fontWeight = FontWeight.SemiBold)
                         }
-                    )
-                }
 
-                Spacer(Modifier.height(10.dp))
-
-                OutlinedButton(
-                    onClick = { onShare(attachment) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Share")
+                        OutlinedButton(
+                            onClick = { onShare(attachment) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            shape = RoundedCornerShape(15.dp),
+                            border = BorderStroke(1.2.dp, Color(0xFFD0DDF0))
+                        ) {
+                            Icon(Icons.Default.Share, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Share", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
         }

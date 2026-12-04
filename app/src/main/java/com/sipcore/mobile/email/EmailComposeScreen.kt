@@ -325,19 +325,16 @@ fun EmailComposeScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        EmailHeader(
-            title =
-                when (mode) {
-                    "reply" -> "Reply Email"
-                    "replyAll" -> "Reply All"
-                    "forward" -> "Forward Email"
-                    else -> "New Email"
-                },
+        AuroraEmailHeroHeader(
+            title = when (mode) {
+                "reply" -> "Reply Email"
+                "replyAll" -> "Reply All"
+                "forward" -> "Forward Email"
+                else -> "New Email"
+            },
             subtitle = activeMailAccount?.emailAddress ?: "No mailbox selected",
             onBack = onBack,
-            onOpenDrawer = {},
-            onRefresh = {},
-            showRefresh = false
+            onOpenDrawer = {}
         )
 
         LazyColumn(

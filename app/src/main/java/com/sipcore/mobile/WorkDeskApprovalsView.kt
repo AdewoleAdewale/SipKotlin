@@ -16,7 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @Composable
 fun WorkDeskApprovalsView(
@@ -30,22 +34,18 @@ fun WorkDeskApprovalsView(
     onApproveTask: (WorkTaskDto) -> Unit,
     onRejectTask: (WorkTaskDto) -> Unit
 ) {
-    val approvalTasks =
-        tasks.filter {
-            it.requiresApproval &&
-                    it.createdByExtension.trim()
-                        .equals(extensionNumber.trim(), ignoreCase = true)
-        }
+    val approvalTasks = tasks.filter {
+        it.requiresApproval && it.createdByExtension.trim().equals(extensionNumber.trim(), ignoreCase = true)
+    }
 
-    val pendingApprovalTasks =
-        approvalTasks.filter {
-            canShowApprovalButtons(it, extensionNumber)
-        }
+    val pendingCount = approvalTasks.count { canShowApprovalButtons(it, extensionNumber) }
+    val approvedCount = approvalTasks.count { it.approvalStatus.equals("Approved", true) }
+    val rejectedCount = approvalTasks.count { it.approvalStatus.equals("Rejected", true) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(SIPCoreColors.DarkBlue)
+            .auroraFullCanvas()
     ) {
         Column(
             modifier = Modifier
@@ -60,44 +60,41 @@ fun WorkDeskApprovalsView(
                 onBack = onBack
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
             WorkDeskApprovalSummaryCard(
-                pendingCount = pendingApprovalTasks.size,
-                approvedCount = approvalTasks.count {
-                    it.approvalStatus.equals("Approved", true)
-                },
-                rejectedCount = approvalTasks.count {
-                    it.approvalStatus.equals("Rejected", true)
-                }
+                pendingCount = pendingCount,
+                approvedCount = approvedCount,
+                rejectedCount = rejectedCount
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp))
 
             when {
                 loading -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = SIPCoreColors.Primary)
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = AuroraColors.Cyan)
                     }
                 }
 
                 errorMessage.isNotBlank() -> {
-                    WorkDeskApprovalEmptyState(
-                        icon = Icons.Default.ErrorOutline,
-                        title = "Unable to load approvals",
-                        message = errorMessage
-                    )
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        WorkDeskEmptyState(
+                            icon = Icons.Default.ErrorOutline,
+                            title = "Unable to load approvals",
+                            message = errorMessage
+                        )
+                    }
                 }
 
                 approvalTasks.isEmpty() -> {
-                    WorkDeskApprovalEmptyState(
-                        icon = Icons.Default.Verified,
-                        title = "No approval tasks",
-                        message = "Tasks you created that require approval will appear here."
-                    )
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        WorkDeskEmptyState(
+                            icon = Icons.Default.Verified,
+                            title = "No approval tasks",
+                            message = "Tasks you created that require sign-off will appear here."
+                        )
+                    }
                 }
 
                 else -> {
@@ -105,7 +102,7 @@ fun WorkDeskApprovalsView(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(bottom = 90.dp)
                     ) {
-                        items(approvalTasks) { task ->
+                        items(items = approvalTasks, key = { it.taskId }) { task ->
                             WorkDeskApprovalCard(
                                 task = task,
                                 contacts = contacts,
@@ -121,7 +118,6 @@ fun WorkDeskApprovalsView(
         }
     }
 }
-
 private fun canShowApprovalButtons(
     task: WorkTaskDto,
     extensionNumber: String
@@ -151,47 +147,46 @@ private fun canShowApprovalButtons(
             taskIsAwaitingApproval &&
             notProcessed
 }
-
 @Composable
 private fun WorkDeskApprovalsHeader(
     approvalCount: Int,
     extensionNumber: String,
     onBack: () -> Unit
-) {
+)
+{
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
     ) {
-        IconButton(
-            onClick = onBack,
+        Box(
             modifier = Modifier
                 .size(42.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f))
+                .auroraGlass(RoundedCornerShape(14.dp), fillAlpha = 0.12f)
+                .auroraBounceClick { onBack() },
+            contentAlignment = Alignment.Center
         ) {
-            Icon(
-                Icons.Default.ArrowBack,
-                contentDescription = "Back",
-                tint = Color.White
-            )
+            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "Approval Center",
                 color = Color.White,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontSize = 21.sp,
+                fontWeight = FontWeight.ExtraBold
             )
-
             Text(
-                text = "Extension $extensionNumber • $approvalCount items",
+                text = "Ext. $extensionNumber • $approvalCount tracked",
                 color = Color.White.copy(alpha = 0.65f),
-                style = MaterialTheme.typography.bodySmall
+                fontSize = 12.sp
             )
         }
+
+        AuroraGlassChip(text = "SIGN-OFF", accent = AuroraColors.Violet, showDot = true)
     }
 }
 
@@ -201,22 +196,37 @@ private fun WorkDeskApprovalSummaryCard(
     approvedCount: Int,
     rejectedCount: Int
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White.copy(alpha = 0.08f)
-        )
+    val total = pendingCount + approvedCount + rejectedCount
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .auroraGlass(RoundedCornerShape(26.dp), fillAlpha = 0.09f)
+            .padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+        AuroraDonutChart(
+            slices = listOf(
+                AuroraChartSlice("Pending", pendingCount.toFloat(), AuroraColors.Amber),
+                AuroraChartSlice("Approved", approvedCount.toFloat(), AuroraColors.Mint),
+                AuroraChartSlice("Rejected", rejectedCount.toFloat(), AuroraColors.Rose)
+            ),
+            centerValue = total.toString(),
+            centerLabel = "TOTAL",
+            size = 98.dp,
+            strokeWidth = 9.dp,
+            darkSurface = true
+        )
+
+        Spacer(Modifier.width(18.dp))
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            WorkDeskApprovalMetric("Pending", pendingCount.toString(), Color(0xFFF59E0B))
-            WorkDeskApprovalMetric("Approved", approvedCount.toString(), Color(0xFF22C55E))
-            WorkDeskApprovalMetric("Rejected", rejectedCount.toString(), Color(0xFFEF4444))
+            ApprovalLegendRow("Pending Review", pendingCount, AuroraColors.Amber)
+            ApprovalLegendRow("Approved", approvedCount, AuroraColors.Mint)
+            ApprovalLegendRow("Rejected", rejectedCount, AuroraColors.Rose)
         }
     }
 }
@@ -244,6 +254,33 @@ private fun WorkDeskApprovalMetric(
 }
 
 @Composable
+private fun ApprovalLegendRow(label: String, count: Int, color: Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(9.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = label,
+            color = Color.White.copy(alpha = 0.78f),
+            fontSize = 12.sp,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = count.toString(),
+            color = Color.White,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 14.sp
+        )
+    }
+}
+@Composable
 private fun WorkDeskApprovalCard(
     task: WorkTaskDto,
     contacts: List<ContactUi>,
@@ -252,138 +289,127 @@ private fun WorkDeskApprovalCard(
     onApproveTask: () -> Unit,
     onRejectTask: () -> Unit
 ) {
-    val showButtons =
-        canShowApprovalButtons(task, extensionNumber)
+    val showButtons = canShowApprovalButtons(task, extensionNumber)
+    val approvalColor = when {
+        task.approvalStatus.equals("Approved", true) -> AuroraColors.Mint
+        task.approvalStatus.equals("Rejected", true) -> AuroraColors.Rose
+        showButtons -> AuroraColors.Violet
+        else -> AuroraColors.Amber
+    }
 
-    val approvalColor =
-        when {
-            task.approvalStatus.equals("Approved", true) -> Color(0xFF22C55E)
-            task.approvalStatus.equals("Rejected", true) -> Color(0xFFEF4444)
-            showButtons -> Color(0xFFA855F7)
-            else -> Color(0xFFF59E0B)
-        }
+    val creatorCompanyLine = approvalCompanyLine(task.createdByExtension, contacts)
 
-    val creatorCompanyLine =
-        approvalCompanyLine(task.createdByExtension, contacts)
-
-    Card(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onOpenTask() },
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White.copy(alpha = 0.08f)
-        )
+            .auroraGlass(RoundedCornerShape(24.dp), fillAlpha = 0.08f)
+            .auroraBounceClick { onOpenTask() }
+            .padding(16.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(approvalColor.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Default.Verified,
-                        contentDescription = null,
-                        tint = approvalColor
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = task.title.ifBlank { "Untitled Task" },
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-
-                    Text(
-                        text = "Created by ${approvalDisplayName(task.createdByExtension, contacts)}",
-                        color = Color.White.copy(alpha = 0.60f),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-
-                    if (creatorCompanyLine.isNotBlank()) {
-                        Text(
-                            text = creatorCompanyLine,
-                            color = Color.White.copy(alpha = 0.45f),
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                }
-
-                WorkDeskApprovalChip(
-                    text = task.approvalStatus.ifBlank { task.status },
-                    color = approvalColor
-                )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(approvalColor.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Verified, contentDescription = null, tint = approvalColor, modifier = Modifier.size(22.dp))
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(Modifier.width(12.dp))
 
-            Text(
-                text = task.description?.ifBlank { "No description provided." }
-                    ?: "No description provided.",
-                color = Color.White.copy(alpha = 0.74f),
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 2
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WorkDeskApprovalMiniBadge(
-                    icon = Icons.Default.TaskAlt,
-                    text = task.status.ifBlank { "Unknown" }
-                )
-
-                WorkDeskApprovalMiniBadge(
-                    icon = Icons.Default.PriorityHigh,
-                    text = task.priority.ifBlank { "Normal" }
-                )
-
-                WorkDeskApprovalMiniBadge(
-                    icon = Icons.Default.Schedule,
-                    text = task.dueDate ?: "No due date"
-                )
-            }
-
-            if (showButtons) {
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    WorkDeskApprovalActionButton(
-                        text = "Reject",
-                        icon = Icons.Default.Close,
-                        color = Color(0xFFEF4444),
-                        modifier = Modifier.weight(1f),
-                        onClick = onRejectTask
-                    )
-
-                    WorkDeskApprovalActionButton(
-                        text = "Approve",
-                        icon = Icons.Default.Check,
-                        color = Color(0xFF22C55E),
-                        modifier = Modifier.weight(1f),
-                        onClick = onApproveTask
-                    )
-                }
-            } else {
-                Spacer(modifier = Modifier.height(10.dp))
-
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = approvalStatusMessage(task),
-                    color = Color.White.copy(alpha = 0.58f),
-                    style = MaterialTheme.typography.labelSmall
+                    text = task.title.ifBlank { "Untitled Task" },
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+                Text(
+                    text = "By ${approvalDisplayName(task.createdByExtension, contacts)}",
+                    color = Color.White.copy(alpha = 0.62f),
+                    fontSize = 11.sp
+                )
+                if (creatorCompanyLine.isNotBlank()) {
+                    Text(
+                        text = creatorCompanyLine,
+                        color = AuroraColors.Cyan.copy(alpha = 0.72f),
+                        fontSize = 10.sp
+                    )
+                }
             }
+
+            WorkDeskStatusPill(status = task.approvalStatus.ifBlank { task.status })
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        Text(
+            text = task.description?.ifBlank { "No description provided." } ?: "No description provided.",
+            color = Color.White.copy(alpha = 0.74f),
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WorkDeskApprovalMiniBadge(icon = Icons.Default.TaskAlt, text = task.status.ifBlank { "Unknown" })
+            WorkDeskApprovalMiniBadge(icon = Icons.Default.PriorityHigh, text = task.priority.ifBlank { "Normal" })
+            WorkDeskApprovalMiniBadge(icon = Icons.Default.Schedule, text = task.dueDate ?: "No due date")
+        }
+
+        if (showButtons) {
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(AuroraColors.Rose.copy(alpha = 0.16f))
+                        .border(1.dp, AuroraColors.Rose.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        .auroraBounceClick { onRejectTask() },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = null, tint = AuroraColors.Rose, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Reject", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            Brush.horizontalGradient(listOf(Color(0xFF10B981), AuroraColors.Cyan))
+                        )
+                        .auroraBounceClick { onApproveTask() },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Approve", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+        } else {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = approvalStatusMessage(task),
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 11.sp
+            )
         }
     }
 }
-
 private fun approvalStatusMessage(task: WorkTaskDto): String {
     return when {
         task.approvalStatus.equals("Approved", true) ->

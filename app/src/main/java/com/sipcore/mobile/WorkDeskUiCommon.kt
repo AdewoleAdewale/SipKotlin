@@ -1,32 +1,175 @@
 package com.sipcore.mobile
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
-data class WorkDeskChipStyle(
-    val backgroundColor: Color,
-    val textColor: Color
-)
-
-fun workDeskStatusStyle(status: String): WorkDeskChipStyle {
-    return when (status.trim().lowercase()) {
-        "pending" -> WorkDeskChipStyle(Color(0xFFFFF3E0), Color(0xFFE67700))
-        "in progress" -> WorkDeskChipStyle(Color(0xFFEAF2FF), SIPCoreColors.Primary)
-        "completed" -> WorkDeskChipStyle(Color(0xFFE8F5E9), Color(0xFF2E7D32))
-        "overdue" -> WorkDeskChipStyle(Color(0xFFFFEBEE), Color(0xFFD32F2F))
-        "pending approval",
-        "pendingapproval" -> WorkDeskChipStyle(Color(0xFFF3E5F5), Color(0xFF7B1FA2))
-        "on hold" -> WorkDeskChipStyle(Color(0xFFF0F4FA), SIPCoreColors.DarkBlue)
-        else -> WorkDeskChipStyle(Color(0xFFEAF2FF), SIPCoreColors.Primary)
+@Composable
+fun WorkDeskEmptyState(
+    icon: ImageVector,
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .auroraGlass(RoundedCornerShape(24.dp), fillAlpha = 0.08f)
+            .padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(58.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(AuroraColors.Cyan.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = AuroraColors.Cyan,
+                modifier = Modifier.size(30.dp)
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = message,
+            color = Color.White.copy(alpha = 0.65f),
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
-fun workDeskPriorityStyle(priority: String): WorkDeskChipStyle {
-    return when (priority.trim().lowercase()) {
-        "low" -> WorkDeskChipStyle(Color(0xFFE8F8F0), Color(0xFF138A4B))
-        "normal" -> WorkDeskChipStyle(Color(0xFFEAF2FF), SIPCoreColors.Primary)
-        "high" -> WorkDeskChipStyle(Color(0xFFFFF3E0), Color(0xFFE67700))
-        "critical",
-        "urgent" -> WorkDeskChipStyle(Color(0xFFFFEAEA), Color(0xFFD32F2F))
-        else -> WorkDeskChipStyle(Color(0xFFF0F4FA), SIPCoreColors.DarkBlue)
+@Composable
+fun WorkDeskSubHeader(
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .auroraGlass(RoundedCornerShape(14.dp), fillAlpha = 0.12f)
+                .auroraBounceClick { onBack() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                color = Color.White.copy(alpha = 0.64f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        trailing?.invoke()
     }
 }
+
+@Composable
+fun WorkDeskPriorityBadge(priority: String) {
+    val normalized = priority.trim().lowercase()
+    val accent = when {
+        normalized.contains("urgent") || normalized.contains("critical") -> AuroraColors.Rose
+        normalized.contains("high") -> AuroraColors.Amber
+        normalized.contains("low") -> AuroraColors.Mint
+        else -> AuroraColors.Cyan
+    }
+
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(accent.copy(alpha = 0.16f))
+            .border(1.dp, accent.copy(alpha = 0.36f), RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(accent)
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = priority.ifBlank { "Normal" },
+            color = accent,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+fun WorkDeskStatusPill(status: String) {
+    val normalized = status.trim().lowercase()
+    val accent = when {
+        normalized.contains("complete") || normalized.contains("done") || normalized.contains("approv") -> AuroraColors.Mint
+        normalized.contains("progress") || normalized.contains("active") -> AuroraColors.Cyan
+        normalized.contains("hold") || normalized.contains("pending") -> AuroraColors.Amber
+        normalized.contains("reject") || normalized.contains("cancel") || normalized.contains("overdue") -> AuroraColors.Rose
+        else -> AuroraColors.Violet
+    }
+
+    Text(
+        text = status.ifBlank { "Open" },
+        color = Color.White,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(
+                Brush.horizontalGradient(listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.16f)))
+            )
+            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    )
+}
+

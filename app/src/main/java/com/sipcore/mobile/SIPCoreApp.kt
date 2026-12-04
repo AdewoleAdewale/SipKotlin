@@ -403,10 +403,14 @@ fun SIPCoreApp(
                             onOpenMessages = onOpenMessages,
                             onOpenHistory = onOpenHistory,
                             onOpenProfile = onOpenProfile,
-                            onOpenSettings = {},
+                            onOpenSettings = onOpenSettings, // Wired instead of {}
                             onLogout = onLogout,
                             onOpenWorkDesk = onOpenWorkDesk,
-                            onOpenDrawer = onOpenDrawer
+                            onOpenDrawer = onOpenDrawer,
+                            onOpenEmail = onOpenEmail,
+                            onOpenMeetings = onOpenMeetings,
+                            unreadMessages = conversations.sumOf { it.unreadCount },
+                            missedCalls = callLogs.count { it.isMissed }
                         )
 
                     Screen.DialPad ->
@@ -984,589 +988,6 @@ private fun MinimizedActiveCallBar(
     }
 }
 
-@Composable
-fun SIPCoreDrawer(
-    state: SipUiState,
-    onOpenHome: () -> Unit,
-    onOpenWorkDesk: () -> Unit,
-    onOpenMeetings: () -> Unit,
-    onOpenEmail: () -> Unit,
-    onOpenProfile: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onLogout: () -> Unit,
-    content: @Composable (onOpenDrawer: () -> Unit) -> Unit
-) {
-    val drawerState = rememberDrawerState(
-        initialValue = DrawerValue.Closed
-    )
-
-    val scope = rememberCoroutineScope()
-
-    fun closeThen(action: () -> Unit) {
-        scope.launch {
-            drawerState.close()
-            action()
-        }
-    }
-
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        drawerContent = {
-            ModalDrawerSheet {
-
-                Spacer(Modifier.height(28.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(70.dp)
-                            .clip(CircleShape)
-                            .background(Color.White),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.sipcore_logo),
-                            contentDescription = "SIPCore Logo",
-                            modifier = Modifier.size(54.dp)
-                        )
-                    }
-
-                    Spacer(Modifier.width(14.dp))
-
-                    Column {
-                        Text(
-                            text = "SIPCore",
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = SIPCoreColors.Background
-                        )
-
-                        Text(
-                            text = "Business Softphone",
-                            color = SIPCoreColors.TextSecondary,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(20.dp))
-
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFFF4F7FC)
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp)
-                    ) {
-                        Text(
-                            text = "Extension",
-                            color = SIPCoreColors.TextSecondary,
-                            fontSize = 12.sp
-                        )
-
-                        Text(
-                            text = state.extension.ifBlank { "-" },
-                            color = SIPCoreColors.DarkBlue,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Spacer(Modifier.height(10.dp))
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (state.registered)
-                                            SIPCoreColors.Success
-                                        else
-                                            SIPCoreColors.Danger
-                                    )
-                            )
-
-                            Spacer(Modifier.width(8.dp))
-
-                            Text(
-                                text =
-                                    if (state.registered)
-                                        "Registered"
-                                    else
-                                        "Not Registered",
-                                color =
-                                    if (state.registered)
-                                        SIPCoreColors.Success
-                                    else
-                                        SIPCoreColors.Danger,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-
-                        if (
-                            state.status.isNotBlank() &&
-                            state.status != "Registered" &&
-                            state.status != "Not Registered"
-                        ) {
-                            Spacer(Modifier.height(6.dp))
-
-                            Text(
-                                text = state.status,
-                                color = SIPCoreColors.TextSecondary,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(18.dp))
-
-                NavigationDrawerItem(
-                    label = { Text("Home") },
-                    icon = { Icon(Icons.Default.Home, null) },
-                    selected = state.currentScreen == Screen.Home,
-                    onClick = {
-                        closeThen {
-                            onOpenHome()
-                        }
-                    }
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Email") },
-                    icon = { Icon(Icons.Default.Email, null) },
-                    selected = state.currentScreen == Screen.Email,
-                    onClick = {
-                        closeThen {
-                            onOpenEmail()
-                        }
-                    }
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Meetings") },
-                    icon = { Icon(Icons.Default.VideoCall, null) },
-                    selected =
-                        state.currentScreen == Screen.MeetingHome ||
-                                state.currentScreen == Screen.MeetingCreate ||
-                                state.currentScreen == Screen.MeetingDetail,
-                    onClick = {
-                        closeThen {
-                            onOpenMeetings()
-                        }
-                    }
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("WorkDesk") },
-                    icon = { Icon(Icons.Default.Assignment, null) },
-                    selected = state.currentScreen == Screen.WorkDesk || state.currentScreen == Screen.WorkDeskTask || state.currentScreen == Screen.WorkDeskCreateTask || state.currentScreen == Screen.WorkDeskApprovals || state.currentScreen == Screen.WorkDeskEditTask,
-                    onClick = {
-                        closeThen {
-                            onOpenWorkDesk()
-                        }
-                    }
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Profile") },
-                    icon = { Icon(Icons.Default.Person, null) },
-                    selected = false,
-                    onClick = {
-                        closeThen {
-                            onOpenProfile()
-                        }
-                    }
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Settings") },
-                    icon = { Icon(Icons.Default.Settings, null) },
-                    selected = false,
-                    onClick = {
-                        closeThen {
-                            onOpenSettings()
-                        }
-                    }
-                )
-
-                Spacer(Modifier.weight(1f))
-
-                Divider()
-
-                NavigationDrawerItem(
-                    label = { Text("Logout") },
-                    icon = { Icon(Icons.Default.Logout, null) },
-                    selected = false,
-                    onClick = {
-                        closeThen {
-                            onLogout()
-                        }
-                    }
-                )
-
-                Spacer(Modifier.height(18.dp))
-            }
-        }
-    ) {
-        content {
-            scope.launch {
-                drawerState.open()
-            }
-        }
-    }
-}
-
-@Composable
-fun LoginScreen(
-    state: SipUiState,
-    isLoggingIn: Boolean = false,
-    onLogin: (String, String, String) -> Unit
-) {
-    val domain = "4.206.202.181:5083"
-
-    var extension by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = SIPCoreColors.TextPrimary,
-        unfocusedTextColor = SIPCoreColors.TextPrimary,
-        focusedPlaceholderColor = SIPCoreColors.TextSecondary,
-        unfocusedPlaceholderColor = SIPCoreColors.TextSecondary,
-        focusedBorderColor = SIPCoreColors.Primary,
-        unfocusedBorderColor = SIPCoreColors.Border,
-        cursorColor = SIPCoreColors.Primary
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SIPCoreColors.Background)
-            .padding(28.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier = Modifier
-                .size(120.dp)
-                .clip(RoundedCornerShape(34.dp))
-                .background(SIPCoreColors.Primary.copy(alpha = 0.10f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.sipcore_logo),
-                contentDescription = "SIPCore Logo",
-                modifier = Modifier.size(82.dp)
-            )
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        Text(
-            text = "Enterprise Secure Communications",
-            color = SIPCoreColors.TextSecondary,
-            fontSize = 15.sp
-        )
-
-        Spacer(Modifier.height(38.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(6.dp)
-        ) {
-            Column(modifier = Modifier.padding(24.dp)) {
-                Text(
-                    text = "Sign in",
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SIPCoreColors.DarkBlue
-                )
-
-                Spacer(Modifier.height(20.dp))
-
-                OutlinedTextField(
-                    value = extension,
-                    onValueChange = { extension = it },
-                    label = { Text("Extension") },
-                    placeholder = { Text("e.g. 1001") },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.Person,
-                            contentDescription = null,
-                            tint = SIPCoreColors.Primary
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
-                    colors = fieldColors
-                )
-
-                Spacer(Modifier.height(16.dp))
-
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password") },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = SIPCoreColors.Primary
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
-                    visualTransformation = PasswordVisualTransformation(),
-                    colors = fieldColors
-                )
-
-                Spacer(Modifier.height(26.dp))
-
-                Button(
-                    enabled = !isLoggingIn,
-                    onClick = {
-                        if (!isLoggingIn) {
-                            onLogin(extension.trim(), password.trim(), domain)
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(58.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = SIPCoreColors.Primary
-                    )
-                ) {
-                    Text(
-                        text = if (isLoggingIn) "Registering..." else "Login",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White
-                    )
-                }
-
-                Spacer(Modifier.height(18.dp))
-
-                Text(
-                    text = state.status,
-                    color = SIPCoreColors.TextPrimary,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                    fontSize = 14.sp
-                )
-            }
-        }
-
-        Spacer(Modifier.height(36.dp))
-
-        Text(
-            text = "Powered by Softworks LLC",
-            color = SIPCoreColors.TextSecondary.copy(alpha = 0.9f),
-            fontSize = 13.sp
-        )
-    }
-}
-
-@Composable
-fun HomeScreen(
-    state: SipUiState,
-    onOpenDialer: () -> Unit,
-    onOpenContacts: () -> Unit,
-    onOpenMessages: () -> Unit,
-    onOpenHistory: () -> Unit,
-    onOpenProfile: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onLogout: () -> Unit,
-    onOpenWorkDesk: () -> Unit,
-    onOpenDrawer: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        SIPCoreColors.Background,
-                        Color(0xFFF4FDFF)
-                    )
-                )
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        SipCoreHeader(onOpenDrawer = onOpenDrawer)
-
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
-                top = 20.dp,
-                bottom = 24.dp
-            )
-        ) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .size(130.dp)
-                        .shadow(10.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(Color.White),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.sipcore_logo),
-                        contentDescription = "SIPCore Logo",
-                        modifier = Modifier.size(90.dp)
-                    )
-                }
-
-                Spacer(Modifier.height(18.dp))
-
-                Text(
-                    text = "Enterprise Secure Communications",
-                    color = SIPCoreColors.DarkBlue,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                Text(
-                    text = "Secure calling, messaging and collaboration for modern enterprises.",
-                    color = SIPCoreColors.TextSecondary,
-                    fontSize = 14.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
-                Spacer(Modifier.height(24.dp))
-            }
-
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            onOpenWorkDesk()
-                        },
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = SIPCoreColors.Primary
-                    ),
-                    elevation = CardDefaults.cardElevation(6.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(22.dp)
-                    ) {
-                        Text(
-                            text = "WorkDesk",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp
-                        )
-
-                        Spacer(Modifier.height(8.dp))
-
-                        Text(
-                            text = "Tasks, approvals, checklists and team collaboration",
-                            color = Color.White.copy(alpha = 0.9f),
-                            fontSize = 14.sp
-                        )
-
-                        Spacer(Modifier.height(14.dp))
-
-                        Text(
-                            text = "Open Workspace →",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(20.dp))
-            }
-
-            item {
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = Color.White
-                    ),
-                    elevation = CardDefaults.cardElevation(4.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "Version 1.0.0",
-                            color = SIPCoreColors.Primary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
-
-                        Spacer(Modifier.height(12.dp))
-
-                        Divider()
-
-                        Spacer(Modifier.height(10.dp))
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Language,
-                                contentDescription = null,
-                                tint = SIPCoreColors.Primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-
-                            Spacer(Modifier.width(8.dp))
-
-                            Text(
-                                text = "https://sipcore.org",
-                                color = SIPCoreColors.Primary,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 14.sp
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        SIPCoreBottomNav(
-            selected = Screen.Home,
-            onOpenDialer = onOpenDialer,
-            onOpenContacts = onOpenContacts,
-            onOpenMessages = onOpenMessages,
-            onOpenHistory = onOpenHistory
-        )
-    }
-}
 
 @Composable
 fun DialPadScreen(
@@ -2067,9 +1488,7 @@ fun ActiveCallScreen(
     state: SipUiState,
     contacts: List<ContactUi>,
     phoneContacts: List<PhoneContactUi>,
-    resolvedExtensions:
-    Map<String, ResolveExtensionResponse> =
-        emptyMap(),
+    resolvedExtensions: Map<String, ResolveExtensionResponse> = emptyMap(),
     onHangup: () -> Unit,
     onMute: (Boolean) -> Unit,
     onHold: (Boolean) -> Unit,
@@ -2087,91 +1506,42 @@ fun ActiveCallScreen(
     var searchContact by remember { mutableStateOf("") }
     var participantsExpanded by remember { mutableStateOf(false) }
 
-    val filteredContacts =
-        remember(contacts, searchContact, state.conferenceParticipants) {
-            contacts
-                .filter { contact ->
-                    contact.extension.contains(searchContact, ignoreCase = true) ||
-                            contact.displayName.contains(searchContact, ignoreCase = true) ||
-                            contact.companyName.contains(searchContact, ignoreCase = true)
-                }
-                .filterNot { contact ->
-                    state.conferenceParticipants.any { participant ->
-                        participant.contains(contact.extension, ignoreCase = true)
-                    }
-                }
-        }
+    val filteredContacts = remember(contacts, searchContact, state.conferenceParticipants) {
+        contacts
+            .filter { c ->
+                c.extension.contains(searchContact, ignoreCase = true) ||
+                        c.displayName.contains(searchContact, ignoreCase = true) ||
+                        c.companyName.contains(searchContact, ignoreCase = true)
+            }
+            .filterNot { c ->
+                state.conferenceParticipants.any { p -> p.contains(c.extension, ignoreCase = true) }
+            }
+    }
 
-    val rawActiveExtension =
-        PhonebookNameResolver.dialableNumber(state.activeNumber)
+    val rawActiveExtension = PhonebookNameResolver.dialableNumber(state.activeNumber)
+    val savedActiveContact = contacts.firstOrNull { it.extension.equals(rawActiveExtension, ignoreCase = true) }
+    val resolvedActiveContact = resolvedExtensions[rawActiveExtension.lowercase()]
+    val phonebookActiveName = PhonebookNameResolver.findName(rawActiveExtension, phoneContacts)
 
-    val savedActiveContact =
-        contacts.firstOrNull {
-            it.extension.equals(
-                rawActiveExtension,
-                ignoreCase = true
-            )
-        }
-
-    val resolvedActiveContact =
-        resolvedExtensions[
-            rawActiveExtension.lowercase()
-        ]
-
-    val phonebookActiveName =
-        PhonebookNameResolver.findName(
-            rawActiveExtension,
-            phoneContacts
-        )
-
-    val activeName =
-        savedActiveContact
-            ?.displayName
-            ?.trim()
-            ?.ifBlank { null }
-            ?: phonebookActiveName
-            ?: resolvedActiveContact
-                ?.name
-                ?.trim()
-                ?.ifBlank { null }
-            ?: state.activeNumber
-                .substringBefore("(")
-                .trim()
-                .ifBlank {
-                    "Unknown Caller"
-                }
-
-    val activeExtension =
-        rawActiveExtension
+    val activeName = savedActiveContact?.displayName?.trim()?.ifBlank { null }
+        ?: phonebookActiveName
+        ?: resolvedActiveContact?.name?.trim()?.ifBlank { null }
+        ?: state.activeNumber.substringBefore("(").trim().ifBlank { "Unknown Caller" }
 
     val visibleParticipants =
-        if (participantsExpanded) {
-            state.conferenceParticipants
-        } else {
-            state.conferenceParticipants.take(4)
-        }
-
-    val hiddenParticipantCount =
-        (state.conferenceParticipants.size - visibleParticipants.size)
-            .coerceAtLeast(0)
+        if (participantsExpanded) state.conferenceParticipants else state.conferenceParticipants.take(4)
+    val hiddenParticipantCount = (state.conferenceParticipants.size - visibleParticipants.size).coerceAtLeast(0)
 
     Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(SIPCoreColors.DarkBlue)
-                .statusBarsPadding()
-                .navigationBarsPadding()
+        modifier = Modifier
+            .fillMaxSize()
+            .auroraFullCanvas()
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding =
-                PaddingValues(
-                    start = 18.dp,
-                    end = 18.dp,
-                    top = 10.dp,
-                    bottom = 128.dp
-                ),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 132.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             item {
@@ -2183,188 +1553,154 @@ fun ActiveCallScreen(
             }
 
             item {
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(22.dp))
 
                 Box(
-                    modifier =
-                        Modifier
-                            .size(88.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f)),
+                    modifier = Modifier
+                        .size(96.dp)
+                        .shadow(22.dp, CircleShape, ambientColor = AuroraColors.Cyan, spotColor = AuroraColors.Violet)
+                        .clip(CircleShape)
+                        .background(Color.White),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         painter = painterResource(R.drawable.sipcore_logo),
                         contentDescription = "SIPCore",
-                        modifier = Modifier.size(58.dp)
+                        modifier = Modifier.size(62.dp)
                     )
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
 
                 Text(
                     text = activeName,
                     color = Color.White,
                     fontSize = 27.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
                 )
-
-                if (activeExtension.isNotBlank()) {
-                    Spacer(Modifier.height(3.dp))
-
-                    Text(
-                        text = "Ext. $activeExtension",
-                        color = Color.White.copy(alpha = 0.68f),
-                        fontSize = 15.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
 
                 Spacer(Modifier.height(8.dp))
 
-                Text(
-                    text = formatDuration(state.callDurationSeconds),
-                    color = Color.White.copy(alpha = 0.86f),
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (rawActiveExtension.isNotBlank()) {
+                        AuroraGlassChip(text = "Ext. $rawActiveExtension", accent = AuroraColors.Cyan)
+                    }
+                    AuroraGlassChip(
+                        text = formatDuration(state.callDurationSeconds),
+                        accent = if (held) AuroraColors.Amber else AuroraColors.Mint,
+                        showDot = true
+                    )
+                }
             }
 
             if (state.conferenceParticipants.isNotEmpty()) {
                 item {
-                    Spacer(Modifier.height(18.dp))
-
+                    Spacer(Modifier.height(20.dp))
                     ConferenceParticipantSection(
                         participants = visibleParticipants,
                         totalCount = state.conferenceParticipants.size,
                         hiddenCount = hiddenParticipantCount,
                         expanded = participantsExpanded,
                         contacts = contacts,
-                        onToggleExpanded = {
-                            participantsExpanded = !participantsExpanded
-                        },
+                        onToggleExpanded = { participantsExpanded = !participantsExpanded },
                         onRemoveParticipant = onRemoveConferenceParticipant
                     )
                 }
             }
 
             item {
-                Spacer(Modifier.height(20.dp))
-
-                ActiveCallControls(
-                    muted = muted,
-                    held = held,
-                    speaker = speaker,
-                    dialpadVisible = showDialpad,
-                    onToggleMute = {
-                        muted = !muted
-                        onMute(muted)
-                    },
-                    onToggleSpeaker = {
-                        speaker = !speaker
-                        onSpeaker(speaker)
-                    },
-                    onToggleHold = {
-                        held = !held
-                        onHold(held)
-                    },
-                    onToggleDialpad = {
-                        showDialpad = !showDialpad
-                    }
-                )
+                Spacer(Modifier.height(24.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .auroraGlass(RoundedCornerShape(26.dp), fillAlpha = 0.07f)
+                        .padding(vertical = 20.dp, horizontal = 12.dp)
+                ) {
+                    ActiveCallControls(
+                        muted = muted,
+                        held = held,
+                        speaker = speaker,
+                        dialpadVisible = showDialpad,
+                        onToggleMute = {
+                            muted = !muted
+                            onMute(muted)
+                        },
+                        onToggleSpeaker = {
+                            speaker = !speaker
+                            onSpeaker(speaker)
+                        },
+                        onToggleHold = {
+                            held = !held
+                            onHold(held)
+                        },
+                        onToggleDialpad = { showDialpad = !showDialpad }
+                    )
+                }
             }
 
             if (showDialpad) {
                 item {
-                    Spacer(Modifier.height(18.dp))
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
-                        colors =
-                            CardDefaults.cardColors(
-                                containerColor = Color.White.copy(alpha = 0.08f)
-                            )
+                    Spacer(Modifier.height(16.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .auroraGlass(RoundedCornerShape(24.dp), fillAlpha = 0.08f)
+                            .padding(16.dp)
                     ) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp)
-                        ) {
-                            DtmfDialpad(
-                                onDigitPressed = onSendDtmf
-                            )
-                        }
+                        DtmfDialpad(onDigitPressed = onSendDtmf)
                     }
                 }
             }
 
             item {
                 Spacer(Modifier.height(18.dp))
-
-                Button(
-                    onClick = {
-                        showContactPicker = true
-                    },
+                AuroraGradientButton(
+                    text = "Add conference participant",
+                    icon = Icons.Default.PersonAdd,
+                    onClick = { showContactPicker = true },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = SIPCoreColors.Primary
-                        )
-                ) {
-                    Icon(
-                        Icons.Default.PersonAdd,
-                        contentDescription = null,
-                        tint = Color.White
-                    )
-
-                    Spacer(Modifier.width(8.dp))
-
-                    Text(
-                        text = "Add conference participant",
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                    height = 52.dp
+                )
             }
         }
 
+        // Floating crimson hangup dock
         Box(
-            modifier =
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(SIPCoreColors.DarkBlue)
-                    .padding(horizontal = 18.dp, vertical = 18.dp),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, AuroraColors.Ink.copy(alpha = 0.94f), AuroraColors.Ink)
+                    )
+                )
+                .padding(horizontal = 18.dp, vertical = 18.dp),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
-                modifier =
-                    Modifier
-                        .size(72.dp)
-                        .clickable {
-                            onHangup()
-                        },
-                shape = CircleShape,
-                color = SIPCoreColors.Danger
+            Box(
+                modifier = Modifier
+                    .size(74.dp)
+                    .shadow(20.dp, CircleShape, ambientColor = AuroraColors.DangerBright, spotColor = AuroraColors.DangerBright)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFDC2626))))
+                    .auroraBounceClick { onHangup() },
+                contentAlignment = Alignment.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Default.CallEnd,
-                        contentDescription = "End call",
-                        tint = Color.White,
-                        modifier = Modifier.size(34.dp)
-                    )
-                }
+                Icon(
+                    Icons.Default.CallEnd,
+                    contentDescription = "End call",
+                    tint = Color.White,
+                    modifier = Modifier.size(34.dp)
+                )
             }
         }
     }
@@ -2375,65 +1711,38 @@ fun ActiveCallScreen(
                 showContactPicker = false
                 searchContact = ""
             },
+            shape = RoundedCornerShape(26.dp),
+            containerColor = Color.White,
             title = {
-                Text("Add Conference Participant")
+                Text("Add Conference Participant", fontWeight = FontWeight.Bold, color = AuroraColors.Navy)
             },
             text = {
                 Column {
                     OutlinedTextField(
                         value = searchContact,
-                        onValueChange = {
-                            searchContact = it
-                        },
-                        placeholder = {
-                            Text("Search name, extension or company")
-                        },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Default.Search,
-                                contentDescription = null
-                            )
-                        },
+                        onValueChange = { searchContact = it },
+                        placeholder = { Text("Search name, extension or company") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         trailingIcon = {
                             if (searchContact.isNotBlank()) {
-                                IconButton(
-                                    onClick = {
-                                        searchContact = ""
-                                    }
-                                ) {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = "Clear search"
-                                    )
+                                IconButton(onClick = { searchContact = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear search")
                                 }
                             }
                         },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        textStyle =
-                            TextStyle(
-                                color = SIPCoreColors.TextPrimary,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Medium
-                            ),
-                        colors =
-                            OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = SIPCoreColors.TextPrimary,
-                                unfocusedTextColor = SIPCoreColors.TextPrimary,
-                                focusedPlaceholderColor = SIPCoreColors.TextSecondary,
-                                unfocusedPlaceholderColor = SIPCoreColors.TextSecondary,
-                                focusedBorderColor = SIPCoreColors.Primary,
-                                unfocusedBorderColor = SIPCoreColors.Border,
-                                cursorColor = SIPCoreColors.Primary
-                            )
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = AuroraColors.ElectricBlue,
+                            unfocusedBorderColor = SIPCoreColors.Border,
+                            cursorColor = AuroraColors.ElectricBlue
+                        )
                     )
 
                     Spacer(Modifier.height(12.dp))
 
-                    LazyColumn(
-                        modifier = Modifier.heightIn(max = 380.dp)
-                    ) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
                         if (filteredContacts.isEmpty()) {
                             item {
                                 Text(
@@ -2446,67 +1755,45 @@ fun ActiveCallScreen(
 
                         items(
                             items = filteredContacts,
-                            key = { contact ->
-                                "${contact.companyName}_${contact.extension}"
-                            }
+                            key = { "${it.companyName}_${it.extension}" }
                         ) { contact ->
                             Row(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            onAddConference(contact.extension)
-                                            showContactPicker = false
-                                            searchContact = ""
-                                        }
-                                        .padding(vertical = 11.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        onAddConference(contact.extension)
+                                        showContactPicker = false
+                                        searchContact = ""
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                ParticipantAvatar(
-                                    name = contact.displayName.ifBlank {
-                                        contact.extension
-                                    },
-                                    online = contact.isOnline,
-                                    size = 44
+                                ContactAvatar(
+                                    displayName = contact.displayName.ifBlank { contact.extension },
+                                    isOnline = contact.isOnline
                                 )
-
                                 Spacer(Modifier.width(12.dp))
-
-                                Column(
-                                    modifier = Modifier.weight(1f)
-                                ) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text =
-                                            contact.displayName.ifBlank {
-                                                contact.extension
-                                            },
+                                        text = contact.displayName.ifBlank { contact.extension },
                                         fontWeight = FontWeight.Bold,
                                         color = SIPCoreColors.TextPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-
                                     Text(
-                                        text =
-                                            buildString {
-                                                append("Ext. ${contact.extension}")
-
-                                                if (contact.companyName.isNotBlank()) {
-                                                    append(" • ${contact.companyName}")
-                                                }
-                                            },
+                                        text = buildString {
+                                            append("Ext. ${contact.extension}")
+                                            if (contact.companyName.isNotBlank()) append(" • ${contact.companyName}")
+                                        },
                                         color = SIPCoreColors.TextSecondary,
-                                        fontSize = 13.sp,
+                                        fontSize = 12.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-
-                                Icon(
-                                    Icons.Default.Add,
-                                    contentDescription = "Add participant",
-                                    tint = SIPCoreColors.Primary
-                                )
+                                Icon(Icons.Default.Add, contentDescription = "Add", tint = AuroraColors.ElectricBlue)
                             }
                         }
                     }
@@ -2514,19 +1801,14 @@ fun ActiveCallScreen(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(
-                    onClick = {
-                        showContactPicker = false
-                        searchContact = ""
-                    }
-                ) {
-                    Text("Close")
-                }
+                TextButton(onClick = {
+                    showContactPicker = false
+                    searchContact = ""
+                }) { Text("Close") }
             }
         )
     }
 }
-
 @Composable
 private fun ActiveCallTopBar(
     status: String,
@@ -2534,46 +1816,38 @@ private fun ActiveCallTopBar(
     onMinimize: () -> Unit
 ) {
     Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color.White.copy(alpha = 0.08f))
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .auroraGlass(RoundedCornerShape(20.dp), fillAlpha = 0.08f)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
+        AuroraPulseDot(color = AuroraColors.Mint, size = 8)
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = status.ifBlank { "Call in progress" },
                 color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
             )
-
             Text(
-                text = duration,
-                color = Color.White.copy(alpha = 0.68f),
-                fontSize = 12.sp
+                text = "HD Encrypted • $duration",
+                color = Color.White.copy(alpha = 0.62f),
+                fontSize = 11.sp
             )
         }
-
-        TextButton(
-            onClick = onMinimize
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.10f))
+                .auroraBounceClick { onMinimize() }
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                Icons.Default.KeyboardArrowDown,
-                contentDescription = "Minimize call",
-                tint = Color.White
-            )
-
-            Spacer(Modifier.width(4.dp))
-
-            Text(
-                text = "Minimize",
-                color = Color.White
-            )
+            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Minimize", tint = Color.White, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(3.dp))
+            Text("Minimize", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -2642,204 +1916,131 @@ private fun ConferenceParticipantSection(
     onToggleExpanded: () -> Unit,
     onRemoveParticipant: (String) -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor = Color.White.copy(alpha = 0.09f)
-            )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .auroraGlass(RoundedCornerShape(24.dp), fillAlpha = 0.08f)
+            .padding(14.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
+            AuroraSectionHeader(
+                title = "Conference",
+                subtitle = "$totalCount participant${if (totalCount == 1) "" else "s"}",
+                darkSurface = true,
+                modifier = Modifier.weight(1f)
+            )
+
+            if (totalCount > 4) {
+                TextButton(onClick = onToggleExpanded) {
                     Text(
-                        text = "Conference",
-                        color = Color.White,
-                        fontSize = 15.sp,
+                        text = if (expanded) "Less" else "+$hiddenCount",
+                        color = AuroraColors.Cyan,
                         fontWeight = FontWeight.Bold
                     )
-
-                    Text(
-                        text = "$totalCount participant${if (totalCount == 1) "" else "s"}",
-                        color = Color.White.copy(alpha = 0.62f),
-                        fontSize = 12.sp
-                    )
-                }
-
-                if (totalCount > 4) {
-                    TextButton(
-                        onClick = onToggleExpanded
-                    ) {
-                        Text(
-                            text =
-                                if (expanded) {
-                                    "Show less"
-                                } else {
-                                    "+$hiddenCount more"
-                                },
-                            color = Color.White
-                        )
-
-                        Icon(
-                            imageVector =
-                                if (expanded) {
-                                    Icons.Default.ExpandLess
-                                } else {
-                                    Icons.Default.ExpandMore
-                                },
-                            contentDescription = null,
-                            tint = Color.White
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(
-                            min = 118.dp,
-                            max =
-                                if (expanded) {
-                                    360.dp
-                                } else {
-                                    250.dp
-                                }
-                        ),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                userScrollEnabled = expanded
-            ) {
-                items(
-                    items = participants,
-                    key = { participant -> participant }
-                ) { participant ->
-                    ConferenceParticipantCard(
-                        participant = participant,
-                        contact =
-                            contacts.firstOrNull { contact ->
-                                participant.contains(
-                                    contact.extension,
-                                    ignoreCase = true
-                                )
-                            },
-                        onRemove = {
-                            onRemoveParticipant(participant)
-                        }
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        tint = AuroraColors.Cyan
                     )
                 }
             }
         }
+
+        Spacer(Modifier.height(10.dp))
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 118.dp, max = if (expanded) 360.dp else 250.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            userScrollEnabled = expanded
+        ) {
+            items(items = participants, key = { it }) { participant ->
+                ConferenceParticipantCard(
+                    participant = participant,
+                    contact = contacts.firstOrNull { participant.contains(it.extension, ignoreCase = true) },
+                    onRemove = { onRemoveParticipant(participant) }
+                )
+            }
+        }
     }
 }
-
 @Composable
 private fun ConferenceParticipantCard(
     participant: String,
     contact: ContactUi?,
     onRemove: () -> Unit
 ) {
-    val participantName =
-        contact?.displayName
-            ?.takeIf { it.isNotBlank() }
-            ?: participant.substringBefore("(").trim().ifBlank {
-                participant
-            }
+    val participantName = contact?.displayName?.takeIf { it.isNotBlank() }
+        ?: participant.substringBefore("(").trim().ifBlank { participant }
+    val participantExtension = contact?.extension?.takeIf { it.isNotBlank() }
+        ?: participant.substringAfter("(", "").substringBefore(")", "").trim()
 
-    val participantExtension =
-        contact?.extension
-            ?.takeIf { it.isNotBlank() }
-            ?: participant
-                .substringAfter("(", "")
-                .substringBefore(")", "")
-                .trim()
-
-    Surface(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(1.18f),
-        shape = RoundedCornerShape(18.dp),
-        color = Color.White.copy(alpha = 0.08f)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1.16f)
+            .auroraGlass(RoundedCornerShape(18.dp), fillAlpha = 0.09f)
+            .padding(10.dp)
     ) {
         Box(
-            modifier = Modifier.padding(10.dp)
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(AuroraColors.Rose.copy(alpha = 0.18f))
+                .auroraBounceClick { onRemove() },
+            contentAlignment = Alignment.Center
         ) {
-            IconButton(
-                onClick = onRemove,
-                modifier =
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .size(30.dp)
-            ) {
-                Icon(
-                    Icons.Default.CallEnd,
-                    contentDescription = "Remove $participantName",
-                    tint = SIPCoreColors.Danger,
-                    modifier = Modifier.size(18.dp)
+            Icon(
+                Icons.Default.CallEnd,
+                contentDescription = "Remove $participantName",
+                tint = AuroraColors.Rose,
+                modifier = Modifier.size(15.dp)
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            ParticipantAvatar(name = participantName, online = true, size = 44)
+            Spacer(Modifier.height(7.dp))
+            Text(
+                text = participantName,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (participantExtension.isNotBlank()) {
+                Text(
+                    text = "Ext. $participantExtension",
+                    color = Color.White.copy(alpha = 0.60f),
+                    fontSize = 11.sp,
+                    maxLines = 1
                 )
             }
-
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(top = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                ParticipantAvatar(
-                    name = participantName,
-                    online = true,
-                    size = 44
-                )
-
-                Spacer(Modifier.height(7.dp))
-
-                Text(
-                    text = participantName,
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (participantExtension.isNotBlank()) {
-                    Text(
-                        text = "Ext. $participantExtension",
-                        color = Color.White.copy(alpha = 0.60f),
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Text(
-                    text = "Connected",
-                    color = SIPCoreColors.Success,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            Text(
+                text = "Connected",
+                color = AuroraColors.Mint,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }
-
 @Composable
 private fun ParticipantAvatar(
     name: String,
@@ -2890,9 +2091,7 @@ private fun ParticipantAvatar(
 
 
 @Composable
-fun DtmfDialpad(
-    onDigitPressed: (String) -> Unit
-) {
+fun DtmfDialpad(onDigitPressed: (String) -> Unit) {
     val rows = listOf(
         listOf("1", "2", "3"),
         listOf("4", "5", "6"),
@@ -2902,7 +2101,8 @@ fun DtmfDialpad(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         rows.forEach { row ->
             Row(
@@ -2913,24 +2113,19 @@ fun DtmfDialpad(
                     Box(
                         modifier = Modifier
                             .size(62.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .clickable {
-                                onDigitPressed(digit)
-                            },
+                            .auroraGlass(CircleShape, fillAlpha = 0.12f)
+                            .auroraBounceClick { onDigitPressed(digit) },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = digit,
                             color = Color.White,
-                            fontSize = 26.sp,
+                            fontSize = 24.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
-
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -6607,237 +5802,219 @@ fun ProfileScreen(
     onBack: () -> Unit,
     onLogout: () -> Unit,
     onOpenDrawer: () -> Unit = {}
-)  {
-    val extension =
-        state.extension.ifBlank { "Not logged in" }
+) {
+    val extension = state.extension.ifBlank { "Not logged in" }
+    val companyName = state.companyName.ifBlank { "No company assigned" }
+    val displayName = state.displayName.ifBlank { "SIPCore User" }
 
-    val companyName =
-        state.companyName.ifBlank { "No company assigned" }
+    val initials = remember(displayName, extension) {
+        displayName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.take(2)
+            .joinToString("") { it.take(1).uppercase() }
+            .ifBlank { extension.takeLast(2).ifBlank { "SC" } }
+    }
 
-    val displayName =
-        state.displayName.ifBlank { "SIPCore User" }
+    val creatorRecord = creators.firstOrNull {
+        it.extensionNumber.trim().equals(state.extension.trim(), ignoreCase = true)
+    }
 
-    val creatorRecord =
-        creators.firstOrNull {
-            it.extensionNumber.trim()
-                .equals(state.extension.trim(), ignoreCase = true)
-        }
-
-    val workDeskAccess =
-        when {
-            creatorRecord?.isActive == true &&
-                    creatorRecord.canCreateTasks -> {
-                "Creator"
-            }
-
-            state.companyId > 0 -> {
-                "Self Task Only"
-            }
-
-            else -> {
-                "No WorkDesk Access"
-            }
-        }
+    val workDeskAccess = when {
+        creatorRecord?.isActive == true && creatorRecord.canCreateTasks -> "Creator"
+        state.companyId > 0 -> "Self Task Only"
+        else -> "No WorkDesk Access"
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(SIPCoreColors.Background)
+            .verticalScroll(rememberScrollState())
     ) {
-        SipCoreHeader(onOpenDrawer = onOpenDrawer)
-
+        // ================= AURORA IDENTITY HERO =================
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .fillMaxWidth()
+                .auroraHeroSurface(bottomCorner = 36.dp)
+                .statusBarsPadding()
                 .padding(horizontal = 20.dp)
-                .padding(top = 22.dp, bottom = 30.dp)
+                .padding(top = 14.dp, bottom = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = "Profile",
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold,
-                color = SIPCoreColors.DarkBlue
-            )
-
-            Spacer(Modifier.height(6.dp))
-
-            Text(
-                text = "Manage your SIPCore identity and account information.",
-                fontSize = 14.sp,
-                color = SIPCoreColors.TextSecondary
-            )
-
-            Spacer(Modifier.height(22.dp))
-
-            Card(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = SIPCoreColors.Primary
-                ),
-                elevation = CardDefaults.cardElevation(4.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .size(42.dp)
+                        .auroraGlass(RoundedCornerShape(14.dp), fillAlpha = 0.12f)
+                        .auroraBounceClick { onOpenDrawer() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(96.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.18f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = extension
-                                .takeLast(2)
-                                .ifBlank { "SC" },
-                            color = Color.White,
-                            fontSize = 34.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-
-                    Text(
-                        text = displayName,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-
-                    Spacer(Modifier.height(4.dp))
-
-                    Text(
-                        text = "Extension $extension",
-                        fontSize = 15.sp,
-                        color = Color.White.copy(alpha = 0.85f)
-                    )
-
-                    Spacer(Modifier.height(12.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = Color.White.copy(alpha = 0.16f)
-                    ) {
-                        Text(
-                            text = companyName,
-                            modifier = Modifier.padding(
-                                horizontal = 14.dp,
-                                vertical = 7.dp
-                            ),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
-                    }
+                    Icon(Icons.Default.Menu, contentDescription = "Menu", tint = Color.White)
                 }
+
+                Spacer(Modifier.weight(1f))
+
+                Text(
+                    text = "Profile",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(Modifier.weight(1f))
+
+                AuroraGlassChip(
+                    text = if (state.registered) "Online" else "Offline",
+                    accent = if (state.registered) AuroraColors.Mint else AuroraColors.Rose,
+                    showDot = true
+                )
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(24.dp))
 
+            Box(
+                modifier = Modifier
+                    .size(96.dp)
+                    .shadow(20.dp, CircleShape, ambientColor = AuroraColors.Cyan, spotColor = AuroraColors.Violet)
+                    .clip(CircleShape)
+                    .background(AuroraGradients.Brand),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = initials,
+                    color = Color.White,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            Text(
+                text = displayName,
+                color = Color.White,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AuroraGlassChip(text = "Ext. $extension", accent = AuroraColors.Cyan)
+                AuroraGlassChip(text = companyName, accent = AuroraColors.Violet)
+            }
+        }
+
+        // ================= METADATA CARDS =================
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(3.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp)
-                ) {
-                    Text(
-                        text = "Account Information",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SIPCoreColors.DarkBlue
-                    )
-
-                    Spacer(Modifier.height(14.dp))
-
-                    ProfileInfoRow("Name", displayName)
+                Column(modifier = Modifier.padding(20.dp)) {
+                    AuroraSectionHeader(title = "Account Information")
+                    Spacer(Modifier.height(12.dp))
+                    ProfileInfoRow("Display Name", displayName)
+                    HorizontalDivider(color = Color(0xFFF1F5F9))
                     ProfileInfoRow("Extension", extension)
+                    HorizontalDivider(color = Color(0xFFF1F5F9))
                     ProfileInfoRow("Company", companyName)
+                    HorizontalDivider(color = Color(0xFFF1F5F9))
                     ProfileInfoRow("Domain", "softworks-us.net")
-                    ProfileInfoRow("Status", state.status.ifBlank { "Unknown" })
+                    HorizontalDivider(color = Color(0xFFF1F5F9))
+                    ProfileInfoRow("Registration", state.status.ifBlank { "Unknown" })
+                    HorizontalDivider(color = Color(0xFFF1F5F9))
                     ProfileInfoRow("Product", "SIPCore Softphone")
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
-
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(2.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp)
-                ) {
-                    Text(
-                        text = "Workspace",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SIPCoreColors.DarkBlue
-                    )
-
-                    Spacer(Modifier.height(14.dp))
-
-                    ProfileInfoRow(
-                        "WorkDesk Access",
-                        workDeskAccess
-                    )
+                Column(modifier = Modifier.padding(20.dp)) {
+                    AuroraSectionHeader(title = "Workspace Permissions")
+                    Spacer(Modifier.height(12.dp))
+                    ProfileInfoRow("WorkDesk Access", workDeskAccess)
                 }
             }
 
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(4.dp))
 
-            Button(
+            AuroraGradientButton(
+                text = "Back to Dialer",
+                icon = Icons.Default.Dialpad,
                 onClick = onBack,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = SIPCoreColors.Primary,
-                    contentColor = Color.White
-                )
-            ) {
-                Text(
-                    text = "Back to Dialer",
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
+                modifier = Modifier.fillMaxWidth(),
+                height = 54.dp
+            )
 
             OutlinedButton(
                 onClick = onLogout,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = SIPCoreColors.Danger
-                ),
-                border = BorderStroke(
-                    1.dp,
-                    SIPCoreColors.Danger
-                )
+                    .height(54.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = SIPCoreColors.Danger),
+                border = BorderStroke(1.2.dp, SIPCoreColors.Danger.copy(alpha = 0.65f))
             ) {
-                Text(
-                    text = "Logout",
-                    color = SIPCoreColors.Danger,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Icon(Icons.Default.Logout, contentDescription = null, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Sign Out", fontWeight = FontWeight.Bold)
             }
         }
     }
 }
+@Composable
+private fun ContactsSourcePill(
+    title: String,
+    count: Int,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                if (selected) AuroraGradients.Brand
+                else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+            )
+            .auroraBounceClick { onClick() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (selected) Color.White else Color.White.copy(alpha = 0.65f),
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            text = "$title ($count)",
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontSize = 13.sp,
+            maxLines = 1
+        )
+    }
+}
+
 
 @Composable
 fun ProfileInfoRow(
@@ -6877,670 +6054,269 @@ fun ContactsScreen(
     onCreateContact: (String, String) -> Unit,
     onOpenDrawer: () -> Unit = {}
 ) {
-    var search by remember {
-        mutableStateOf("")
+    var search by remember { mutableStateOf("") }
+    var selectedTab by remember { mutableStateOf(ContactsTab.SIPCORE) }
+    var showCreateContact by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    var newExtension by remember { mutableStateOf("") }
+
+    val cleanSearch = search.trim()
+
+    val filteredSipCoreContacts = remember(contacts, cleanSearch) {
+        contacts.filter { c ->
+            cleanSearch.isBlank() ||
+                    c.displayName.contains(cleanSearch, ignoreCase = true) ||
+                    c.extension.contains(cleanSearch, ignoreCase = true) ||
+                    c.companyName.contains(cleanSearch, ignoreCase = true) ||
+                    c.status.contains(cleanSearch, ignoreCase = true)
+        }
     }
 
-    var selectedTab by remember {
-        mutableStateOf(ContactsTab.SIPCORE)
+    val myCompanyContacts = remember(filteredSipCoreContacts) {
+        filteredSipCoreContacts
+            .filter { !it.isExternal }
+            .sortedWith(compareBy({ it.displayName.lowercase() }, { it.extension.lowercase() }))
     }
 
-    var showCreateContact by remember {
-        mutableStateOf(false)
+    val externalContacts = remember(filteredSipCoreContacts) {
+        filteredSipCoreContacts
+            .filter { it.isExternal }
+            .groupBy { it.companyName.trim().ifBlank { "External Company" } }
+            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
     }
 
-    var newName by remember {
-        mutableStateOf("")
-    }
-
-    var newExtension by remember {
-        mutableStateOf("")
-    }
-
-    val cleanSearch =
-        search.trim()
-
-    // ---------------------------------------------------------
-    // SIPCORE CONTACT FILTERING
-    // ---------------------------------------------------------
-
-    val filteredSipCoreContacts =
-        remember(
-            contacts,
-            cleanSearch
-        ) {
-            contacts.filter { contact ->
-
+    val filteredPhoneContacts = remember(phoneContacts, cleanSearch) {
+        phoneContacts
+            .filter { c ->
                 cleanSearch.isBlank() ||
-
-                        contact.displayName.contains(
-                            cleanSearch,
-                            ignoreCase = true
-                        ) ||
-
-                        contact.extension.contains(
-                            cleanSearch,
-                            ignoreCase = true
-                        ) ||
-
-                        contact.companyName.contains(
-                            cleanSearch,
-                            ignoreCase = true
-                        ) ||
-
-                        contact.status.contains(
-                            cleanSearch,
-                            ignoreCase = true
-                        )
+                        c.displayName.contains(cleanSearch, ignoreCase = true) ||
+                        c.phoneNumber.contains(cleanSearch, ignoreCase = true) ||
+                        c.normalizedNumber.contains(cleanSearch, ignoreCase = true)
             }
-        }
+            .sortedWith(compareBy({ it.displayName.lowercase() }, { it.phoneNumber }))
+    }
 
-    val myCompanyContacts =
-        remember(
-            filteredSipCoreContacts
-        ) {
-            filteredSipCoreContacts
-                .filter { contact ->
-                    !contact.isExternal
-                }
-                .sortedWith(
-                    compareBy(
-                        {
-                            it.displayName
-                                .lowercase()
-                        },
-                        {
-                            it.extension
-                                .lowercase()
-                        }
-                    )
-                )
-        }
-
-    val externalContacts =
-        remember(
-            filteredSipCoreContacts
-        ) {
-            filteredSipCoreContacts
-                .filter { contact ->
-                    contact.isExternal
-                }
-                .groupBy { contact ->
-
-                    contact.companyName
-                        .trim()
-                        .ifBlank {
-                            "External Company"
-                        }
-                }
-                .toSortedMap(
-                    String.CASE_INSENSITIVE_ORDER
-                )
-        }
-
-    // ---------------------------------------------------------
-    // PHONEBOOK FILTERING
-    // ---------------------------------------------------------
-
-    val filteredPhoneContacts =
-        remember(
-            phoneContacts,
-            cleanSearch
-        ) {
-            phoneContacts
-                .filter { contact ->
-
-                    cleanSearch.isBlank() ||
-
-                            contact.displayName.contains(
-                                cleanSearch,
-                                ignoreCase = true
-                            ) ||
-
-                            contact.phoneNumber.contains(
-                                cleanSearch,
-                                ignoreCase = true
-                            ) ||
-
-                            contact.normalizedNumber.contains(
-                                cleanSearch,
-                                ignoreCase = true
-                            )
-                }
-                .sortedWith(
-                    compareBy(
-                        {
-                            it.displayName
-                                .lowercase()
-                        },
-                        {
-                            it.phoneNumber
-                        }
-                    )
-                )
-        }
+    val onlineCount = remember(contacts) { contacts.count { it.canViewPresence && it.isOnline } }
 
     Column(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(
-                    SIPCoreColors.Background
-                )
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SIPCoreColors.Background)
     ) {
-
-        // -----------------------------------------------------
-        // HEADER
-        // -----------------------------------------------------
-
-        SipCoreHeader(
-            onOpenDrawer =
-                onOpenDrawer
-        )
-
-        Spacer(
-            modifier =
-                Modifier.height(18.dp)
-        )
-
-        // -----------------------------------------------------
-        // PAGE TITLE
-        // -----------------------------------------------------
-
-        ContactsTitleSection(
-            contactCount =
-                if (
-                    selectedTab ==
-                    ContactsTab.SIPCORE
-                ) {
-                    contacts.size
-                } else {
-                    phoneContacts.size
-                },
-
-            onCreateContact = {
-
-                // Creating contacts remains a SIPCore action.
-                // Phonebook modifications are intentionally
-                // not handled from this screen.
-                selectedTab =
-                    ContactsTab.SIPCORE
-
-                newName = ""
-                newExtension = ""
-                showCreateContact = true
-            }
-        )
-
-        Spacer(
-            modifier =
-                Modifier.height(16.dp)
-        )
-
-        // -----------------------------------------------------
-        // CONTACT SOURCE SWITCHER
-        // -----------------------------------------------------
-
-        ContactsSourceSelector(
-            selectedTab =
-                selectedTab,
-
-            sipCoreCount =
-                contacts.size,
-
-            phonebookCount =
-                phoneContacts.size,
-
-            onSelectSipCore = {
-                selectedTab =
-                    ContactsTab.SIPCORE
-
-                search = ""
-            },
-
-            onSelectPhonebook = {
-                selectedTab =
-                    ContactsTab.PHONEBOOK
-
-                search = ""
-            }
-        )
-
-        Spacer(
-            modifier =
-                Modifier.height(16.dp)
-        )
-
-        // -----------------------------------------------------
-        // SEARCH
-        // -----------------------------------------------------
-
-        ContactsSearchField(
-            value =
-                search,
-
-            onValueChange = {
-                search = it
-            }
-        )
-
-        Spacer(
-            modifier =
-                Modifier.height(18.dp)
-        )
-
-        // -----------------------------------------------------
-        // LIST
-        // -----------------------------------------------------
-
-        LazyColumn(
-            modifier =
-                Modifier.weight(1f),
-
-            contentPadding =
-                PaddingValues(
-                    start = 20.dp,
-                    end = 20.dp,
-                    bottom = 20.dp
-                ),
-
-            verticalArrangement =
-                Arrangement.spacedBy(
-                    12.dp
-                )
+        // ================= CURVED AURORA CONTACTS HERO =================
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .auroraHeroSurface(bottomCorner = 32.dp)
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(top = 14.dp, bottom = 20.dp)
         ) {
-
-            // =================================================
-            // SIPCORE TAB
-            // =================================================
-
-            if (
-                selectedTab ==
-                ContactsTab.SIPCORE
-            ) {
-
-                if (
-                    filteredSipCoreContacts
-                        .isEmpty()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .auroraGlass(RoundedCornerShape(14.dp), fillAlpha = 0.12f)
+                        .auroraBounceClick { onOpenDrawer() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    item(
-                        key =
-                            "sipcore-empty"
-                    ) {
-                        EmptyContactsCard(
-                            searchText =
-                                cleanSearch
-                        )
-                    }
+                    Icon(Icons.Default.Menu, contentDescription = "Menu", tint = Color.White)
                 }
 
-                // ---------------------------------------------
-                // MY COMPANY
-                // ---------------------------------------------
+                Spacer(Modifier.width(12.dp))
 
-                if (
-                    myCompanyContacts
-                        .isNotEmpty()
-                ) {
-
-                    item(
-                        key =
-                            "my-company-title"
-                    ) {
-                        ContactSectionTitle(
-                            title =
-                                "My Company",
-
-                            contactCount =
-                                myCompanyContacts.size,
-
-                            isExternal =
-                                false
-                        )
-                    }
-
-                    items(
-                        items =
-                            myCompanyContacts,
-
-                        key = { contact ->
-
-                            buildString {
-                                append(
-                                    "internal-"
-                                )
-
-                                append(
-                                    contact.companyId
-                                )
-
-                                append("-")
-
-                                append(
-                                    contact.extension
-                                )
-                            }
-                        }
-                    ) { contact ->
-
-                        ContactCard(
-                            contact =
-                                contact,
-
-                            onCallContact = {
-                                    extension ->
-
-                                if (
-                                    contact.canCall &&
-                                    extension.isNotBlank()
-                                ) {
-                                    onCallContact(
-                                        extension.trim()
-                                    )
-                                }
-                            },
-
-                            onMessageContact = {
-                                    extension ->
-
-                                if (
-                                    contact.canMessage &&
-                                    extension.isNotBlank()
-                                ) {
-                                    onMessageContact(
-                                        extension.trim()
-                                    )
-                                }
-                            }
-                        )
-                    }
-                }
-
-                // ---------------------------------------------
-                // FEDERATED / EXTERNAL COMPANIES
-                // ---------------------------------------------
-
-                externalContacts
-                    .forEach {
-                            (
-                                companyName,
-                                companyContacts
-                            ) ->
-
-                        item(
-                            key =
-                                "company-$companyName"
-                        ) {
-                            ContactSectionTitle(
-                                title =
-                                    companyName,
-
-                                contactCount =
-                                    companyContacts.size,
-
-                                isExternal =
-                                    true
-                            )
-                        }
-
-                        items(
-                            items =
-                                companyContacts
-                                    .sortedWith(
-                                        compareBy(
-                                            {
-                                                it.displayName
-                                                    .lowercase()
-                                            },
-                                            {
-                                                it.extension
-                                                    .lowercase()
-                                            }
-                                        )
-                                    ),
-
-                            key = { contact ->
-
-                                buildString {
-                                    append(
-                                        "external-"
-                                    )
-
-                                    append(
-                                        companyName
-                                    )
-
-                                    append("-")
-
-                                    append(
-                                        contact.companyId
-                                    )
-
-                                    append("-")
-
-                                    append(
-                                        contact.extension
-                                    )
-                                }
-                            }
-                        ) { contact ->
-
-                            ContactCard(
-                                contact =
-                                    contact,
-
-                                onCallContact = {
-                                        extension ->
-
-                                    if (
-                                        contact.canCall &&
-                                        extension.isNotBlank()
-                                    ) {
-                                        onCallContact(
-                                            extension.trim()
-                                        )
-                                    }
-                                },
-
-                                onMessageContact = {
-                                        extension ->
-
-                                    if (
-                                        contact.canMessage &&
-                                        extension.isNotBlank()
-                                    ) {
-                                        onMessageContact(
-                                            extension.trim()
-                                        )
-                                    }
-                                }
-                            )
-                        }
-                    }
-            }
-
-            // =================================================
-            // PHONEBOOK TAB
-            // =================================================
-
-            if (
-                selectedTab ==
-                ContactsTab.PHONEBOOK
-            ) {
-
-                item(
-                    key =
-                        "phonebook-heading"
-                ) {
-                    PhonebookSectionHeader(
-                        contactCount =
-                            filteredPhoneContacts.size
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Contacts",
+                        color = Color.White,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "$onlineCount online • ${contacts.size} directory • ${phoneContacts.size} phone",
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                if (
-                    filteredPhoneContacts
-                        .isEmpty()
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .shadow(12.dp, CircleShape, ambientColor = AuroraColors.Cyan, spotColor = AuroraColors.Violet)
+                        .clip(CircleShape)
+                        .background(AuroraGradients.Brand)
+                        .auroraBounceClick {
+                            selectedTab = ContactsTab.SIPCORE
+                            newName = ""
+                            newExtension = ""
+                            showCreateContact = true
+                        },
+                    contentAlignment = Alignment.Center
                 ) {
+                    Icon(Icons.Default.PersonAdd, contentDescription = "Create contact", tint = Color.White, modifier = Modifier.size(21.dp))
+                }
+            }
 
-                    item(
-                        key =
-                            "phonebook-empty"
-                    ) {
-                        PhonebookEmptyCard(
-                            searchText =
-                                cleanSearch
+            Spacer(Modifier.height(16.dp))
+
+            // Glass Source Switcher
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .auroraGlass(RoundedCornerShape(18.dp), fillAlpha = 0.08f)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ContactsSourcePill(
+                    title = "SIPCore",
+                    count = contacts.size,
+                    icon = Icons.Default.Business,
+                    selected = selectedTab == ContactsTab.SIPCORE,
+                    onClick = {
+                        selectedTab = ContactsTab.SIPCORE
+                        search = ""
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                ContactsSourcePill(
+                    title = "Phonebook",
+                    count = phoneContacts.size,
+                    icon = Icons.Default.Contacts,
+                    selected = selectedTab == ContactsTab.PHONEBOOK,
+                    onClick = {
+                        selectedTab = ContactsTab.PHONEBOOK
+                        search = ""
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            AuroraDarkSearchBar(
+                value = search,
+                onValueChange = { search = it },
+                placeholder = if (selectedTab == ContactsTab.SIPCORE)
+                    "Search name, extension or company..."
+                else "Search phonebook contacts..."
+            )
+        }
+
+        // ================= DIRECTORY LIST =================
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (selectedTab == ContactsTab.SIPCORE) {
+                if (filteredSipCoreContacts.isEmpty()) {
+                    item(key = "sipcore-empty") { EmptyContactsCard(searchText = cleanSearch) }
+                }
+
+                if (myCompanyContacts.isNotEmpty()) {
+                    item(key = "my-company-title") {
+                        AuroraSectionHeader(
+                            title = "My Company",
+                            subtitle = "${myCompanyContacts.size} internal"
                         )
                     }
 
-                } else {
+                    items(
+                        items = myCompanyContacts,
+                        key = { "internal-${it.companyId}-${it.extension}" }
+                    ) { contact ->
+                        ContactCard(
+                            contact = contact,
+                            onCallContact = { ext -> if (contact.canCall && ext.isNotBlank()) onCallContact(ext.trim()) },
+                            onMessageContact = { ext -> if (contact.canMessage && ext.isNotBlank()) onMessageContact(ext.trim()) }
+                        )
+                    }
+                }
+
+                externalContacts.forEach { (companyName, companyContacts) ->
+                    item(key = "company-$companyName") {
+                        AuroraSectionHeader(
+                            title = companyName,
+                            subtitle = "${companyContacts.size} federated",
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
 
                     items(
-                        items =
-                            filteredPhoneContacts,
-
-                        key = { contact ->
-
-                            buildString {
-                                append(
-                                    "phone-"
-                                )
-
-                                append(
-                                    contact.id
-                                )
-
-                                append("-")
-
-                                append(
-                                    contact.phoneNumber
-                                )
-                            }
-                        }
+                        items = companyContacts.sortedWith(
+                            compareBy({ it.displayName.lowercase() }, { it.extension.lowercase() })
+                        ),
+                        key = { "external-$companyName-${it.companyId}-${it.extension}" }
                     ) { contact ->
+                        ContactCard(
+                            contact = contact,
+                            onCallContact = { ext -> if (contact.canCall && ext.isNotBlank()) onCallContact(ext.trim()) },
+                            onMessageContact = { ext -> if (contact.canMessage && ext.isNotBlank()) onMessageContact(ext.trim()) }
+                        )
+                    }
+                }
+            } else {
+                item(key = "phonebook-heading") {
+                    AuroraSectionHeader(
+                        title = "Phone Contacts",
+                        subtitle = "${filteredPhoneContacts.size} available"
+                    )
+                }
 
+                if (filteredPhoneContacts.isEmpty()) {
+                    item(key = "phonebook-empty") { PhonebookEmptyCard(searchText = cleanSearch) }
+                } else {
+                    items(
+                        items = filteredPhoneContacts,
+                        key = { "phone-${it.id}-${it.phoneNumber}" }
+                    ) { contact ->
                         PhoneContactCard(
-                            contact =
-                                contact,
-
-                            onCall = {
-                                    number ->
-
-                                val callableNumber =
-                                    normalizePhonebookNumber(
-                                        number
-                                    )
-
-                                if (
-                                    callableNumber
-                                        .isNotBlank()
-                                ) {
-                                    onCallContact(
-                                        callableNumber
-                                    )
-                                }
+                            contact = contact,
+                            onCall = { number ->
+                                val callable = normalizePhonebookNumber(number)
+                                if (callable.isNotBlank()) onCallContact(callable)
                             }
                         )
                     }
                 }
-            }
-
-            item(
-                key =
-                    "contacts-bottom-space"
-            ) {
-                Spacer(
-                    modifier =
-                        Modifier.height(
-                            70.dp
-                        )
-                )
             }
         }
 
-        // -----------------------------------------------------
-        // BOTTOM NAV
-        // -----------------------------------------------------
-
         SIPCoreBottomNav(
-            selected =
-                Screen.Contacts,
-
-            onOpenDialer =
-                onBack,
-
+            selected = Screen.Contacts,
+            onOpenDialer = onBack,
             onOpenContacts = {},
-
-            onOpenMessages =
-                onOpenMessages,
-
-            onOpenHistory =
-                onOpenHistory
+            onOpenMessages = onOpenMessages,
+            onOpenHistory = onOpenHistory
         )
     }
 
-    // ---------------------------------------------------------
-    // CREATE SIPCORE CONTACT
-    // ---------------------------------------------------------
-
-    if (
-        showCreateContact
-    ) {
-
+    if (showCreateContact) {
         CreateContactDialog(
-            name =
-                newName,
-
-            extension =
-                newExtension,
-
-            onNameChange = {
-                newName = it
-            },
-
-            onExtensionChange = {
-                newExtension = it
-            },
-
+            name = newName,
+            extension = newExtension,
+            onNameChange = { newName = it },
+            onExtensionChange = { newExtension = it },
             onConfirm = {
-
-                val cleanName =
-                    newName.trim()
-
-                val cleanExtension =
-                    newExtension.trim()
-
-                if (
-                    cleanName.isNotBlank() &&
-                    cleanExtension.isNotBlank()
-                ) {
-
-                    onCreateContact(
-                        cleanExtension,
-                        cleanName
-                    )
-
+                val cleanName = newName.trim()
+                val cleanExtension = newExtension.trim()
+                if (cleanName.isNotBlank() && cleanExtension.isNotBlank()) {
+                    onCreateContact(cleanExtension, cleanName)
                     newName = ""
                     newExtension = ""
-
-                    showCreateContact =
-                        false
+                    showCreateContact = false
                 }
             },
-
             onDismiss = {
-
                 newName = ""
                 newExtension = ""
-
-                showCreateContact =
-                    false
+                showCreateContact = false
             }
         )
     }
 }
-
-
 // =============================================================
 // CONTACT SOURCE
 // =============================================================
@@ -8785,78 +7561,45 @@ private fun ContactAvatar(
     displayName: String,
     isOnline: Boolean
 ) {
-    val initials =
-        displayName
-            .trim()
-            .split(
-                Regex("\\s+")
-            )
-            .filter {
-                it.isNotBlank()
-            }
-            .take(2)
-            .joinToString("") {
-                it.take(1)
-                    .uppercase()
-            }
-            .ifBlank {
-                "?"
-            }
+    val initials = displayName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.take(2)
+        .joinToString("") { it.take(1).uppercase() }.ifBlank { "?" }
 
     Box {
         Box(
-            modifier =
-                Modifier
-                    .size(54.dp)
-                    .clip(CircleShape)
-                    .background(
-                        SIPCoreColors.Primary.copy(
-                            alpha = 0.12f
-                        )
-                    ),
-            contentAlignment =
-                Alignment.Center
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(
+                    if (isOnline) AuroraGradients.Brand
+                    else Brush.linearGradient(listOf(Color(0xFFDCEBFF), Color(0xFFE9E6FF)))
+                ),
+            contentAlignment = Alignment.Center
         ) {
             Text(
-                text =
-                    initials,
-                color =
-                    SIPCoreColors.Primary,
-                fontWeight =
-                    FontWeight.Bold,
-                fontSize =
-                    17.sp
+                text = initials,
+                color = if (isOnline) Color.White else AuroraColors.DeepBlue,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 16.sp
             )
         }
 
         Box(
-            modifier =
-                Modifier
-                    .align(
-                        Alignment.BottomEnd
-                    )
-                    .size(15.dp)
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .padding(2.dp)
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(15.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+                .padding(2.dp)
         ) {
             Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape)
-                        .background(
-                            if (isOnline) {
-                                SIPCoreColors.Success
-                            } else {
-                                Color.Gray
-                            }
-                        )
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(if (isOnline) AuroraColors.Mint else Color(0xFF94A3B8))
             )
         }
     }
 }
-
 @Composable
 private fun ContactStatusBadge(
     status: String,
@@ -9565,115 +8308,93 @@ fun SettingsScreen(
                     SIPCoreColors.Background
                 )
     ) {
-
-        SipCoreHeader(
-            onOpenDrawer =
-                onOpenDrawer
-        )
-
         Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal =
-                            20.dp
-                    )
+            modifier = Modifier
+                .fillMaxWidth()
+                .auroraHeroSurface(bottomCorner = 32.dp)
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(top = 14.dp, bottom = 20.dp)
         ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .auroraGlass(RoundedCornerShape(14.dp), fillAlpha = 0.12f)
+                        .auroraBounceClick { onOpenDrawer() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Menu, contentDescription = "Menu", tint = Color.White)
+                }
 
-            Spacer(
-                modifier =
-                    Modifier.height(
-                        16.dp
+                Spacer(Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Settings",
+                        color = Color.White,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
-            )
-
-            Text(
-                text =
-                    "Settings",
-
-                fontSize =
-                    28.sp,
-
-                fontWeight =
-                    FontWeight.Bold,
-
-                color =
-                    SIPCoreColors.TextPrimary
-            )
-
-            Spacer(
-                modifier =
-                    Modifier.height(
-                        6.dp
+                    Text(
+                        text = "Extension $extension • Security & PSTN",
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 12.sp
                     )
-            )
+                }
 
-            Text(
-                text =
-                    "Extension: $extension",
-
-                color =
-                    SIPCoreColors.TextSecondary,
-
-                fontSize =
-                    14.sp
-            )
-
-            Spacer(
-                modifier =
-                    Modifier.height(
-                        12.dp
-                    )
-            )
-        }
-
-        TabRow(
-            selectedTabIndex =
-                selectedTab,
-
-            containerColor =
-                Color.White,
-
-            contentColor =
-                SIPCoreColors.Primary
-        ) {
-
-            tabs.forEachIndexed {
-                    index,
-                    title ->
-
-                Tab(
-                    selected =
-                        selectedTab ==
-                                index,
-
-                    onClick = {
-
-                        selectedTab =
-                            index
-
-                        if (
-                            index == 1
-                        ) {
-                            onRefreshPstnWallet()
+                if (selectedTab == 1) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .auroraGlass(RoundedCornerShape(14.dp), fillAlpha = 0.12f)
+                            .auroraBounceClick(enabled = !pstnWalletLoading) { onRefreshPstnWallet() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (pstnWalletLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = AuroraColors.Cyan)
+                        } else {
+                            Icon(Icons.Default.Refresh, contentDescription = "Refresh wallet", tint = Color.White)
                         }
-                    },
+                    }
+                }
+            }
 
-                    text = {
+            Spacer(Modifier.height(16.dp))
 
+            // Glass Pill Tab Switcher
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .auroraGlass(RoundedCornerShape(18.dp), fillAlpha = 0.08f)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                tabs.forEachIndexed { index, title ->
+                    val selected = selectedTab == index
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                if (selected) AuroraGradients.Brand
+                                else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                            )
+                            .auroraBounceClick {
+                                selectedTab = index
+                                if (index == 1) onRefreshPstnWallet()
+                            }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
-                            text =
-                                title,
-
-                            fontSize =
-                                13.sp,
-
-                            fontWeight =
-                                FontWeight.SemiBold
+                            text = if (index == 0) "Password & Security" else "PSTN Wallet",
+                            color = if (selected) Color.White else Color.White.copy(alpha = 0.70f),
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         )
                     }
-                )
+                }
             }
         }
 
@@ -11642,165 +10363,48 @@ private fun PstnMinutesCard(
     enabled: Boolean,
     icon: ImageVector
 ) {
+    val accent = if (enabled) AuroraColors.ElectricBlue else SIPCoreColors.TextSecondary
 
     Card(
-        modifier =
-            modifier,
-
-        shape =
-            RoundedCornerShape(
-                20.dp
-            ),
-
-        colors =
-            CardDefaults
-                .cardColors(
-                    containerColor =
-                        Color.White
-                ),
-
-        elevation =
-            CardDefaults
-                .cardElevation(
-                    defaultElevation =
-                        2.dp
-                )
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-
-        Column(
-            modifier =
-                Modifier.padding(
-                    16.dp
-                )
-        ) {
-
+        Column(modifier = Modifier.padding(16.dp)) {
             Box(
-                modifier =
-                    Modifier
-                        .size(
-                            42.dp
-                        )
-                        .clip(
-                            CircleShape
-                        )
-                        .background(
-                            if (
-                                enabled
-                            ) {
-                                SIPCoreColors.Primary
-                                    .copy(
-                                        alpha =
-                                            0.10f
-                                    )
-                            } else {
-                                SIPCoreColors.TextSecondary
-                                    .copy(
-                                        alpha =
-                                            0.08f
-                                    )
-                            }
-                        ),
-
-                contentAlignment =
-                    Alignment.Center
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(accent.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
             ) {
-
-                Icon(
-                    imageVector =
-                        icon,
-
-                    contentDescription =
-                        null,
-
-                    tint =
-                        if (
-                            enabled
-                        ) {
-                            SIPCoreColors.Primary
-                        } else {
-                            SIPCoreColors.TextSecondary
-                        },
-
-                    modifier =
-                        Modifier.size(
-                            21.dp
-                        )
-                )
+                Icon(imageVector = icon, contentDescription = null, tint = accent, modifier = Modifier.size(21.dp))
             }
 
-            Spacer(
-                modifier =
-                    Modifier.height(
-                        11.dp
-                    )
-            )
+            Spacer(Modifier.height(12.dp))
 
+            Text(text = title, color = SIPCoreColors.TextSecondary, fontSize = 12.sp)
+            Spacer(Modifier.height(3.dp))
             Text(
-                text =
-                    title,
-
-                color =
-                    SIPCoreColors.TextSecondary,
-
-                fontSize =
-                    12.sp
+                text = if (enabled) "${minutes.toInt()} min" else "Disabled",
+                color = AuroraColors.Navy,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 22.sp
             )
 
-            Spacer(
-                modifier =
-                    Modifier.height(
-                        3.dp
-                    )
-            )
-
-            Text(
-                text =
-                    if (
-                        enabled
-                    ) {
-                        "${minutes.toInt()} min"
-                    } else {
-                        "Disabled"
-                    },
-
-                color =
-                    SIPCoreColors.TextPrimary,
-
-                fontWeight =
-                    FontWeight.Bold,
-
-                fontSize =
-                    22.sp
-            )
-
-            if (
-                enabled &&
-                rate > 0.0
-            ) {
-
-                Spacer(
-                    modifier =
-                        Modifier.height(
-                            4.dp
-                        )
-                )
-
+            if (enabled && rate > 0.0) {
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text =
-                        "₦${formatPstnAmount(rate)}/min",
-
-                    color =
-                        SIPCoreColors.TextSecondary,
-
-                    fontSize =
-                        11.sp
+                    text = "₦${formatPstnAmount(rate)}/min",
+                    color = AuroraColors.ElectricBlue,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }
     }
 }
-
-
 // =============================================================
 // PAYMENT DETAIL ROW
 // =============================================================

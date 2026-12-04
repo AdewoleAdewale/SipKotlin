@@ -3,6 +3,7 @@ package com.sipcore.mobile
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,7 +21,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 enum class WorkDeskScreen {
     Dashboard,
@@ -586,81 +592,99 @@ fun WorkDeskDashboardView(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(SIPCoreColors.DarkBlue)
+            .auroraBackdrop(cyanAlpha = 0.28f, violetAlpha = 0.26f, vertical = true)
     ) {
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp)
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 108.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            WorkDeskTopBar(
-                title = "SIPCore WorkDesk",
-                subtitle = "Extension $extensionNumber",
-                onBack = onBack
-            )
+            item {
+                WorkDeskTopBar(
+                    title = "SIPCore WorkDesk",
+                    subtitle = "Ext. $extensionNumber • Command Center",
+                    onBack = onBack,
+                    modifier = Modifier.auroraStaggerIn(0)
+                )
+            }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            item {
+                WorkDeskHeroCard(
+                    userName = workDeskCleanName(userName, extensionNumber),
+                    openTasks = openTasks,
+                    extensionNumber = extensionNumber,
+                    companyName = companyName,
+                    pendingApprovals = pendingApprovals,
+                    dueToday = dueToday,
+                    modifier = Modifier.auroraStaggerIn(1)
+                )
+            }
 
-            WorkDeskHeroCard(
-                userName = workDeskCleanName(userName, extensionNumber),
-                openTasks = openTasks,
-                extensionNumber = extensionNumber,
-                companyName = companyName,
-                pendingApprovals = pendingApprovals,
-                dueToday = dueToday
-            )
+            item {
+                WorkDeskQuickActions(
+                    onCreateTask = onCreateTask,
+                    onOpenTasks = onOpenTasks,
+                    onOpenApprovals = onOpenApprovals,
+                    onOpenTeam = onOpenTeam,
+                    modifier = Modifier.auroraStaggerIn(2)
+                )
+            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            item {
+                WorkDeskLiveTeamCard(
+                    onlineCount = teamOnline,
+                    onOpenTeam = onOpenTeam,
+                    modifier = Modifier.auroraStaggerIn(3)
+                )
+            }
 
-            WorkDeskQuickActions(
-                onCreateTask = onCreateTask,
-                onOpenTasks = onOpenTasks,
-                onOpenApprovals = onOpenApprovals,
-                onOpenTeam = onOpenTeam
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            WorkDeskLiveTeamCard(
-                onlineCount = teamOnline,
-                onOpenTeam = onOpenTeam
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            WorkDeskRecentActivityCard(
-                activities = recentActivities,
-                contacts = contacts
-            )
-
-            Spacer(modifier = Modifier.height(130.dp))
+            item {
+                WorkDeskRecentActivityCard(
+                    activities = recentActivities,
+                    contacts = contacts,
+                    modifier = Modifier.auroraStaggerIn(4)
+                )
+            }
         }
 
-        FloatingActionButton(
-            onClick = onCreateTask,
-            containerColor = SIPCoreColors.Primary,
-            contentColor = Color.White,
+        // Gradient Floating Create Task FAB
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
-                .padding(end = 22.dp, bottom = 22.dp)
+                .padding(end = 20.dp, bottom = 20.dp)
+                .shadow(
+                    elevation = 16.dp,
+                    shape = RoundedCornerShape(18.dp),
+                    ambientColor = AuroraPalette.Cyan,
+                    spotColor = AuroraPalette.Violet
+                )
+                .clip(RoundedCornerShape(18.dp))
+                .background(AuroraPalette.BrandGradient)
+                .auroraBounceClick { onCreateTask() }
+                .padding(horizontal = 18.dp, vertical = 14.dp)
         ) {
-            Icon(Icons.Default.Add, contentDescription = "Create Task")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Add, contentDescription = "Create Task", tint = Color.White)
+                Spacer(Modifier.width(6.dp))
+                Text("New Task", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
         }
     }
 }
 
 
-
 @Composable
 private fun WorkDeskLiveTeamCard(
     onlineCount: Int,
-    onOpenTeam: () -> Unit
+    onOpenTeam: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable { onOpenTeam() },
         shape = RoundedCornerShape(24.dp),
@@ -715,45 +739,41 @@ private fun WorkDeskLiveTeamCard(
 private fun WorkDeskTopBar(
     title: String,
     subtitle: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.12f))
-        ) {
-            Icon(
-                Icons.Default.ArrowBack,
-                contentDescription = "Back",
-                tint = Color.White
-            )
-        }
+        AuroraTopIconButton(
+            icon = Icons.Default.ArrowBack,
+            contentDescription = "Back",
+            onClick = onBack
+        )
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 color = Color.White,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontSize = 21.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-
             Text(
                 text = subtitle,
-                color = Color.White.copy(alpha = 0.72f),
-                style = MaterialTheme.typography.bodySmall
+                color = AuroraPalette.Cyan.copy(alpha = 0.85f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
-
 @Composable
 private fun WorkDeskHeroCard(
     userName: String,
@@ -761,65 +781,86 @@ private fun WorkDeskHeroCard(
     extensionNumber: String,
     companyName: String,
     pendingApprovals: Int,
-    dueToday: Int
+    dueToday: Int,
+    modifier: Modifier = Modifier
 ) {
-    Card(
-        shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        modifier = Modifier.fillMaxWidth()
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 18.dp,
+                shape = RoundedCornerShape(28.dp),
+                ambientColor = AuroraPalette.Violet,
+                spotColor = AuroraPalette.Cyan
+            )
+            .clip(RoundedCornerShape(28.dp))
+            .background(AuroraPalette.PrimaryCardGradient)
+            .drawBehind {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.10f),
+                    radius = size.height * 0.85f,
+                    center = Offset(size.width * 0.94f, size.height * 0.08f)
+                )
+                drawCircle(
+                    color = AuroraPalette.Cyan.copy(alpha = 0.14f),
+                    radius = size.height * 0.50f,
+                    center = Offset(size.width * 0.10f, size.height * 0.95f)
+                )
+            }
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(28.dp))
+            .padding(20.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            SIPCoreColors.Primary,
-                            SIPCoreColors.Primary.copy(alpha = 0.78f)
-                        )
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Hello, $userName",
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                )
-                .padding(20.dp)
-        ) {
-            Column {
-                Text(
-                    text = "Hello, $userName ($extensionNumber)",
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = companyName.ifBlank { "No Company" },
-                    color = Color.White.copy(alpha = 0.90f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = "Your work command center",
-                    color = Color.White.copy(alpha = 0.75f),
-                    style = MaterialTheme.typography.bodySmall
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    WorkDeskMetric("Open", openTasks.toString())
-                    WorkDeskMetric("Approvals", pendingApprovals.toString())
-                    WorkDeskMetric("Due Today", dueToday.toString())
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = companyName.ifBlank { "Enterprise Workspace" },
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
+
+                AuroraGlassChip(
+                    text = "Ext. $extensionNumber",
+                    accent = AuroraPalette.Mint,
+                    showDot = true
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            val totalVolume = openTasks + pendingApprovals + dueToday
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AuroraDonutChart(
+                    slices = listOf(
+                        AuroraChartSlice("Open", openTasks.toFloat(), AuroraColors.Cyan),
+                        AuroraChartSlice("Approvals", pendingApprovals.toFloat(), AuroraColors.Amber),
+                        AuroraChartSlice("Overdue", dueToday.toFloat(), AuroraColors.Rose)
+                    ),
+                    centerValue = totalVolume.toString(),
+                    centerLabel = "ACTIVE",
+                    size = 104.dp,
+                    strokeWidth = 10.dp,
+                    darkSurface = true
+                )
             }
         }
     }
 }
-
 @Composable
 private fun WorkDeskMetric(
     label: String,
@@ -846,9 +887,10 @@ private fun WorkDeskQuickActions(
     onCreateTask: () -> Unit,
     onOpenTasks: () -> Unit,
     onOpenApprovals: () -> Unit,
-    onOpenTeam: () -> Unit
+    onOpenTeam: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Column {
+    Column(modifier = modifier) {
         Text(
             text = "Quick Actions",
             color = Color.White,
@@ -945,10 +987,11 @@ private fun WorkDeskActionButton(
 @Composable
 private fun WorkDeskRecentActivityCard(
     activities: List<WorkTaskActivityDto>,
-    contacts: List<ContactUi>
+    contacts: List<ContactUi>,
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = Color.White.copy(alpha = 0.08f)
