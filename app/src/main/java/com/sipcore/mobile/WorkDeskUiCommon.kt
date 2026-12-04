@@ -27,12 +27,19 @@ fun WorkDeskEmptyState(
     icon: ImageVector,
     title: String,
     message: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isError: Boolean = false,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
 ) {
+    val accent = if (isError) AuroraColors.Rose else AuroraColors.Cyan
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .auroraGlass(RoundedCornerShape(24.dp), fillAlpha = 0.08f)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xFF172033))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -40,13 +47,14 @@ fun WorkDeskEmptyState(
             modifier = Modifier
                 .size(58.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(AuroraColors.Cyan.copy(alpha = 0.14f)),
+                .background(accent.copy(alpha = 0.18f))
+                .border(1.dp, accent.copy(alpha = 0.40f), RoundedCornerShape(18.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = AuroraColors.Cyan,
+                tint = accent,
                 modifier = Modifier.size(30.dp)
             )
         }
@@ -61,13 +69,21 @@ fun WorkDeskEmptyState(
         Spacer(Modifier.height(6.dp))
         Text(
             text = message,
-            color = Color.White.copy(alpha = 0.65f),
+            color = Color.White.copy(alpha = 0.72f),
             fontSize = 13.sp,
             textAlign = TextAlign.Center
         )
+        if (!actionLabel.isNullOrBlank() && onAction != null) {
+            Spacer(Modifier.height(18.dp))
+            AuroraGradientButton(
+                text = actionLabel,
+                onClick = onAction,
+                height = 44.dp,
+                cornerRadius = 14.dp
+            )
+        }
     }
 }
-
 @Composable
 fun WorkDeskSubHeader(
     title: String,

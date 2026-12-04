@@ -121,7 +121,9 @@ fun WorkDeskTaskListView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .auroraGlass(RoundedCornerShape(20.dp), fillAlpha = 0.08f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xFF1E293B).copy(alpha = 0.85f))
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
                         .padding(14.dp)
                 ) {
                     Row(
@@ -343,7 +345,8 @@ private enum class WorkDeskTaskStatusGroup(
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
     val color: Color,
     val defaultExpanded: Boolean
-) {
+)
+{
     Overdue(
         title = "Overdue",
         subtitle = "Tasks past their due date",
@@ -426,8 +429,8 @@ private fun WorkDeskTaskStatusGroupHeader(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(group.color.copy(alpha = 0.13f))
-            .border(1.dp, group.color.copy(alpha = 0.30f), RoundedCornerShape(20.dp))
+            .background(Color(0xFF1E293B).copy(alpha = 0.80f))
+            .border(1.dp, group.color.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
             .auroraBounceClick { onToggle() }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -736,7 +739,9 @@ private fun WorkDeskTaskCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .auroraGlass(RoundedCornerShape(24.dp), fillAlpha = 0.08f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF1E293B).copy(alpha = 0.88f))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = { if (canEdit) showMenu = true }
